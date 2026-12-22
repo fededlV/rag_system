@@ -1,0 +1,12 @@
+workflow_version: 3.3.0
+entry_mode: greenfield
+profile: standard
+packs:
+- core
+- lang-python
+- lang-ts
+- ai-app
+- api
+- web
+task_runner: make
+ci_provider: github-actions

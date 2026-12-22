@@ -1,0 +1,64 @@
+# Handoff Log: `00-foundation`
+
+- **Spec:** `specs/00-foundation/spec.md`
+- **Tasks:** `specs/00-foundation/tasks.md`
+- **Current Phase:** `Challenge`
+- **Author Agent:** `claude`
+- **Created:** `2026-12-22`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Draft`
+- **Completed Tasks:** `None`
+- **Pending Tasks:** `T1`–`T9`
+
+---
+
+## 2. Spec-Challenge & Review Notes
+
+- Pending. Tier 3 requires a cross-vendor Spec-Challenge before human approval.
+- **Parent evidence (2026-12-22):** `git log` reports no commits on `main`, and `git status` lists every file as untracked. Files under `.git/` are not readable in reviewer mode and are not needed for this review.
+- **Parent evidence, probes run by the author (2026-12-22):**
+  - Versions: `uv 0.12.22`; Docker `29.1.3`; Compose `v5.5.0`; GNU Make `4.4.1`; `gh 2.46.0`; `python3.12` and `gitleaks` not on `PATH`.
+  - Qdrant `v1.20.4-unprivileged`: `docker inspect` gave digest `sha256:da8c67842e3d12bf4c553f43187e5777a23eaa73a40ed9014a14f6d7198a048c` and `user=1000:1000`; `GET /` returned `"version":"1.20.4"`; `GET /readyz` returned `all shards are ready`; `which curl wget bash` found only `/usr/bin/bash`; the in-container `/dev/tcp` request returned `HTTP/1.0 200 OK`.
+  - gitleaks `v8.30.1`: digest `sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`; with a fake token on a `:ro` mount, `git --staged --redact /repo` and `git --redact /repo` each reported `leaks found: 1` and exited `1`. The container ran as root over files owned by uid `1000`.
+  - Not probed: `docker compose up --wait` and volume persistence (`S3.1` and `S3.3` test them).
+- **Round 1 (gemini): `NOT_READY`, addressed.** Accepted: full-history checkout, task coverage of `S1.4` and `S2.3`, dependency ownership, log allowlist and exception chains, `fmt-fix`, Python-version failure, configuration sources, telemetry key, task split and ordering, probe evidence, and the scope of `S7.1`. Not accepted: UID mapping for gitleaks, because the probe above shows that an owner mismatch does not fail.
+- **Last round (gemini): `READY`.** The reviewer runs record it as round 3 because the attempt without a verdict was numbered too. Binding notes for the builders:
+  - `T3`: redact `event` for every record that was not emitted through the `rag_system` structured logger, even when its message matches the event pattern. Test `S4.5` with a sentinel that matches `^[a-z][a-z0-9_.]*$`.
+  - `T6`: in a git worktree, `.git` is a file that points outside the mounted directory. `scripts/scan.sh` must also mount the git common directory read-only at its own absolute path.
+  - `T8`: edit only the stub note under `## Commands` in `AGENTS.md`.
+- The first challenge attempt produced no verdict: the reviewer CLI denied a read of `.git/refs/heads/main`.
+
+---
+
+## 3. Delegation Sessions
+
+| Task | Agent | Model | Session ID | Worktree | Updated |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | gemini | gemini-4-carbon-high | 6812a98d-77a6-4320-9050-a0c38f362e1d | - | 2026-12-22 |
+| challenge-r2 | gemini | gemini-4-carbon-high | 30668785-7253-4c1c-8f89-d6943ac25170 | - | 2026-12-22 |
+| challenge-r3 | gemini | gemini-4-carbon-high | 5d802d82-bd33-412f-ad7a-b23921d8df94 | - | 2026-12-22 |
+
+---
+
+## 4. Prompt Versions
+
+| Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | - |
+| challenge-r2 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | NOT_READY |
+| challenge-r3 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
+
+---
+
+## 5. Durable Decisions & Rationale
+
+| Date | Actor | Decision | Rationale / Tradeoff | Ref |
+| :--- | :--- | :--- | :--- | :--- |
+| `2026-12-22` | `claude`, accepted by the user | Defer `configs/pricing.yaml` to Phase 3 | No consumer in Phase 0; prices are checked when first used | Spec §6 |
+| `2026-12-22` | `claude`, accepted by the user | Remove SBOM, signing, and deployment jobs from CI | They are placeholders with no artifact to act on | `S6.3` |
+| `2026-12-22` | `claude`, accepted by the user | Allowlist log fields instead of denylisting | New fields are redacted by default | `S4.3` |
+| `2026-12-22` | `claude`, accepted by the user | Pin Qdrant `v1.20.4` rather than `v1.21.0` | The newer release was one day old | `A3` |
