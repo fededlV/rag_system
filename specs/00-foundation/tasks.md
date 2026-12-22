@@ -27,10 +27,10 @@
 - **Risk Tier:** `high (credentials and secrets handling)`
 - **Target Modules / Files:** `src/rag_system/config.py`, `configs/settings.yaml`, `.env.example`, `tests/unit/test_config.py`
 - **Acceptance Criteria:**
-  - [ ] RED: precedence, invalid-value, and settings-object secret-masking tests fail. The `rag doctor` part of `S2.3` belongs to `T5`.
-  - [ ] GREEN: tests pass; unknown keys and variables are rejected.
+  - [x] RED: precedence, invalid-value, and settings-object secret-masking tests fail. The `rag doctor` part of `S2.3` belongs to `T5`.
+  - [x] GREEN: tests pass; unknown keys and variables are rejected.
 - **Verification Command:** `make lint && make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: JSON logging with allowlisted fields
 - **Covers Spec IDs:** `S4`

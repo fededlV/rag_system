@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Contract tests stay out of the copy: its `make test` would run them again without end.
 COPIED = (
+    ".env.example",
+    ".gitignore",
     ".python-version",
     "LICENSE",
     "Makefile",
@@ -21,6 +23,7 @@ COPIED = (
     "pyproject.toml",
     "ruff.toml",
     "uv.lock",
+    "configs",
     "knowledge-base",
     "src",
     "tests/__init__.py",

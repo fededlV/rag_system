@@ -1,0 +1,6 @@
+# Every setting has its value here. Override one with a RAG_ variable in .env or in the
+# environment, for example RAG_QDRANT__URL. Credentials are not accepted in this file.
+log_level: INFO
+qdrant:
+  url: http://127.0.0.1:6333
+  timeout_seconds: 5
