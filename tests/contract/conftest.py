@@ -1,0 +1,68 @@
+"""Run the real Makefile against a disposable copy of the project."""
+
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# Contract tests stay out of the copy: its `make test` would run them again without end.
+COPIED = (
+    ".python-version",
+    "LICENSE",
+    "Makefile",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "pyproject.toml",
+    "ruff.toml",
+    "uv.lock",
+    "knowledge-base",
+    "src",
+    "tests/__init__.py",
+    "tests/unit",
+)
+
+# A parent `make` exports these, and they would change how the nested one behaves.
+MAKE_VARIABLES = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
+
+RunMake = Callable[..., subprocess.CompletedProcess[str]]
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    copy = tmp_path / "project"
+    for name in COPIED:
+        source, target = ROOT / name, copy / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy2(source, target)
+    return copy
+
+
+@pytest.fixture
+def run_make(project: Path) -> RunMake:
+    """Return a runner that reuses the current virtual environment, so it needs no network."""
+    make = shutil.which("make")
+    assert make is not None, "make is required"
+
+    def run(*targets: str, **variables: str) -> subprocess.CompletedProcess[str]:
+        env = {key: value for key, value in os.environ.items() if key not in MAKE_VARIABLES}
+        env |= {"UV_PROJECT_ENVIRONMENT": sys.prefix, "UV_OFFLINE": "1", "NO_COLOR": "1"}
+        return subprocess.run(  # noqa: S603
+            [make, *targets],
+            cwd=project,
+            env=env | variables,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    return run

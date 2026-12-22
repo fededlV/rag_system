@@ -14,11 +14,11 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `pyproject.toml`, `uv.lock`, `.python-version`, `Makefile`, `src/rag_system/__init__.py`, `tests/unit/`, `tests/contract/test_make_targets.py`
 - **Acceptance Criteria:**
-  - [ ] Every dependency listed in spec `A7` is declared and locked, and the `e2e` pytest marker is registered.
-  - [ ] RED: contract tests with injected defects fail against the stub targets.
-  - [ ] GREEN: `setup`, `lint`, `fmt`, `fmt-fix`, `test`, `build`, and `release` meet the covered criteria.
+  - [x] Every dependency listed in spec `A7` is declared and locked, and the `e2e` pytest marker is registered.
+  - [x] RED: contract tests with injected defects fail against the stub targets.
+  - [x] GREEN: `setup`, `lint`, `fmt`, `fmt-fix`, `test`, `build`, and `release` meet the covered criteria.
 - **Verification Command:** `make setup && make lint && make fmt && make test && make build && make release`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Validated settings
 - **Covers Spec IDs:** `S2.1`, `S2.3`, `S2.4`

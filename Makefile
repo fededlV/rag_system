@@ -1,8 +1,11 @@
-# Unified 10-Verb Command Contract (Makefile fallback)
-# Auto-wired from detected project manifests; replace remaining TODOs as needed.
+# Unified 10-verb command contract: local runs, hooks, and CI use these same targets.
+# Only `setup` changes the environment. The other targets use it as it is, without network access.
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
+
+RUN := uv run --no-sync
+PYTHON_PATHS := src tests
 
 .PHONY: help setup lint fmt fmt-fix test test-diff build scan e2e release doctor
 
@@ -10,25 +13,26 @@ help:
 	@echo 'Available targets: setup lint fmt fmt-fix test test-diff build scan e2e release doctor'
 
 setup:
-	@echo "TODO: configure 'setup' in Makefile" >&2; exit 1
+	uv sync --locked
 
 lint:
-	@echo "TODO: configure 'lint' in Makefile" >&2; exit 1
+	$(RUN) ruff check $(PYTHON_PATHS)
+	$(RUN) mypy --strict $(PYTHON_PATHS)
 
 fmt:
-	@echo "TODO: configure 'fmt' in Makefile" >&2; exit 1
+	$(RUN) ruff format --check $(PYTHON_PATHS)
 
 fmt-fix:
-	@echo "TODO: configure 'fmt-fix' in Makefile" >&2; exit 1
+	$(RUN) ruff format $(PYTHON_PATHS)
 
 test:
-	@echo "TODO: configure 'test' in Makefile" >&2; exit 1
+	$(RUN) pytest -m "not e2e"
 
 test-diff:
 	@echo "TODO: configure 'test-diff' in Makefile" >&2; exit 1
 
 build:
-	@echo "TODO: configure 'build' in Makefile" >&2; exit 1
+	uv build --wheel --clear
 
 scan:
 	@echo "TODO: configure 'scan' in Makefile" >&2; exit 1
@@ -36,8 +40,8 @@ scan:
 e2e:
 	@echo "TODO: configure 'e2e' in Makefile" >&2; exit 1
 
-release:
-	@echo "TODO: configure 'release' in Makefile" >&2; exit 1
+release: build
+	@echo "DRY_RUN: built $$(ls dist/*.whl); no tag, upload, or push was made"
 
 doctor:
 	@echo "TODO: configure 'doctor' in Makefile" >&2; exit 1
