@@ -75,7 +75,7 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `scripts/scan.sh`, `Makefile`, `tests/contract/test_scan.py`, `tests/contract/test_test_diff.py`
 - **Acceptance Criteria:**
-  - [ ] RED: scan tests fail for a finding and for a scanner that cannot run; diff tests fail for coverage below `90%`, coverage at or above `90%`, no changed lines, and an unresolvable `DIFF_BASE`.
+  - [ ] RED: scan tests fail for a finding, for a scanner that cannot run, and for a missing read-only mount of the git common directory in a linked worktree; diff tests fail for coverage below `90%`, coverage at or above `90%`, no changed lines, and an unresolvable `DIFF_BASE`.
   - [ ] GREEN: tests pass with stub scanners and temporary git repositories; `make scan` passes with the real scanners.
 - **Verification Command:** `make lint && make test && make test-diff && make scan`
 - **Status:** `[ ] pending`
@@ -99,6 +99,7 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `specs/00-foundation/handoff.md`, `docs/product-brief.md`, `docs/adr/0001-stack.md`, `GLOSSARY.md`, `README.md`, `AGENTS.md`, `tests/contract/test_docs.py`
 - **Acceptance Criteria:**
+  - [ ] In `AGENTS.md`, only the stub note under `## Commands` changes.
   - [ ] RED: the placeholder test fails.
   - [ ] GREEN: it passes, and the quickstart is executed on a clean clone with its output recorded in `handoff.md`.
 - **Verification Command:** `make lint && make test && make doctor`

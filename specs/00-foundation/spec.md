@@ -4,11 +4,11 @@
 - **Tier:** `Tier 3` (Touches High-Risk Surfaces: `docker-compose*.yml`, `.github/workflows/**`, `src/rag_system/observability/**`)
 - **Surfaces:** `pyproject.toml`, `uv.lock`, `.python-version`, `.env.example`, `Makefile`, `scripts/**`, `docker-compose.yml`, `configs/settings.yaml`, `src/rag_system/__init__.py`, `src/rag_system/config.py`, `src/rag_system/observability/**`, `src/rag_system/cli/**`, `tests/**`, `.github/workflows/ci.yml`, `AGENTS.md`, `README.md`, `GLOSSARY.md`, `docs/product-brief.md`, `docs/adr/0001-stack.md`
 - **Product Brief:** `docs/ARCHITECTURE.md` (sections 3, 6, 9 and 12, Phase 0)
-- **Status:** `Draft` <!-- Change to `Approved` ONLY after explicit human sign-off -->
-- **Approved By:** `<pending>`
-- **Approval Date:** `<pending>`
+- **Status:** `Approved`
+- **Approved By:** `Federico de la Vega`
+- **Approval Date:** `2026-12-22`
 - **Review Gate:** `auto`
-- **Baseline Commit:** `<baseline-commit>`
+- **Baseline Commit:** `9fa2fac9cdbbe80b2aa76e5665f1aa42f189f2c5`
 - **Created:** `2026-12-22`
 
 ---
@@ -23,7 +23,7 @@ No retrieval, ingestion, or LLM behavior is delivered here.
 
 ## 2. Assumptions & Preconditions
 
-- `A1` **(Baseline):** `main` has no commits yet. The existing scaffold and corpus must be committed, with the user's authorization, before approval, because an `Approved` spec needs a resolvable `Baseline Commit`. That commit must not be pushed before `T7`, since the current workflow would fail.
+- `A1` **(Baseline):** `9fa2fac` is the first commit on `main` and holds the scaffold, the corpus, and the draft of this spec. It exists only locally and must not be pushed before `T7`, since the current workflow would fail.
 - `A2` **(Toolchain, checked 2026-12-22):** the reference machine has `uv 0.12.22`, Docker `29.1.3`, Compose `v5.5.0`, and GNU Make `4.4.1`. Python 3.12 is absent and is installed by `uv`. `gitleaks` is absent and runs from its container image.
 - `A3` **(Qdrant image, probed 2026-12-22):** `qdrant/qdrant:v1.20.4-unprivileged` (`sha256:da8c67842e3d12bf4c553f43187e5777a23eaa73a40ed9014a14f6d7198a048c`) runs as uid `1000`, reports version `1.20.4`, and answers `200` on `/readyz`. It has `bash` but neither `curl` nor `wget`, so the healthcheck uses bash `/dev/tcp`, which was verified. It satisfies the blueprint minimum of `v1.15.3`. `v1.21.0` is not used because it was published one day before this draft.
 - `A4` **(gitleaks image, probed 2026-12-22):** `ghcr.io/gitleaks/gitleaks:v8.30.1` (`sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`) exits `1` on a fake GitHub token, both staged (`git --staged`) and committed (`git`), with the repository mounted read-only. The probe ran as container root over a repository owned by uid `1000`, so an owner mismatch does not trigger Git's `dubious ownership` error with this image.
@@ -121,9 +121,9 @@ No retrieval, ingestion, or LLM behavior is delivered here.
   - **When:** it is logged with exception information.
   - **Then:** the output holds the exception type and the file, line, and function of each frame for every exception that Python would display, and does not contain the sentinel.
 - **`S4.5`:**
-  - **Given:** a third-party library that logs through the standard `logging` module with a sentinel in its message.
+  - **Given:** a third-party library that logs through the standard `logging` module with a sentinel in its message, including a sentinel that matches the `event` pattern.
   - **When:** the record reaches the root handler.
-  - **Then:** the line is valid JSON with the library's logger name and level, and its message is replaced by `[REDACTED]`.
+  - **Then:** the line is valid JSON with the library's logger name and level, and its message is always replaced by `[REDACTED]`: only records emitted through the `rag_system` structured logger can show an `event`.
 
 ### `S5`: Diagnosis
 
@@ -143,7 +143,7 @@ No retrieval, ingestion, or LLM behavior is delivered here.
 ### `S6`: Security scan and CI
 
 - **`S6.1`:**
-  - **Given:** a clean tree.
+  - **Given:** a clean tree, in the primary checkout or in a linked git worktree.
   - **When:** `make scan` runs.
   - **Then:** it runs gitleaks (image from `A4`, over history and staged changes, with `--redact`), the `ruff` `S` security rules, and `pip-audit` over the locked dependencies, and exits `0`.
 - **`S6.2`:**
