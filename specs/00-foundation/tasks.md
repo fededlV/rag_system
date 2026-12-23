@@ -99,11 +99,11 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `specs/00-foundation/handoff.md`, `docs/product-brief.md`, `docs/adr/0001-stack.md`, `GLOSSARY.md`, `README.md`, `AGENTS.md`, `tests/contract/test_docs.py`
 - **Acceptance Criteria:**
-  - [ ] In `AGENTS.md`, only the stub note under `## Commands` changes.
-  - [ ] RED: the placeholder test fails.
-  - [ ] GREEN: it passes, and the quickstart is executed on a clean clone with its output recorded in `handoff.md`.
+  - [x] In `AGENTS.md`, only the stub note under `## Commands` changes.
+  - [x] RED: the placeholder test fails.
+  - [x] GREEN: it passes, and the quickstart is executed on a clean clone with its output recorded in `handoff.md`.
 - **Verification Command:** `make lint && make test && make doctor`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: First CI run
 - **Covers Spec IDs:** `S6.4`

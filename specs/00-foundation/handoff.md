@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`–`T7`
-- **Pending Tasks:** `T8`–`T9`
+- **Completed Tasks:** `T1`–`T8`
+- **Pending Tasks:** `T9`
 
 ---
 
@@ -35,6 +35,33 @@
   - `T4`: `docker-compose.yml` sets a fixed top-level project `name:`, so sibling worktrees and clean clones do not start a second Qdrant on the same port.
   - `T2`: float settings reject `NaN` and infinity.
   - `T3`: non-finite numbers in log fields become `[REDACTED]`, and JSON is serialized with `allow_nan=False`.
+- **Build evidence (`claude`, inline, 2026-12-22):**
+  - Each task was observed failing before its implementation. `make test`: 213 passed in 26 s. `make e2e`: 3 passed, twice in a row, with no collection left behind.
+  - `make test` also passed in a container without network, Docker CLI, or `uv` cache (checked at `T1`).
+  - `A5` is settled: uid `1000` writes to the named volume, and the data survives the replacement of the container (`S3.3`).
+  - `S6.1` in a linked worktree, with the real scanners: exit `0` on a clean tree, and `FAIL gitleaks (staged changes)` with a fake token, which was not printed.
+  - **Finding:** gitleaks `v8.30.1` exits `0` and reports `no leaks found` when it cannot read the repository. `scripts/scan.sh` therefore also fails on its error log and on a history scan without commits.
+  - `actionlint` reports no problem in `ci.yml`. The workflow has not run on GitHub yet (`T9`).
+- **Quickstart on a clean clone (`S7.2`, `S1.1`), at `dd2a946`,** with an empty `uv` Python directory. Download and package lines are omitted:
+
+  ```text
+  $ make setup
+  Downloading cpython-3.12.15-linux-x86_64-gnu (download) (32.7MiB)
+  Installed 60 packages in 295ms
+  exit 0
+  $ cp .env.example .env
+  exit 0
+  $ docker compose up -d --wait
+   Container rag-system-qdrant-1 Healthy
+  exit 0
+  $ make doctor
+  OK Python 3.12.15
+  OK Configuration
+  OK Qdrant 1.20.4
+  exit 0
+  ```
+
+  `uv.lock` was unchanged. Qdrant was already running, because the fixed project name is shared between clones.
 - The first challenge attempt produced no verdict: the reviewer CLI denied a read of `.git/refs/heads/main`.
 
 ---
@@ -69,3 +96,6 @@
 | `2026-12-22` | `claude`, accepted by the user | Remove SBOM, signing, and deployment jobs from CI | They are placeholders with no artifact to act on | `S6.3` |
 | `2026-12-22` | `claude`, accepted by the user | Allowlist log fields instead of denylisting | New fields are redacted by default | `S4.3` |
 | `2026-12-22` | `claude`, accepted by the user | Pin Qdrant `v1.20.4` rather than `v1.21.0` | The newer release was one day old | `A3` |
+| `2026-12-22` | `claude` | Build on the branch `feat/00-foundation` | `main` stays as it was until the user authorizes `T9` | `S6.4` |
+| `2026-12-22` | `claude` | Resolve the setting layers in `config.py`, with pydantic-settings only for parsing `.env` | Unknown variables are rejected, and each error names its source | `S2` |
+| `2026-12-22` | `claude` | `rag doctor` does not configure logging yet | Its output is for people; the first consumer of the logger arrives in a later phase | `S4`, `S5` |
