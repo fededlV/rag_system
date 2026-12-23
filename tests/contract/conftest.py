@@ -49,8 +49,14 @@ def project(tmp_path: Path) -> Path:
     return copy
 
 
+@pytest.fixture(scope="session")
+def mypy_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Shared by the copies: without it, each `make lint` analyzes every dependency again."""
+    return tmp_path_factory.mktemp("mypy-cache")
+
+
 @pytest.fixture
-def run_make(project: Path) -> RunMake:
+def run_make(project: Path, mypy_cache: Path) -> RunMake:
     """Return a runner that reuses the current virtual environment, so it needs no network."""
     make = shutil.which("make")
     assert make is not None, "make is required"
@@ -58,6 +64,7 @@ def run_make(project: Path) -> RunMake:
     def run(*targets: str, **variables: str) -> subprocess.CompletedProcess[str]:
         env = {key: value for key, value in os.environ.items() if key not in MAKE_VARIABLES}
         env |= {"UV_PROJECT_ENVIRONMENT": sys.prefix, "UV_OFFLINE": "1", "NO_COLOR": "1"}
+        env["MYPY_CACHE_DIR"] = str(mypy_cache)
         return subprocess.run(  # noqa: S603
             [make, *targets],
             cwd=project,
