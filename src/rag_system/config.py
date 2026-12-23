@@ -4,7 +4,7 @@ Errors name the offending key and where it was set, and never the rejected value
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -48,24 +48,33 @@ def load_settings() -> Settings:
     environment = {key: value for key, value in os.environ.items() if key != CONFIG_FILE_VARIABLE}
     dotenv = _read_dotenv()
 
-    layers = [_read_yaml(config_file), _nest(dotenv), _nest(environment)]
-    origins = [("the environment", environment), (DOTENV_FILE, dotenv)]
-    problems = [
-        f"{_describe((API_KEY_FIELD,), origins, config_file)}: set {API_KEY_VARIABLE} instead"
-        for layer in layers
-        if API_KEY_FIELD in layer
-    ]
+    values = _read_yaml(config_file)
+    problems = []
+    if API_KEY_FIELD in values:
+        problems.append(f"{API_KEY_FIELD} ({config_file}): set {API_KEY_VARIABLE} instead")
 
-    values: dict[str, Any] = {}
-    for layer in layers:
-        values = _merge(values, layer)
+    # Every name is checked before the merge, so that no unknown variable can be hidden by a
+    # known one.
+    paths = {PREFIX + DELIMITER.join(path).upper(): path for path in _setting_paths(Settings)}
+    origins: dict[tuple[int | str, ...], str] = {}
+    for source, variables in ((DOTENV_FILE, dotenv), ("the environment", environment)):
+        for name, value in variables.items():
+            if not name.startswith(PREFIX):
+                continue
+            path = paths.get(name)
+            if path is None:
+                key = name.removeprefix(PREFIX).lower().replace(DELIMITER, ".")
+                problems.append(f"{key} ({name} in {source}): unknown variable")
+            elif _override(values, path, value):
+                origins[path] = f"{name} in {source}"
     values[API_KEY_FIELD] = environment.get(API_KEY_VARIABLE, dotenv.get(API_KEY_VARIABLE)) or None
 
     try:
         settings = Settings.model_validate(values)
     except ValidationError as error:
         problems += [
-            f"{_describe(item['loc'], origins, config_file)}: {item['msg']}"
+            f"{'.'.join(map(str, item['loc']))} ({origins.get(item['loc'], config_file)}):"
+            f" {item['msg']}"
             for item in error.errors(include_url=False, include_context=False, include_input=False)
         ]
     # Raised outside the handler, so the error carries no reference to the rejected values.
@@ -107,44 +116,29 @@ def _read_yaml(config_file: str) -> dict[Any, Any]:
     raise SettingsError(f"{config_file}: {problem}")
 
 
-def _nest(variables: Variables) -> dict[Any, Any]:
-    """Turn `RAG_QDRANT__URL=x` into `{"qdrant": {"url": x}}`."""
-    nested: dict[Any, Any] = {}
-    # Sorted, so `RAG_QDRANT` comes before `RAG_QDRANT__URL` and is reported as invalid.
-    for name in sorted(variables):
-        if not name.startswith(PREFIX):
-            continue
-        key = name.removeprefix(PREFIX)
-        # Only upper-case names are settings; any other spelling stays an unknown key.
-        *parents, last = key.lower().split(DELIMITER) if key == key.upper() else [key]
-        section = nested
-        for parent in parents:
-            section = section.setdefault(parent, {})
-            if not isinstance(section, dict):
-                break
-        else:
-            section[last] = variables[name]
-    return nested
+def _setting_paths(model: type[BaseModel]) -> Iterator[tuple[str, ...]]:
+    """List the settings that a variable can set, such as `("qdrant", "url")`."""
+    for name, field in model.model_fields.items():
+        if isinstance(field.annotation, type) and issubclass(field.annotation, BaseModel):
+            yield from ((name, *path) for path in _setting_paths(field.annotation))
+        elif name != API_KEY_FIELD:
+            yield (name,)
 
 
-def _merge(base: dict[Any, Any], override: dict[Any, Any]) -> dict[Any, Any]:
-    merged = dict(base)
-    for key, value in override.items():
-        current = merged.get(key)
-        if isinstance(current, dict) and isinstance(value, dict):
-            merged[key] = _merge(current, value)
-        else:
-            merged[key] = value
-    return merged
+def _override(values: dict[Any, Any], path: tuple[str, ...], value: str | None) -> bool:
+    """Set the value, unless the YAML has a different structure there.
 
-
-def _describe(
-    location: tuple[int | str, ...], origins: list[tuple[str, Variables]], config_file: str
-) -> str:
-    key = ".".join(str(part) for part in location)
-    path = DELIMITER.join(str(part) for part in location)
-    for origin, variables in origins:
-        for name in (PREFIX + path.upper(), PREFIX + path):
-            if name in variables:
-                return f"{key} ({name} in {origin})"
-    return f"{key} ({config_file})"
+    In that case the YAML content stays, so that the validation reports it.
+    """
+    *parents, last = path
+    section = values
+    for parent in parents:
+        if section.get(parent) is None:
+            section[parent] = {}
+        section = section[parent]
+        if not isinstance(section, dict):
+            return False
+    if isinstance(section.get(last), dict | list):
+        return False
+    section[last] = value
+    return True

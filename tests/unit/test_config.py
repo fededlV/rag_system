@@ -109,6 +109,73 @@ def test_invalid_variable_is_named_with_its_source(
     assert f"{name} in the environment" in message
 
 
+@pytest.mark.parametrize(
+    ("known", "value", "unknown"),
+    [
+        ("RAG_QDRANT__URL", "http://known.test", "RAG_QDRANT__URL__EXTRA"),
+        ("RAG_LOG_LEVEL", "INFO", "RAG_LOG_LEVEL__EXTRA"),
+        ("RAG_QDRANT__URL", "http://known.test", "RAG_QDRANT"),
+        ("RAG_LOG_LEVEL", "INFO", "RAG_LOGGING__LEVEL"),
+    ],
+)
+@pytest.mark.parametrize("known_in_dotenv", [True, False])
+@pytest.mark.parametrize("unknown_in_dotenv", [True, False])
+def test_unknown_variable_is_never_hidden_by_a_known_one(
+    workdir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    known: str,
+    value: str,
+    unknown: str,
+    known_in_dotenv: bool,
+    unknown_in_dotenv: bool,
+) -> None:
+    dotenv = ""
+    for name, content, in_dotenv in (
+        (known, value, known_in_dotenv),
+        (unknown, SENTINEL, unknown_in_dotenv),
+    ):
+        if in_dotenv:
+            dotenv += f"{name}={content}\n"
+        else:
+            monkeypatch.setenv(name, content)
+    write_dotenv(workdir, dotenv)
+
+    source = ".env" if unknown_in_dotenv else "the environment"
+    assert f"{unknown} in {source}" in rejection()
+
+
+@pytest.mark.parametrize(
+    ("text", "variable", "value", "key"),
+    [
+        (f"log_level: INFO\nqdrant: {SENTINEL}\n", "RAG_QDRANT__URL", "http://a.test", "qdrant"),
+        (YAML.replace("INFO", f"{{extra: {SENTINEL}}}"), "RAG_LOG_LEVEL", "INFO", "log_level"),
+        (YAML.replace("INFO", f"[{SENTINEL}]"), "RAG_LOG_LEVEL", "INFO", "log_level"),
+    ],
+)
+def test_variable_does_not_hide_yaml_with_the_wrong_structure(
+    workdir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+    variable: str,
+    value: str,
+    key: str,
+) -> None:
+    write_yaml(workdir, text)
+    monkeypatch.setenv(variable, value)
+
+    assert f"{key} (configs/settings.yaml)" in rejection()
+
+
+def test_variables_can_fill_an_empty_yaml_section(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_yaml(workdir, "log_level: INFO\nqdrant:\n")
+    monkeypatch.setenv("RAG_QDRANT__URL", "http://environment.test")
+    monkeypatch.setenv("RAG_QDRANT__TIMEOUT_SECONDS", "2")
+
+    assert load_settings().qdrant.timeout_seconds == 2
+
+
 def test_config_file_variable_is_unknown_in_dotenv(workdir: Path) -> None:
     write_dotenv(workdir, "RAG_CONFIG_FILE=other.yaml\n")
 

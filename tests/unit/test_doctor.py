@@ -209,6 +209,7 @@ def test_wrong_python_version_fails(server: FakeQdrant, monkeypatch: pytest.Monk
         (YAML + f"unknown: {SENTINEL}\n", {}, "", "unknown"),
         (YAML, {"RAG_UNKNOWN": SENTINEL}, "", "RAG_UNKNOWN"),
         (YAML, {}, f"RAG_UNKNOWN={SENTINEL}\n", "RAG_UNKNOWN"),
+        (YAML, {}, "RAG_LOG_LEVEL=INFO\nRAG_LOG_LEVEL__EXTRA=1\n", "RAG_LOG_LEVEL__EXTRA"),
         (YAML, {"RAG_QDRANT__URL": f"ftp://{SENTINEL}"}, "", "qdrant.url"),
         (YAML, {"RAG_QDRANT__TIMEOUT_SECONDS": "0"}, "", "qdrant.timeout_seconds"),
         (YAML, {"RAG_LOG_LEVEL": SENTINEL}, "", "log_level"),
