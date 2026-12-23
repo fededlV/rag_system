@@ -46,4 +46,4 @@ release: build
 	@echo "DRY_RUN: built $$(ls dist/*.whl); no tag, upload, or push was made"
 
 doctor:
-	@echo "TODO: configure 'doctor' in Makefile" >&2; exit 1
+	$(RUN) rag doctor

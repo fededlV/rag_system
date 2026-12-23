@@ -63,10 +63,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `pyproject.toml` (the `rag` entry point), `src/rag_system/cli/main.py`, `Makefile`, `tests/unit/test_doctor.py`, `tests/integration/test_doctor.py`
 - **Acceptance Criteria:**
-  - [ ] RED: exit-code tests fail for invalid config, a wrong Python version, a leaked API key sentinel, and stopped, not-ready, unresponsive, and outdated servers.
-  - [ ] GREEN: tests pass against local fake servers and the real Qdrant.
+  - [x] RED: exit-code tests fail for invalid config, a wrong Python version, a leaked API key sentinel, and stopped, not-ready, unresponsive, and outdated servers.
+  - [x] GREEN: tests pass against local fake servers and the real Qdrant.
 - **Verification Command:** `make lint && make test && make e2e && make doctor`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Security scan and diff coverage
 - **Covers Spec IDs:** `S1.4`, `S6.1`, `S6.2`
