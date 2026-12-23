@@ -1,0 +1,204 @@
+"""One JSON line per record, with redaction by default (S4)."""
+
+import asyncio
+import io
+import json
+import logging
+import sys
+from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+
+from rag_system.observability.telemetry import (
+    REDACTED,
+    bind_correlation_id,
+    configure_logging,
+    get_logger,
+)
+
+SENTINEL = "sentinel_3f9a1c"
+
+Lines = Callable[[], list[dict[str, Any]]]
+
+
+@pytest.fixture
+def lines(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Iterator[Lines]:
+    # An own stream: pytest replaces `sys.stderr` between the setup and the test.
+    stream = io.StringIO()
+    root = logging.getLogger()
+    level = root.level
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stderr", stream)
+        configure_logging("DEBUG")
+    [handler] = root.handlers
+
+    def read() -> list[dict[str, Any]]:
+        assert capsys.readouterr() == ("", "")
+        assert SENTINEL not in stream.getvalue()
+        output = stream.getvalue().splitlines()
+        return [json.loads(line, parse_constant=pytest.fail) for line in output]
+
+    yield read
+    root.removeHandler(handler)
+    root.setLevel(level)
+
+
+def test_event_is_one_json_line_with_the_envelope(lines: Lines) -> None:
+    with bind_correlation_id("request-1"):
+        get_logger("rag_system.test").info("doctor.check", component="a\nb\u2028c", attempt=2)
+
+    [line] = lines()
+    moment = datetime.fromisoformat(line.pop("timestamp"))
+    assert moment.utcoffset() == timedelta(0)
+    assert line == {
+        "level": "INFO",
+        "event": "doctor.check",
+        "logger": "rag_system.test",
+        "correlation_id": "request-1",
+        "fields": {"component": "a\nb\u2028c", "attempt": 2},
+    }
+
+
+def test_correlation_id_is_null_outside_its_context(lines: Lines) -> None:
+    logger = get_logger("rag_system.test")
+    with bind_correlation_id("outer"):
+        with bind_correlation_id("inner"):
+            logger.info("first")
+        logger.info("second")
+    logger.info("third")
+
+    assert [line["correlation_id"] for line in lines()] == ["inner", "outer", None]
+
+
+def test_concurrent_tasks_keep_their_own_correlation_id(lines: Lines) -> None:
+    logger = get_logger("rag_system.test")
+
+    async def work(name: str, barrier: asyncio.Barrier) -> None:
+        with bind_correlation_id(name):
+            for _ in range(3):
+                await barrier.wait()
+                logger.info("step", component=name)
+
+    async def main() -> None:
+        barrier = asyncio.Barrier(2)
+        await asyncio.gather(work("a", barrier), work("b", barrier))
+
+    asyncio.run(main())
+
+    output = [line for line in lines() if line["logger"] == "rag_system.test"]
+    assert len(output) == 6
+    assert {line["correlation_id"] for line in output} == {"a", "b"}
+    assert all(line["correlation_id"] == line["fields"]["component"] for line in output)
+
+
+@pytest.mark.parametrize("level", ["debug", "info", "warning", "error", "critical", "exception"])
+@pytest.mark.parametrize("name", ["query", "text", "salary", "event", "level", "self", "exc_info"])
+def test_field_outside_the_allowlist_is_redacted(lines: Lines, level: str, name: str) -> None:
+    getattr(get_logger("rag_system.test"), level)("search", **{name: SENTINEL})
+
+    [line] = lines()
+    assert line["fields"] == {name: REDACTED}
+    assert line["event"] == "search"
+    assert line["level"] == ("ERROR" if level == "exception" else level.upper())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"a": SENTINEL},
+        [SENTINEL],
+        (SENTINEL,),
+        SENTINEL.encode(),
+        ValueError(SENTINEL),
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        10**5000,
+    ],
+    ids=lambda value: type(value).__name__,
+)
+def test_allowlisted_field_with_an_unsafe_value_is_redacted(lines: Lines, value: object) -> None:
+    get_logger("rag_system.test").info("search", status=value)
+
+    [line] = lines()
+    assert line["fields"] == {"status": REDACTED}
+
+
+@pytest.mark.parametrize("value", ["ok", 3, 1.5, True, None])
+def test_allowlisted_scalar_is_emitted(lines: Lines, value: object) -> None:
+    get_logger("rag_system.test").info("search", status=value)
+
+    [line] = lines()
+    assert line["fields"] == {"status": value}
+
+
+@pytest.mark.parametrize("event", [f"Found {SENTINEL}", f"{SENTINEL}\n", "", "1a", "Search"])
+def test_event_that_is_not_a_static_name_is_redacted(lines: Lines, event: str) -> None:
+    get_logger("rag_system.test").info(event)
+
+    [line] = lines()
+    assert line["event"] == REDACTED
+
+
+@pytest.mark.parametrize("message", [SENTINEL, f"GET {SENTINEL}\n%s", "%d %d"])
+def test_third_party_record_is_always_redacted(
+    lines: Lines, monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    # Without the handlers of pytest, which fail on arguments that do not match the message.
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", root.handlers[:1])
+    logger = logging.getLogger("third.party")
+    logger.warning(message, SENTINEL, extra={"query": SENTINEL, "status": SENTINEL})
+    try:
+        raise ValueError(SENTINEL)
+    except ValueError:
+        logger.exception(SENTINEL, stack_info=True)
+
+    first, second = lines()
+    assert (first["logger"], first["level"], first["event"]) == ("third.party", "WARNING", REDACTED)
+    assert first["fields"] == {}
+    assert second["event"] == REDACTED
+
+
+def test_standard_logging_under_the_package_name_is_also_redacted(lines: Lines) -> None:
+    logging.getLogger("rag_system.test").info(SENTINEL)
+
+    [line] = lines()
+    assert line["event"] == REDACTED
+
+
+def test_broken_stream_does_not_break_the_caller(
+    lines: Lines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: object) -> int:
+        raise BrokenPipeError(SENTINEL)
+
+    handler = logging.getLogger().handlers[0]
+    assert isinstance(handler, logging.StreamHandler)
+    monkeypatch.setattr(handler.stream, "write", fail)
+
+    get_logger("rag_system.test").info("search")
+
+    assert lines() == []
+
+
+def test_level_filters_and_reconfiguration_does_not_duplicate_lines(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    try:
+        configure_logging("DEBUG")
+        configure_logging("WARNING")
+        logger = get_logger("rag_system.test")
+        logger.info("ignored")
+        logger.warning("shown")
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert [json.loads(line)["event"] for line in output.err.splitlines()] == ["shown"]
