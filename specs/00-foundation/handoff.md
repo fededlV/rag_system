@@ -65,6 +65,8 @@
 - **Audit attempts 1 and 2 (gemini):**
   - Attempt 1 gave no verdict: the reviewer CLI was denied the read of `audit-r1.impact`, a file that the runner had not created.
   - Attempt 2: `FAIL` on `S2.2`, accepted and fixed. An unknown `RAG_` variable nested under a known scalar was dropped silently, and nested unknown variables were attributed to the YAML file. Variable names are now checked against the settings model before the merge.
+- **First CI runs (`S6.4`), authorized by the user on 2026-12-22:**
+  - `push` to `main` at `0f0aebd`: `lint`, `test`, `scan`, `build`, and `e2e` concluded with `success`. https://github.com/fededlV/rag_system/actions/runs/51211224937
 - The first challenge attempt produced no verdict: the reviewer CLI denied a read of `.git/refs/heads/main`.
 
 ---
