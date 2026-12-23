@@ -9,6 +9,7 @@ import logging
 import math
 import re
 import sys
+import traceback
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
@@ -126,10 +127,11 @@ class _JsonFormatter(logging.Formatter):
         event = getattr(record, _RECORD_ATTRIBUTE, None)
         if not isinstance(event, _Event):
             event = _Event(name=REDACTED, fields={})
-        return _to_json(record, event)
+        error = record.exc_info[1] if record.exc_info else None
+        return _to_json(record, event, error)
 
 
-def _to_json(record: logging.LogRecord, event: _Event) -> str:
+def _to_json(record: logging.LogRecord, event: _Event, error: BaseException | None = None) -> str:
     line: dict[str, object] = {
         "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
         "level": record.levelname,
@@ -138,6 +140,8 @@ def _to_json(record: logging.LogRecord, event: _Event) -> str:
         "correlation_id": _correlation_id.get(),
         "fields": event.fields,
     }
+    if error is not None:
+        line["exceptions"] = _describe_exceptions(error)
     return json.dumps(line, allow_nan=False)
 
 
@@ -153,3 +157,43 @@ def _safe_value(name: str, value: object) -> object:
             return value
         case _:
             return REDACTED
+
+
+def _describe_exceptions(error: BaseException) -> list[dict[str, object]]:
+    """Describe every exception that Python would display, without messages or notes.
+
+    The list is flat, and `parent` is the position of the related exception: a nested result
+    would hit the recursion limit on long chains.
+    """
+    described: list[dict[str, object]] = []
+    seen: set[int] = set()
+    pending: list[tuple[BaseException, str, int | None]] = [(error, "raised", None)]
+    while pending:
+        current, relation, parent = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        position = len(described)
+        described.append(
+            {
+                "type": type(current).__qualname__,
+                "relation": relation,
+                "parent": parent,
+                "frames": [
+                    {
+                        "file": frame.f_code.co_filename,
+                        "line": line,
+                        "function": frame.f_code.co_name,
+                    }
+                    for frame, line in traceback.walk_tb(current.__traceback__)
+                ],
+            }
+        )
+        # A stack, so the cause or context is pushed last to be described first.
+        if isinstance(current, BaseExceptionGroup):
+            pending += [(member, "member", position) for member in reversed(current.exceptions)]
+        if current.__cause__ is not None:
+            pending.append((current.__cause__, "cause", position))
+        elif current.__context__ is not None and not current.__suppress_context__:
+            pending.append((current.__context__, "context", position))
+    return described

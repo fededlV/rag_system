@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`–`T2`
-- **Pending Tasks:** `T3`–`T9`
+- **Completed Tasks:** `T1`–`T3`
+- **Pending Tasks:** `T4`–`T9`
 
 ---
 

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from rag_system.observability import telemetry
 from rag_system.observability.telemetry import (
     REDACTED,
     bind_correlation_id,
@@ -142,6 +143,70 @@ def test_event_that_is_not_a_static_name_is_redacted(lines: Lines, event: str) -
     assert line["event"] == REDACTED
 
 
+def raise_chain() -> None:
+    try:
+        try:
+            raise KeyError(SENTINEL)
+        except KeyError:
+            raise ValueError(SENTINEL)  # noqa: B904
+    except ValueError as error:
+        members = [OSError(SENTINEL), ExceptionGroup(SENTINEL, [TypeError(SENTINEL)])]
+        raise ExceptionGroup(SENTINEL, members) from error
+
+
+def test_exception_shows_types_and_frames_without_messages(lines: Lines) -> None:
+    try:
+        raise_chain()
+    except ExceptionGroup as error:
+        error.add_note(SENTINEL)
+        get_logger("rag_system.test").exception("search.failed")
+
+    [line] = lines()
+    chain = line["exceptions"]
+    assert [(item["type"], item["relation"], item["parent"]) for item in chain] == [
+        ("ExceptionGroup", "raised", None),
+        ("ValueError", "cause", 0),
+        ("KeyError", "context", 1),
+        ("OSError", "member", 0),
+        ("ExceptionGroup", "member", 0),
+        ("TypeError", "member", 4),
+    ]
+    functions = [frame["function"] for frame in chain[0]["frames"]]
+    assert functions == ["test_exception_shows_types_and_frames_without_messages", "raise_chain"]
+    for frame in chain[0]["frames"] + chain[1]["frames"] + chain[2]["frames"]:
+        assert frame["file"] == __file__
+        assert isinstance(frame["line"], int)
+
+
+def test_suppressed_context_is_not_shown(lines: Lines) -> None:
+    try:
+        try:
+            raise KeyError(SENTINEL)
+        except KeyError:
+            raise ValueError(SENTINEL) from None
+    except ValueError:
+        get_logger("rag_system.test").exception("search.failed")
+
+    [line] = lines()
+    assert [item["type"] for item in line["exceptions"]] == ["ValueError"]
+
+
+def test_long_and_cyclic_exception_chains_are_logged(lines: Lines) -> None:
+    first = error = ValueError(SENTINEL)
+    for _ in range(3000):
+        error.__context__ = ValueError(SENTINEL)
+        error = error.__context__
+    error.__context__ = first
+    logger = get_logger("rag_system.test")
+    try:
+        raise first
+    except ValueError:
+        logger.exception("search.failed")
+
+    [line] = lines()
+    assert len(line["exceptions"]) == 3001
+
+
 @pytest.mark.parametrize("message", [SENTINEL, f"GET {SENTINEL}\n%s", "%d %d"])
 def test_third_party_record_is_always_redacted(
     lines: Lines, monkeypatch: pytest.MonkeyPatch, message: str
@@ -159,7 +224,7 @@ def test_third_party_record_is_always_redacted(
     first, second = lines()
     assert (first["logger"], first["level"], first["event"]) == ("third.party", "WARNING", REDACTED)
     assert first["fields"] == {}
-    assert second["event"] == REDACTED
+    assert second["exceptions"][0]["type"] == "ValueError"
 
 
 def test_standard_logging_under_the_package_name_is_also_redacted(lines: Lines) -> None:
@@ -167,6 +232,23 @@ def test_standard_logging_under_the_package_name_is_also_redacted(lines: Lines) 
 
     [line] = lines()
     assert line["event"] == REDACTED
+
+
+def test_record_that_cannot_be_written_leaves_a_safe_trace(
+    lines: Lines, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: object) -> list[dict[str, object]]:
+        raise RuntimeError(SENTINEL)
+
+    monkeypatch.setattr(telemetry, "_describe_exceptions", fail)
+    try:
+        raise ValueError(SENTINEL)
+    except ValueError:
+        logging.getLogger("third.party").exception(SENTINEL)
+
+    [line] = lines()
+    assert (line["event"], line["logger"]) == ("telemetry.record_dropped", "third.party")
+    assert line["fields"] == {"error_type": "RuntimeError"}
 
 
 def test_broken_stream_does_not_break_the_caller(

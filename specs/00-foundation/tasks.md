@@ -39,10 +39,10 @@
 - **Risk Tier:** `high (src/rag_system/observability/**)`
 - **Target Modules / Files:** `src/rag_system/observability/telemetry.py`, `tests/unit/test_telemetry.py`
 - **Acceptance Criteria:**
-  - [ ] RED: sentinel-leak tests fail for fields, exceptions, and third-party records.
-  - [ ] GREEN: tests pass, including concurrent correlation IDs.
+  - [x] RED: sentinel-leak tests fail for fields, exceptions, and third-party records.
+  - [x] GREEN: tests pass, including concurrent correlation IDs.
 - **Verification Command:** `make lint && make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Local Qdrant and e2e target
 - **Covers Spec IDs:** `S3`
