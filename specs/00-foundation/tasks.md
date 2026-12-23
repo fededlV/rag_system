@@ -87,10 +87,10 @@
 - **Risk Tier:** `high (.github/workflows/**)`
 - **Target Modules / Files:** `.github/workflows/ci.yml`, `tests/contract/test_ci_workflow.py`
 - **Acceptance Criteria:**
-  - [ ] RED: the contract test fails on the generated workflow, including its shallow checkout.
-  - [ ] GREEN: it passes, and the placeholder jobs are gone.
+  - [x] RED: the contract test fails on the generated workflow, including its shallow checkout.
+  - [x] GREEN: it passes, and the placeholder jobs are gone.
 - **Verification Command:** `make lint && make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Project documents and quickstart
 - **Covers Spec IDs:** `S7`
