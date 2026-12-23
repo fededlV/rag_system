@@ -11,9 +11,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Contract tests stay out of the copy: its `make test` would run them again without end.
+# The copy has one small test module. With the contract tests, its `make test` would never
+# end, and with every unit test, the time of this suite would grow several times faster.
 COPIED = (
-    ".env.example",
     ".gitignore",
     ".python-version",
     "LICENSE",
@@ -24,11 +24,11 @@ COPIED = (
     "ruff.toml",
     "scripts",
     "uv.lock",
-    "configs",
     "knowledge-base",
     "src",
     "tests/__init__.py",
-    "tests/unit",
+    "tests/unit/__init__.py",
+    "tests/unit/test_project_metadata.py",
 )
 
 # A parent `make` exports these, and they would change how the nested one behaves.
