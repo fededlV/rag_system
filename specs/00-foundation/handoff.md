@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/00-foundation/spec.md`
 - **Tasks:** `specs/00-foundation/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `claude`
 - **Created:** `2026-12-22`
 
@@ -74,6 +74,7 @@
 | challenge-r2 | gemini | gemini-4-carbon-high | 30668785-7253-4c1c-8f89-d6943ac25170 | - | 2026-12-22 |
 | challenge-r3 | gemini | gemini-4-carbon-high | 5d802d82-bd33-412f-ad7a-b23921d8df94 | - | 2026-12-22 |
 | challenge-r4 | gemini | gemini-4-carbon-high | daaa1803-161d-45a4-8085-19463b9237ad | - | 2026-12-22 |
+| audit-r1 | gemini | gemini-4-carbon-high | a590e21c-b842-4d21-b0c8-203390f1ba6b | - | 2026-12-22 |
 
 ---
 
@@ -85,6 +86,7 @@
 | challenge-r2 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | NOT_READY |
 | challenge-r3 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
+| audit-r1 | reviewer/adversarial-diff-review@v5 | - | gemini-4-carbon-high | - | - |
 
 ---
 
