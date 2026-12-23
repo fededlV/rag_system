@@ -33,6 +33,9 @@ class FakeQdrant(ThreadingHTTPServer):
         self.body = json.dumps({"title": "qdrant", "version": "1.20.4"}).encode()
         self.before_answer: Callable[[Handler], None] = lambda handler: None
 
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Ignore clients that disconnect, instead of printing a traceback."""
+
 
 class Handler(BaseHTTPRequestHandler):
     server: FakeQdrant
@@ -54,7 +57,6 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeQdrant]:
         # The default interval would add up to half a second to the end of each test.
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         monkeypatch.setenv("RAG_QDRANT__URL", f"http://127.0.0.1:{server.server_port}")
-        monkeypatch.setenv("RAG_QDRANT__TIMEOUT_SECONDS", str(TIMEOUT))
         yield server
         server.shutdown()
 
@@ -135,8 +137,10 @@ def drip(handler: Handler) -> None:
 
 @pytest.mark.parametrize("behavior", [hang, drip])
 def test_unresponsive_server_fails_before_the_deadline(
-    server: FakeQdrant, behavior: Callable[[Handler], None]
+    server: FakeQdrant, monkeypatch: pytest.MonkeyPatch, behavior: Callable[[Handler], None]
 ) -> None:
+    # Only here: a short timeout would make the other tests fail on a busy machine.
+    monkeypatch.setenv("RAG_QDRANT__TIMEOUT_SECONDS", str(TIMEOUT))
     server.before_answer = behavior
     started = time.monotonic()
 
