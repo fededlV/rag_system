@@ -112,6 +112,6 @@
 - **Risk Tier:** `high (external publishing)`
 - **Target Modules / Files:** `specs/00-foundation/handoff.md`
 - **Acceptance Criteria:**
-  - [ ] The user authorizes the push and the pull request, and all jobs of both runs conclude with `success`.
+  - [x] The user authorizes the push and the pull request, and all jobs of both runs conclude with `success`.
 - **Verification Command:** `gh run list --workflow ci.yml --limit 5`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`

@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`–`T8`
-- **Pending Tasks:** `T9`
+- **Completed Tasks:** `T1`–`T9`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -67,6 +67,7 @@
   - Attempt 2: `FAIL` on `S2.2`, accepted and fixed. An unknown `RAG_` variable nested under a known scalar was dropped silently, and nested unknown variables were attributed to the YAML file. Variable names are now checked against the settings model before the merge.
 - **First CI runs (`S6.4`), authorized by the user on 2026-12-22:**
   - `push` to `main` at `0f0aebd`: `lint`, `test`, `scan`, `build`, and `e2e` concluded with `success`. https://github.com/fededlV/rag_system/actions/runs/51211224937
+  - `pull_request` #1: the same five jobs concluded with `success`, and `make test-diff` ran. https://github.com/fededlV/rag_system/actions/runs/51211401328
 - The first challenge attempt produced no verdict: the reviewer CLI denied a read of `.git/refs/heads/main`.
 
 ---
