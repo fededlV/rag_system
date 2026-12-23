@@ -11,7 +11,7 @@ Bilingual (ES/EN) RAG system over the fictional Insurellm knowledge base, with r
 
 ## Commands
 
-Unified 10-verb Command Contract (local, hooks, and CI run the exact same `make` targets). Targets exit with an error until `specs/00-foundation` implements them:
+Unified 10-verb Command Contract (local, hooks, and CI run the exact same `make` targets). They are defined in the `Makefile`:
 
 | Verb | Purpose | Command |
 | :--- | :--- | :--- |

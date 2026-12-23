@@ -15,4 +15,22 @@
 
 ## Domain Terms
 
-- `<Term>`: `<Concise, unambiguous definition>`
+- **Insurellm:** The fictional insurance technology company that the corpus describes. Its people, salaries, and contracts are invented.
+- **Knowledge base (corpus):** The 76 English Markdown documents in `knowledge-base/`. They are read-only, and their inconsistencies are intentional test cases.
+- **Document:** One file of the corpus, identified by its path (`doc_id`).
+- **Chunk:** A fragment of a document that is indexed and retrieved as a unit. It inherits the access level of its document.
+- **Access level:** The sensitivity of a document: `public`, `sales`, or `hr_confidential`.
+- **Role:** What a user may read: `viewer`, `sales`, `hr`, or `admin`. A verified credential determines it, never the client.
+- **Role filter:** The Qdrant filter that a single function derives from the role. Every search requires it.
+- **Dense search:** Search by the similarity of embeddings. It connects Spanish questions with English text.
+- **Sparse search (BM25):** Search by exact terms, such as names, products, and amounts.
+- **Hybrid search:** Dense and sparse search combined with RRF (Reciprocal Rank Fusion), which uses positions and not scores.
+- **Reranker:** An optional model that reorders the retrieved chunks. It is off unless it measurably improves the results.
+- **Citation:** A reference from an answer to the exact retrieved passage that supports it.
+- **Abstention:** The explicit answer that there is not enough evidence. It does not reveal whether restricted content exists.
+- **Evidence gate:** The check that decides, before any paid call, whether the retrieved evidence is enough to answer.
+- **Golden dataset:** The reviewed questions with their expected documents, answers, and abstentions, used to measure the system.
+- **Baseline without RAG:** The same questions answered with every permitted document in the prompt and no retrieval.
+- **Cost guard:** The component that calculates the cost of each call and blocks calls that would exceed the budget.
+- **`as_of_date`:** The reference date of a question whose answer depends on time, such as which contracts are active.
+- **Correlation ID:** The identifier shared by every log line of one operation.
