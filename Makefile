@@ -28,14 +28,25 @@ fmt-fix:
 test:
 	$(RUN) pytest -m "not e2e"
 
+# Compares with origin/main, or with main if that ref does not exist. Override: DIFF_BASE=<ref>.
 test-diff:
-	@echo "TODO: configure 'test-diff' in Makefile" >&2; exit 1
+	@base="$${DIFF_BASE:-}"; \
+	if [[ -z "$$base" ]]; then \
+	  base=main; \
+	  if git rev-parse --quiet --verify origin/main >/dev/null; then base=origin/main; fi; \
+	fi; \
+	if ! git rev-parse --quiet --verify "$$base^{commit}" >/dev/null; then \
+	  echo "DIFF_BASE '$$base' is not a known commit" >&2; exit 1; \
+	fi; \
+	$(RUN) pytest -m "not e2e" --cov=src --cov-report=xml:build/coverage.xml; \
+	$(RUN) diff-cover build/coverage.xml --compare-branch "$$base" --include-untracked \
+	  --include 'src/**' --show-uncovered --fail-under 90
 
 build:
 	uv build --wheel --clear
 
 scan:
-	@echo "TODO: configure 'scan' in Makefile" >&2; exit 1
+	@scripts/scan.sh
 
 # Leaves Qdrant running, for `make doctor` and for local work.
 e2e:

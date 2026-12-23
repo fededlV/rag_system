@@ -22,6 +22,7 @@ COPIED = (
     "THIRD_PARTY_NOTICES.md",
     "pyproject.toml",
     "ruff.toml",
+    "scripts",
     "uv.lock",
     "configs",
     "knowledge-base",
@@ -33,6 +34,7 @@ COPIED = (
 # A parent `make` exports these, and they would change how the nested one behaves.
 MAKE_VARIABLES = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
 
+RunGit = Callable[..., str]
 RunMake = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -75,4 +77,27 @@ def run_make(project: Path, mypy_cache: Path) -> RunMake:
             check=False,
         )
 
+    return run
+
+
+@pytest.fixture
+def run_git(project: Path) -> RunGit:
+    """Turn the copy into a repository with one commit on `main`, and return a Git runner."""
+    git = shutil.which("git")
+    assert git is not None, "git is required"
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+    for role in ("AUTHOR", "COMMITTER"):
+        env |= {f"GIT_{role}_NAME": "Test", f"GIT_{role}_EMAIL": "test@example.com"}
+
+    def run(*arguments: str) -> str:
+        result = subprocess.run(  # noqa: S603
+            [git, *arguments], cwd=project, env=env, capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    run("init", "-q", "-b", "main")
+    run("add", "-A")
+    run("commit", "-q", "-m", "baseline")
     return run

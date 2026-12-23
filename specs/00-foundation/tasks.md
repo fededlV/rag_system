@@ -75,10 +75,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `scripts/scan.sh`, `Makefile`, `tests/contract/test_scan.py`, `tests/contract/test_test_diff.py`
 - **Acceptance Criteria:**
-  - [ ] RED: scan tests fail for a finding, for a scanner that cannot run, and for a missing read-only mount of the git common directory in a linked worktree; diff tests fail for coverage below `90%`, coverage at or above `90%`, no changed lines, and an unresolvable `DIFF_BASE`.
-  - [ ] GREEN: tests pass with stub scanners and temporary git repositories; `make scan` passes with the real scanners.
+  - [x] RED: scan tests fail for a finding, for a scanner that cannot run, and for a missing read-only mount of the git common directory in a linked worktree; diff tests fail for coverage below `90%`, coverage at or above `90%`, no changed lines, and an unresolvable `DIFF_BASE`.
+  - [x] GREEN: tests pass with stub scanners and temporary git repositories; `make scan` passes with the real scanners.
 - **Verification Command:** `make lint && make test && make test-diff && make scan`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: CI workflow
 - **Covers Spec IDs:** `S6.3`
