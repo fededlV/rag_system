@@ -37,8 +37,10 @@ build:
 scan:
 	@echo "TODO: configure 'scan' in Makefile" >&2; exit 1
 
+# Leaves Qdrant running, for `make doctor` and for local work.
 e2e:
-	@echo "TODO: configure 'e2e' in Makefile" >&2; exit 1
+	docker compose up -d --wait --wait-timeout 60
+	$(RUN) pytest -m e2e tests/integration
 
 release: build
 	@echo "DRY_RUN: built $$(ls dist/*.whl); no tag, upload, or push was made"

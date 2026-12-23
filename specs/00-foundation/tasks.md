@@ -51,10 +51,10 @@
 - **Risk Tier:** `high (docker-compose*.yml)`
 - **Target Modules / Files:** `docker-compose.yml`, `Makefile`, `tests/contract/test_compose.py`, `tests/integration/test_qdrant.py`
 - **Acceptance Criteria:**
-  - [ ] RED: compose contract and persistence tests fail.
-  - [ ] GREEN: `make e2e` passes twice in a row and leaves no test collection behind.
+  - [x] RED: compose contract and persistence tests fail.
+  - [x] GREEN: `make e2e` passes twice in a row and leaves no test collection behind.
 - **Verification Command:** `make lint && make test && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: `rag doctor`
 - **Covers Spec IDs:** `S2.2`, `S2.3`, `S5`
