@@ -62,6 +62,9 @@
   ```
 
   `uv.lock` was unchanged. Qdrant was already running, because the fixed project name is shared between clones.
+- **Audit attempts 1 and 2 (gemini):**
+  - Attempt 1 gave no verdict: the reviewer CLI was denied the read of `audit-r1.impact`, a file that the runner had not created.
+  - Attempt 2: `FAIL` on `S2.2`, accepted and fixed. An unknown `RAG_` variable nested under a known scalar was dropped silently, and nested unknown variables were attributed to the YAML file. Variable names are now checked against the settings model before the merge.
 - The first challenge attempt produced no verdict: the reviewer CLI denied a read of `.git/refs/heads/main`.
 
 ---
@@ -75,6 +78,7 @@
 | challenge-r3 | gemini | gemini-4-carbon-high | 5d802d82-bd33-412f-ad7a-b23921d8df94 | - | 2026-12-22 |
 | challenge-r4 | gemini | gemini-4-carbon-high | daaa1803-161d-45a4-8085-19463b9237ad | - | 2026-12-22 |
 | audit-r1 | gemini | gemini-4-carbon-high | a590e21c-b842-4d21-b0c8-203390f1ba6b | - | 2026-12-22 |
+| audit-r2 | gemini | gemini-4-carbon-high | 814344d2-9f77-4b6c-a44e-c5ba7c2205fc | - | 2026-12-22 |
 
 ---
 
@@ -87,6 +91,7 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v5 | - | gemini-4-carbon-high | - | - |
+| audit-r2 | reviewer/adversarial-diff-review@v5 | - | gemini-4-carbon-high | - | FAIL |
 
 ---
 
