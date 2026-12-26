@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from rag_system.evaluation.dataset import Case, find_evidence_problems, parse_case
+from rag_system.evaluation.dataset import Case, DatasetError, find_evidence_problems, parse_case
 
 SENTINEL = "SECRET_QUOTE_SALARY_999999"
 
@@ -133,3 +133,8 @@ def test_overlapping_quote_occurrences_are_rejected(tmp_path: Path) -> None:
     problems = find_evidence_problems([case], corpus)
     assert len(problems) == 1
     assert "multiple" in str(problems[0])
+
+
+def test_missing_corpus_directory_raises_dataset_error(tmp_path: Path) -> None:
+    with pytest.raises(DatasetError, match="corpus directory does not exist"):
+        find_evidence_problems([], tmp_path / "does-not-exist")

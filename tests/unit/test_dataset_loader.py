@@ -153,14 +153,20 @@ def test_duplicate_id_after_defective_line_and_unparseable_json_limits(tmp_path:
     path = tmp_path / "edge.jsonl"
     bad_first = json.dumps(_row(id="shared-id", role="boss"))
     valid_second = json.dumps(_row(id="shared-id"))
+    dup_key_first = json.dumps(_row(id="dup-key-id"))[:-1] + ', "note": null}'
+    valid_dup_key_second = json.dumps(_row(id="dup-key-id"))
     huge_int = '{"a": ' + ("9" * 4500) + "}"
     deep_nest = ("[" * 1200) + ("]" * 1200)
-    path.write_text(_jsonl(bad_first, valid_second, huge_int, deep_nest), encoding="utf-8")
+    path.write_text(
+        _jsonl(bad_first, valid_second, dup_key_first, valid_dup_key_second, huge_int, deep_nest),
+        encoding="utf-8",
+    )
 
     with pytest.raises(DatasetError) as exc_info:
         load_dataset(path)
     msg = str(exc_info.value)
-    for line_no in (1, 2, 3, 4):
+    for line_no in (1, 2, 3, 4, 5, 6):
         assert f"line {line_no}:" in msg
     assert "role" in msg
+    assert "repeated key" in msg
     assert "duplicate id" in msg

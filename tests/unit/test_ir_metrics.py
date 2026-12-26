@@ -139,14 +139,39 @@ def test_evaluate_retrieval_hand_derived_aggregation_s4_4() -> None:
     assert result.overall.mrr == pytest.approx(0.6111, abs=1e-4)
     assert result.overall.ndcg == pytest.approx(0.4623, abs=1e-4)
     assert set(result.by_language) == {"es", "en"}
-    assert result.by_language["es"].count == 2
-    assert result.by_language["es"].recall == pytest.approx(0.75, abs=1e-4)
-    assert result.by_language["en"].count == 1
-    assert result.by_language["en"].recall == pytest.approx(0.0, abs=1e-4)
+    es = result.by_language["es"]
+    assert es.count == 2
+    assert es.recall == pytest.approx(0.75, abs=1e-4)
+    assert es.precision == pytest.approx(0.5, abs=1e-4)
+    assert es.hit_rate == pytest.approx(1.0, abs=1e-4)
+    assert es.mrr == pytest.approx(0.75, abs=1e-4)
+    assert es.ndcg == pytest.approx(0.6934, abs=1e-4)
+
+    en = result.by_language["en"]
+    assert en.count == 1
+    assert en.recall == pytest.approx(0.0, abs=1e-4)
+    assert en.precision == pytest.approx(0.0, abs=1e-4)
+    assert en.hit_rate == pytest.approx(0.0, abs=1e-4)
+    assert en.mrr == pytest.approx(0.3333, abs=1e-4)
+    assert en.ndcg == pytest.approx(0.0, abs=1e-4)
     assert result.recall_gap == pytest.approx(0.75, abs=1e-4)
+
     assert set(result.by_category) == {"single_doc", "multi_doc"}
-    assert result.by_category["single_doc"].count == 2
-    assert result.by_category["multi_doc"].count == 1
+    single = result.by_category["single_doc"]
+    assert single.count == 2
+    assert single.recall == pytest.approx(0.5, abs=1e-4)
+    assert single.precision == pytest.approx(0.25, abs=1e-4)
+    assert single.hit_rate == pytest.approx(0.5, abs=1e-4)
+    assert single.mrr == pytest.approx(0.6667, abs=1e-4)
+    assert single.ndcg == pytest.approx(0.5, abs=1e-4)
+
+    multi = result.by_category["multi_doc"]
+    assert multi.count == 1
+    assert multi.recall == pytest.approx(0.5, abs=1e-4)
+    assert multi.precision == pytest.approx(0.5, abs=1e-4)
+    assert multi.hit_rate == pytest.approx(1.0, abs=1e-4)
+    assert multi.mrr == pytest.approx(0.5, abs=1e-4)
+    assert multi.ndcg == pytest.approx(0.3869, abs=1e-4)
 
 
 def test_language_with_only_abstain_cases_is_absent_and_gap_is_none() -> None:
