@@ -10,6 +10,7 @@ from rag_system.evaluation.dataset import (
     ExpectedBehavior,
     Language,
     Split,
+    load_dataset,
     parse_case,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "ExpectedBehavior",
     "Language",
     "Split",
+    "load_dataset",
     "parse_case",
 ]
