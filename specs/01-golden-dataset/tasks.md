@@ -77,13 +77,13 @@
 - **Risk Tier:** `high (RBAC reference; hr_confidential passages)`
 - **Target Modules / Files:** `evals/dataset.jsonl`, `tests/contract/test_golden_dataset.py`, `tests/contract/conftest.py`, `tests/contract/test_make_targets.py`
 - **Acceptance Criteria:**
-  - [ ] RED: the contract test fails without the dataset.
-  - [ ] The wheel test copies `evals/` into its temporary project and finds none of its files in the wheel.
-  - [ ] GREEN: the 48 cases pass, with every quote copied from the corpus.
-  - [ ] Each `no_answer` note lists the terms searched, in English, and the documents read.
-  - [ ] `git diff --stat -- knowledge-base/` is empty.
+  - [x] RED: the contract test fails without the dataset.
+  - [x] The wheel test copies `evals/` into its temporary project and finds none of its files in the wheel.
+  - [x] GREEN: the 48 cases pass, with every quote copied from the corpus.
+  - [x] Each `no_answer` note lists the terms searched, in English, and the documents read.
+  - [x] `git diff --stat -- knowledge-base/` is empty.
 - **Verification Command:** `make lint && make fmt && make test && make build && make scan`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: Documentation
 - **Covers Spec IDs:** `S6.1`
