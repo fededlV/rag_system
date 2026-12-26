@@ -64,11 +64,11 @@
 - **Risk Tier:** `high (RBAC reference)`
 - **Target Modules / Files:** `tests/contract/dataset_rules.py`, `tests/contract/test_dataset_rules.py`
 - **Acceptance Criteria:**
-  - [ ] RED: each rule function fails to reject a violating synthetic example.
-  - [ ] GREEN: each rule rejects its violations and accepts a valid synthetic example; problems hold only identifiers and field names.
-  - [ ] The commit has at most 400 changed lines.
+  - [x] RED: each rule function fails to reject a violating synthetic example.
+  - [x] GREEN: each rule rejects its violations and accepts a valid synthetic example; problems hold only identifiers and field names.
+  - [x] The commit has at most 400 changed lines.
 - **Verification Command:** `make lint && make fmt && make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Dataset v1
 - **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`, `S3.5`, `S3.6`
