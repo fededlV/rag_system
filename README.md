@@ -54,6 +54,8 @@ Python 3.12, FastAPI, Typer, Qdrant (dense and BM25 hybrid search), Anthropic AP
 
 Insurellm is fictional, as are all people, salaries, and contracts in `knowledge-base/`. The corpus comes from Ed Donner's [LLM Engineering course repository](https://github.com/ed-donner/llm_engineering); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+The bilingual golden evaluation dataset lives at `evals/dataset.jsonl` (48 cases / 24 ES-EN pairs). All questions, answers, and copied evidence quotes refer strictly to the fictional Insurellm data, and `evals/` is excluded from built wheels.
+
 ## License
 
 [MIT](LICENSE)

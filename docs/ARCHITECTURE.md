@@ -40,7 +40,7 @@ El corpus actual contiene **76 archivos Markdown** (~304 KB de texto, ~40.500 pa
    - extraer **metadatos estructurados** en ingesta,
    - exigir **citas exactas** por documento y sección,
    - permitir que el sistema **reporte contradicciones** cuando dos fuentes discrepan en vez de inventar un número.
-4. **Contratos incompletos o con plazo inicial vencido:** algunos conservan campos sin completar (`[Start Date]` en Apex Reinsurance, `[Insert Start Date]` en Greenstone) y otros ya superaron su plazo inicial (ej. TechDrive: octubre de 2024, 12 meses). La metadata debe admitir valores nulos, y toda pregunta sobre contratos "activos" requiere una **fecha de referencia explícita** (`as_of_date`) y considerar la renovación automática.
+4. **Contratos incompletos o con plazo inicial vencido:** algunos conservan campos sin completar (`[Start Date]` en Apex Reinsurance y Belvedere Insurance, `[Insert Start Date]` en Greenstone) y otros ya superaron su plazo inicial (ej. TechDrive: octubre de 2024, 12 meses). La metadata debe admitir valores nulos, y toda pregunta sobre contratos "activos" requiere una **fecha de referencia explícita** (`as_of_date`) y considerar la renovación automática.
 5. **Formatos heterogéneos:** la fecha aparece como `Contract Date`, `Effective Date` o dentro de una cláusula. El extractor debe reportar cobertura por campo y nunca inventar valores faltantes.
 6. **El corpus completo entra en el contexto de Haiku 5.5** (1M tokens). Por eso el valor de RAG debe demostrarse contra un baseline sin retrieval (sección 10).
 
@@ -342,6 +342,8 @@ Como los 76 documentos están en inglés y las consultas pueden llegar en **espa
 
 ### Catálogo completo de métricas
 
+Las definiciones formales de las métricas deterministas de retrieval y su agregación (`recall_gap`, `MRR`, desempate de documentos repetidos en `nDCG@k`) están especificadas en `specs/01-golden-dataset/spec.md` (`S4`).
+
 | Categoría | Métrica | Método de cálculo | Objetivo / Uso |
 |---|---|---|---|
 | **Retrieval** | `Recall@k` | Determinista (vs `gold_doc_ids` / `gold_chunks`) | ¿Llegaron los documentos necesarios? (Primera métrica a mirar) |
@@ -360,7 +362,7 @@ Como los 76 documentos están en inglés y las consultas pueden llegar en **espa
 
 ### Diseño del Golden Dataset (`evals/dataset.jsonl`)
 
-Se construye **antes del retrieval (Fase 1)** y se versiona. Cada caso incluye pregunta, idioma, rol, `gold_doc_ids`, respuesta esperada, abstención esperada y `as_of_date` cuando corresponda. Separar un subconjunto de calibración de otro de reporte, para no ajustar umbrales sobre los mismos casos que se publican.
+Se construye **antes del retrieval (Fase 1)** y se versiona. Cada caso incluye pregunta, idioma, rol, categoría, partición (`calibration` o `report`), comportamiento esperado, respuesta esperada, `as_of_date` cuando corresponda y `evidence` (pares `{doc_id, quote}` copiados del corpus, de los cuales se deriva `gold_doc_ids`). Separar un subconjunto de calibración de otro de reporte evita ajustar umbrales sobre los mismos casos que se publican.
 
 Apuntar inicialmente a **30–50 preguntas** bien balanceadas:
 - Preguntas **directas de 1 documento** (ES y EN).

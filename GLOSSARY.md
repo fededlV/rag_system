@@ -30,6 +30,9 @@
 - **Abstention:** The explicit answer that there is not enough evidence. It does not reveal whether restricted content exists.
 - **Evidence gate:** The check that decides, before any paid call, whether the retrieved evidence is enough to answer.
 - **Golden dataset:** The reviewed questions with their expected documents, answers, and abstentions, used to measure the system.
+- **Evidence quote:** A single-line verbatim passage (`<= 300` characters) copied from a corpus document (`{doc_id, quote}`) in the golden dataset; `gold_doc_ids` is derived from its distinct `doc_id` values.
+- **Case pair:** Two golden dataset cases sharing a `pair_id` — one in Spanish (`es`) and one in English (`en`) — with identical `role`, `category`, `split`, `evidence`, and `as_of_date`, so language gaps compare the exact same questions.
+- **Calibration and report splits:** The two disjoint partitions of the golden dataset. Thresholds and retrieval parameters may only be tuned on `calibration`; system quality metrics are reported exclusively on `report`.
 - **Baseline without RAG:** The same questions answered with every permitted document in the prompt and no retrieval.
 - **Cost guard:** The component that calculates the cost of each call and blocks calls that would exceed the budget.
 - **`as_of_date`:** The reference date of a question whose answer depends on time, such as which contracts are active.
