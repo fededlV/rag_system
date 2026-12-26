@@ -214,7 +214,7 @@ def check_review_record(review_path: Path, dataset_path: Path) -> list[str]:
         return [f"{review_path.name}: unreadable or non-UTF-8 review record; {hint}"]
     try:
         data = yaml.safe_load(raw_text)
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError):
         return [f"{review_path.name}: malformed YAML; {hint}"]
     if not isinstance(data, dict):
         return [f"{review_path.name}: expected a YAML mapping; {hint}"]

@@ -254,6 +254,15 @@ def load_dataset(path: Path | str) -> tuple[Case, ...]:
         if malformed:
             problems.append(f"line {line_no}: malformed JSON")
             continue
+        is_duplicate_id = False
+        if isinstance(parsed, dict) and "id" not in duplicate_keys:
+            raw_id = parsed.get("id")
+            if isinstance(raw_id, str) and _SLUG_RE.match(raw_id):
+                if raw_id in seen_ids:
+                    problems.append(f"line {line_no}: id: duplicate id")
+                    is_duplicate_id = True
+                else:
+                    seen_ids.add(raw_id)
         if duplicate_keys:
             for key in dict.fromkeys(duplicate_keys):
                 if key in _KNOWN_FIELDS:
@@ -264,14 +273,6 @@ def load_dataset(path: Path | str) -> tuple[Case, ...]:
         if not isinstance(parsed, dict):
             problems.append(f"line {line_no}: expected a JSON object")
             continue
-        raw_id = parsed.get("id")
-        is_duplicate_id = False
-        if isinstance(raw_id, str) and _SLUG_RE.match(raw_id):
-            if raw_id in seen_ids:
-                problems.append(f"line {line_no}: id: duplicate id")
-                is_duplicate_id = True
-            else:
-                seen_ids.add(raw_id)
         try:
             case = Case.model_validate(parsed)
         except ValidationError as error:

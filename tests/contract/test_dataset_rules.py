@@ -149,15 +149,26 @@ def test_review_record_validation_s5_1_and_s5_2(tmp_path: Path) -> None:
     review.write_text(valid_yaml, encoding="utf-8")
     assert check_review_record(review, dataset) == []
 
-    # Malformed variants (extra key, placeholder reviewer, unquoted date, bad date, wrong hash)
+    # Malformed variants covering every S5.1 rule
     bad_variants = [
+        f'sha256: "{digest}"\nreviewed_by: "Federico"\n',  # missing key
         f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\nextra: 1\n',
+        f'sha256: "{digest}"\nreviewed_by: "   "\nreviewed_on: "2026-12-26"\n',
         f'sha256: "{digest}"\nreviewed_by: "<pending>"\nreviewed_on: "2026-12-26"\n',
         f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: 2026-12-26\n',
+        f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: 2026-02-30\n',
         f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: "2026-02-30"\n',
+        f'sha256: "{digest.upper()}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\n',
+        'sha256: "not-a-digest"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\n',
         f'sha256: "{"0" * 64}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\n',
+        "- not-a-mapping\n",
+        ": [malformed yaml\n",
     ]
     for variant in bad_variants:
         review.write_text(variant, encoding="utf-8")
         problems = check_review_record(review, dataset)
         assert problems and all("new human review is required" in p for p in problems)
+
+    review.write_bytes(b"\xff\xfeinvalid-utf8")
+    bad_utf8 = check_review_record(review, dataset)
+    assert bad_utf8 and "new human review is required" in bad_utf8[0]
