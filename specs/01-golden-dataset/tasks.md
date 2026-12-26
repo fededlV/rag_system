@@ -92,9 +92,9 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `docs/ARCHITECTURE.md`, `GLOSSARY.md`, `README.md`
 - **Acceptance Criteria:**
-  - [ ] The documents match the implemented schema and metrics; the blueprint stays in Spanish.
+  - [x] The documents match the implemented schema and metrics; the blueprint stays in Spanish.
 - **Verification Command:** `make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Human review of the dataset
 - **Covers Spec IDs:** `S3.7`, `S5`

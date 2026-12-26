@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`–`T8`
+- **Completed Tasks:** `T1`–`T7`
+- **Pending Tasks:** `T8` (`human-only`)
 
 ---
 
