@@ -103,8 +103,8 @@
 - **Risk Tier:** `high (RBAC reference)`
 - **Target Modules / Files:** `evals/dataset.review.yaml`, `evals/dataset.jsonl` (corrections only), `tests/contract/test_golden_dataset.py`
 - **Acceptance Criteria:**
-  - [ ] The agent presents the 24 pairs in the conversation, in batches, without writing them to other files; the user reviews them and requests corrections or confirms.
-  - [ ] RED: the test of `S5.2` fails without the record, with each malformed variant of `S5.1`, and with a different hash.
-  - [ ] GREEN: after the user's explicit confirmation, the agent writes the record, and the test passes in the same commit.
+  - [x] The agent presents the 24 pairs in the conversation, in batches, without writing them to other files; the user reviews them and requests corrections or confirms.
+  - [x] RED: the test of `S5.2` fails without the record, with each malformed variant of `S5.1`, and with a different hash.
+  - [x] GREEN: after the user's explicit confirmation, the agent writes the record, and the test passes in the same commit.
 - **Verification Command:** `make lint && make fmt && make test && make scan`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
