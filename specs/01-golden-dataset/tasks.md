@@ -14,11 +14,11 @@
 - **Risk Tier:** `high (PII and compensation data in error messages)`
 - **Target Modules / Files:** `src/rag_system/domain/__init__.py`, `src/rag_system/domain/models.py`, `src/rag_system/evaluation/__init__.py`, `src/rag_system/evaluation/dataset.py`, `tests/unit/test_dataset_schema.py`
 - **Acceptance Criteria:**
-  - [ ] RED: table-driven tests fail for each rule of the schema table, for a sentinel in each rejected value, and for `gold_doc_ids`.
-  - [ ] GREEN: tests pass on immutable `Case` and `Evidence` models. Whether `doc_id` exists is not checked here (`S2`).
-  - [ ] The commit has at most 400 changed lines.
+  - [x] RED: table-driven tests fail for each rule of the schema table, for a sentinel in each rejected value, and for `gold_doc_ids`.
+  - [x] GREEN: tests pass on immutable `Case` and `Evidence` models. Whether `doc_id` exists is not checked here (`S2`).
+  - [x] The commit has at most 400 changed lines.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: JSONL loader
 - **Covers Spec IDs:** `S1.1`, `S1.2`, `S1.3`, `S1.4`
