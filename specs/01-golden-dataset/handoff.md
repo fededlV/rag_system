@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/01-golden-dataset/spec.md`
 - **Tasks:** `specs/01-golden-dataset/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-22`
 
@@ -29,6 +29,8 @@
 - **Round 4 (gemini): `READY`, zero findings (2026-12-26).** User approved `01-golden-dataset` on `2026-12-26`.
 - **Audit Round 1 (`claude`): `FAIL`, all findings accepted and fixed.** Fixed `S1.2` (track duplicate `id` before model validation; catch `ValueError`/`RecursionError` as malformed JSON), `S2.1` (overlapping quote detection), `S3.7` (named all read employee files in `rep-no-answer-parental-leave`), missing supporting quotes in 3 pairs, and added `check_review_record` + `S5.2` tests.
 - **T8 Human Review (2026-12-26):** All 24 pairs presented in 3 batches and explicitly confirmed by `Federico de la Vega`; `evals/dataset.review.yaml` written with SHA-256 `737c7431d44358439167b7fe25d7e52f2dba420af0ef680345ff2ee81b098e74` and `S5.2` contract test enabled.
+- **Audit Round 2 (`claude`): `FAIL`, both blocking findings fixed.** Fixed `S1.2` (track `seen_ids` before repeated-key skip) and `S5.2` (catch `(yaml.YAMLError, ValueError)` for unquoted impossible YAML dates), plus expanded `S5.1` variant tests, per-group IR metric assertions, and missing corpus dir test (`bd988e3`).
+- **Audit Round 3 (`claude`): `PASS`, receipt current (2026-12-26).** 311 passed (75 new tests in ~0.5s), 99% diff coverage, `make lint`, `make fmt`, `make build`, and `make scan` clean, empty `knowledge-base/` diff. Phase transitioned to `Complete`. Non-blocking notes deferred: repeated top-level `id` key tracking, `Co-Founder` wording in `rep-avery-founder-salary` on next dataset revision, and `README.md` status line update on merge.
 
 ---
 
@@ -41,6 +43,8 @@
 | challenge-r3 | gemini | gemini-4-carbon-high | 6de580a6-d5d6-4b82-b6fe-eaff680de5c0 | - | 2026-12-22 |
 | challenge-r4 | gemini | gemini-4-carbon-high | 4d18aab5-14dd-41a3-9259-96c55afdc521 | - | 2026-12-26 |
 | audit-r1 | claude | opus | 47cc44a2-125a-4770-8901-8bf2c656789f | - | 2026-12-26 |
+| audit-r2 | claude | opus | 5fdc339f-658b-412c-9797-40e55b4aca59 | - | 2026-12-26 |
+| audit-r3 | claude | opus | 4f58c40c-254f-4377-a62d-8e36749bc83d | - | 2026-12-26 |
 
 ---
 
@@ -53,6 +57,8 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | - |
 | challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r3 | reviewer/adversarial-diff-review@v6 | - | opus | - | PASS |
 
 ---
 
