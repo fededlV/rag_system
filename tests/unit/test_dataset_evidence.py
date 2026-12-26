@@ -123,3 +123,13 @@ def test_mismatched_quote_sentinel_is_not_formatted(tmp_path: Path) -> None:
     assert "sentinel-case" in formatted
     assert "company/about.md" in formatted
     assert SENTINEL not in formatted
+
+
+def test_overlapping_quote_occurrences_are_rejected(tmp_path: Path) -> None:
+    corpus = tmp_path / "overlap"
+    corpus.mkdir()
+    (corpus / "doc.md").write_text("ababa\n", encoding="utf-8")
+    case = _make_case("overlap-case", [{"doc_id": "doc.md", "quote": "aba"}])
+    problems = find_evidence_problems([case], corpus)
+    assert len(problems) == 1
+    assert "multiple" in str(problems[0])

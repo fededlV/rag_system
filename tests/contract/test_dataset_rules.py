@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
 from typing import Any
 
 from rag_system.evaluation.dataset import Case, parse_case
@@ -12,6 +14,7 @@ from tests.contract.dataset_rules import (
     check_pairs,
     check_rbac_access,
     check_rbac_counterparts,
+    check_review_record,
 )
 
 SENTINEL = "SECRET_HR_COMPENSATION_999999"
@@ -92,6 +95,22 @@ def test_each_rule_rejects_violations_without_leaking_content() -> None:
     p_problems = check_pairs(base[:-1])
     assert p_problems and all(SENTINEL not in msg for msg in p_problems)
 
+    # S3.2: mismatched role, category, split, evidence, and as_of_date within a pair
+    for field, override in (
+        ("role", "admin"),
+        ("category", "exact_term"),
+        ("split", "calibration"),
+        ("evidence", [{"doc_id": "company/other.md", "quote": f"Q {SENTINEL}."}]),
+    ):
+        es_c, en_c = _pair("mismatch", "viewer", "single_doc", "report", ("company/a.md",))
+        mutated = parse_case({**en_c.model_dump(mode="json"), field: override})
+        msgs = check_pairs([es_c, mutated])
+        assert any(field in m for m in msgs) and all(SENTINEL not in m for m in msgs)
+    t_es, t_en = _pair("tmis", "viewer", "temporal", "report", ("company/a.md",))
+    t_mut = parse_case({**t_en.model_dump(mode="json"), "as_of_date": "2026-07-01"})
+    t_msgs = check_pairs([t_es, t_mut])
+    assert any("as_of_date" in m for m in t_msgs) and all(SENTINEL not in m for m in t_msgs)
+
     c_problems = check_counts(base[:-2])
     assert c_problems and all(SENTINEL not in msg for msg in c_problems)
 
@@ -113,3 +132,32 @@ def test_each_rule_rejects_violations_without_leaking_content() -> None:
     ]
     cov_problems = check_answer_coverage(bad_cov)
     assert len(cov_problems) >= 5 and all(SENTINEL not in msg for msg in cov_problems)
+
+
+def test_review_record_validation_s5_1_and_s5_2(tmp_path: Path) -> None:
+    dataset = tmp_path / "dataset.jsonl"
+    dataset.write_text('{"ok": true}\n', encoding="utf-8")
+    digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
+    review = tmp_path / "dataset.review.yaml"
+
+    # Missing record
+    missing = check_review_record(review, dataset)
+    assert missing and "new human review is required" in missing[0]
+
+    # Valid record
+    valid_yaml = f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\n'
+    review.write_text(valid_yaml, encoding="utf-8")
+    assert check_review_record(review, dataset) == []
+
+    # Malformed variants (extra key, placeholder reviewer, unquoted date, bad date, wrong hash)
+    bad_variants = [
+        f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\nextra: 1\n',
+        f'sha256: "{digest}"\nreviewed_by: "<pending>"\nreviewed_on: "2026-12-26"\n',
+        f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: 2026-12-26\n',
+        f'sha256: "{digest}"\nreviewed_by: "Federico"\nreviewed_on: "2026-02-30"\n',
+        f'sha256: "{"0" * 64}"\nreviewed_by: "Federico"\nreviewed_on: "2026-12-26"\n',
+    ]
+    for variant in bad_variants:
+        review.write_text(variant, encoding="utf-8")
+        problems = check_review_record(review, dataset)
+        assert problems and all("new human review is required" in p for p in problems)
