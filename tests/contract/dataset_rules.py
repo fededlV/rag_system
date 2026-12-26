@@ -6,10 +6,20 @@ identifier- and field-based problems so CI output never leaks case content.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
+
+import yaml
 
 from rag_system.evaluation.dataset import Case
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}\Z")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
+_REVIEW_KEYS = frozenset({"sha256", "reviewed_by", "reviewed_on"})
 
 # Literal access matrix (A5), intentionally separate from application code.
 ACCESS_MATRIX: dict[str, frozenset[str]] = {
@@ -190,4 +200,54 @@ def check_answer_coverage(cases: Sequence[Case]) -> list[str]:
     missing_roles = sorted(ALL_ROLES - report_roles)
     if missing_roles:
         problems.append(f"split=report: missing roles in answer cases: {missing_roles}")
+    return problems
+
+
+def check_review_record(review_path: Path, dataset_path: Path) -> list[str]:
+    """S5.1 / S5.2: validate the human review YAML record and its SHA-256 binding."""
+    hint = "a new human review is required"
+    if not review_path.is_file():
+        return [f"{review_path.name}: missing review record; {hint}"]
+    try:
+        raw_text = review_path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return [f"{review_path.name}: unreadable or non-UTF-8 review record; {hint}"]
+    try:
+        data = yaml.safe_load(raw_text)
+    except yaml.YAMLError:
+        return [f"{review_path.name}: malformed YAML; {hint}"]
+    if not isinstance(data, dict):
+        return [f"{review_path.name}: expected a YAML mapping; {hint}"]
+
+    problems: list[str] = []
+    if set(data) != _REVIEW_KEYS:
+        problems.append(f"{review_path.name}: keys must be {sorted(_REVIEW_KEYS)}; {hint}")
+        return problems
+
+    sha256 = data["sha256"]
+    expected_sha256 = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+    if not isinstance(sha256, str) or not _SHA256_RE.match(sha256):
+        problems.append(f"{review_path.name}: sha256: invalid lowercase hex digest; {hint}")
+    elif sha256 != expected_sha256:
+        problems.append(f"{review_path.name}: sha256: dataset hash mismatch; {hint}")
+
+    reviewed_by = data["reviewed_by"]
+    if (
+        not isinstance(reviewed_by, str)
+        or not reviewed_by.strip()
+        or "<" in reviewed_by
+        or ">" in reviewed_by
+    ):
+        problems.append(f"{review_path.name}: reviewed_by: invalid reviewer name; {hint}")
+
+    reviewed_on = data["reviewed_on"]
+    if not isinstance(reviewed_on, str) or not _ISO_DATE_RE.match(reviewed_on):
+        problems.append(
+            f"{review_path.name}: reviewed_on: must be a quoted YYYY-MM-DD string; {hint}"
+        )
+    else:
+        try:
+            date.fromisoformat(reviewed_on)
+        except ValueError:
+            problems.append(f"{review_path.name}: reviewed_on: invalid calendar date; {hint}")
     return problems

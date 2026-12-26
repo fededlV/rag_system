@@ -11,10 +11,12 @@ from tests.contract.dataset_rules import (
     check_pairs,
     check_rbac_access,
     check_rbac_counterparts,
+    check_review_record,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET_PATH = ROOT / "evals" / "dataset.jsonl"
+REVIEW_PATH = ROOT / "evals" / "dataset.review.yaml"
 CORPUS_DIR = ROOT / "knowledge-base"
 
 
@@ -31,3 +33,7 @@ def test_golden_dataset_satisfies_structural_and_rbac_rules() -> None:
     assert check_rbac_access(cases) == []
     assert check_rbac_counterparts(cases) == []
     assert check_answer_coverage(cases) == []
+
+
+def test_golden_dataset_has_valid_human_review_record() -> None:
+    assert check_review_record(REVIEW_PATH, DATASET_PATH) == []
