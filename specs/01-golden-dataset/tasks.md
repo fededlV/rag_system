@@ -40,10 +40,10 @@
 - **Risk Tier:** `high (PII and compensation data in error messages)`
 - **Target Modules / Files:** `src/rag_system/evaluation/dataset.py`, `tests/unit/test_dataset_evidence.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests on a temporary corpus fail for an unknown document, an absent quote, a repeated quote, an absolute path, `..`, a linked file, a linked directory, and the sentinel of `S2.3`.
-  - [ ] GREEN: tests pass.
+  - [x] RED: tests on a temporary corpus fail for an unknown document, an absent quote, a repeated quote, an absolute path, `..`, a linked file, a linked directory, and the sentinel of `S2.3`.
+  - [x] GREEN: tests pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Retrieval metrics and aggregation
 - **Covers Spec IDs:** `S4`
