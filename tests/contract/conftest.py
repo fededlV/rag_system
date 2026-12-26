@@ -24,6 +24,7 @@ COPIED = (
     "ruff.toml",
     "scripts",
     "uv.lock",
+    "evals",
     "knowledge-base",
     "src",
     "tests/__init__.py",

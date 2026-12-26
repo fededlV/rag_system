@@ -133,6 +133,8 @@ def test_build_replaces_dist_with_one_wheel_without_the_corpus(
     corpus = {path.name for path in (project / "knowledge-base").rglob("*.md")}
     assert corpus
     assert not [name for name in files if "knowledge-base" in name or Path(name).name in corpus]
+    assert (project / "evals" / "dataset.jsonl").is_file()
+    assert not [name for name in files if "evals" in name or Path(name).name == "dataset.jsonl"]
 
 
 def test_release_is_a_dry_run(project: Path, run_make: RunMake, tmp_path: Path) -> None:
