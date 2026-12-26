@@ -7,9 +7,11 @@ from rag_system.evaluation.dataset import (
     Category,
     DatasetError,
     Evidence,
+    EvidenceProblem,
     ExpectedBehavior,
     Language,
     Split,
+    find_evidence_problems,
     load_dataset,
     parse_case,
 )
@@ -19,9 +21,11 @@ __all__ = [
     "Category",
     "DatasetError",
     "Evidence",
+    "EvidenceProblem",
     "ExpectedBehavior",
     "Language",
     "Split",
+    "find_evidence_problems",
     "load_dataset",
     "parse_case",
 ]

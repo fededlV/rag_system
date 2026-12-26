@@ -7,9 +7,11 @@ include rejected values, unknown keys, or passage text.
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -277,3 +279,59 @@ def load_dataset(path: Path | str) -> tuple[Case, ...]:
     if problems:
         raise DatasetError(f"{file_path}:\n" + "\n".join(problems))
     return tuple(cases)
+
+
+@dataclass(frozen=True)
+class EvidenceProblem:
+    """A corpus verification failure for one evidence entry, without passage text."""
+
+    case_id: str
+    doc_id: str
+    cause: str
+
+    def __str__(self) -> str:
+        return f"{self.case_id} ({self.doc_id}): {self.cause}"
+
+
+def _index_corpus(corpus_dir: Path) -> dict[str, Path]:
+    if not corpus_dir.is_dir():
+        raise DatasetError(f"{corpus_dir}: corpus directory does not exist")
+    root = corpus_dir.resolve()
+    files: dict[str, Path] = {}
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        current = Path(dirpath)
+        for name in filenames:
+            if not name.endswith(".md"):
+                continue
+            entry = current / name
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            resolved = entry.resolve()
+            if not resolved.is_relative_to(root):
+                continue
+            files[entry.relative_to(root).as_posix()] = resolved
+    return files
+
+
+def find_evidence_problems(cases: Sequence[Case], corpus_dir: Path | str) -> list[EvidenceProblem]:
+    """Verify every evidence entry against regular `.md` files inside `corpus_dir`."""
+    corpus_files = _index_corpus(Path(corpus_dir))
+    content_cache: dict[str, str] = {}
+    problems: list[EvidenceProblem] = []
+
+    for case in cases:
+        for item in case.evidence:
+            target = corpus_files.get(item.doc_id)
+            if target is None:
+                problems.append(EvidenceProblem(case.id, item.doc_id, "unknown document"))
+                continue
+            if item.doc_id not in content_cache:
+                content_cache[item.doc_id] = target.read_text(encoding="utf-8")
+            occurrences = content_cache[item.doc_id].count(item.quote)
+            if occurrences == 0:
+                problems.append(EvidenceProblem(case.id, item.doc_id, "quote not found"))
+            elif occurrences > 1:
+                problems.append(
+                    EvidenceProblem(case.id, item.doc_id, f"quote occurs {occurrences} times")
+                )
+    return problems
