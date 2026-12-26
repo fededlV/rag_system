@@ -53,12 +53,14 @@ def test_missing_empty_and_non_utf8_files_raise_dataset_error(tmp_path: Path) ->
     with pytest.raises(DatasetError) as exc_info:
         load_dataset(missing)
     assert "missing.jsonl" in str(exc_info.value)
+    assert "No such file" in str(exc_info.value)
 
     empty = tmp_path / "empty.jsonl"
     empty.write_text("", encoding="utf-8")
     with pytest.raises(DatasetError) as exc_info:
         load_dataset(empty)
     assert "empty.jsonl" in str(exc_info.value)
+    assert "empty" in str(exc_info.value)
 
     bad_utf8 = tmp_path / "bad.jsonl"
     bad_utf8.write_bytes(b"\xff\xfe\x00invalid")
@@ -145,3 +147,20 @@ def test_duplicate_id_sentinel_does_not_leak(tmp_path: Path) -> None:
     assert "line 2:" in str(exc_info.value)
     assert "id" in str(exc_info.value)
     assert slug_sentinel not in str(exc_info.value)
+
+
+def test_duplicate_id_after_defective_line_and_unparseable_json_limits(tmp_path: Path) -> None:
+    path = tmp_path / "edge.jsonl"
+    bad_first = json.dumps(_row(id="shared-id", role="boss"))
+    valid_second = json.dumps(_row(id="shared-id"))
+    huge_int = '{"a": ' + ("9" * 4500) + "}"
+    deep_nest = ("[" * 1200) + ("]" * 1200)
+    path.write_text(_jsonl(bad_first, valid_second, huge_int, deep_nest), encoding="utf-8")
+
+    with pytest.raises(DatasetError) as exc_info:
+        load_dataset(path)
+    msg = str(exc_info.value)
+    for line_no in (1, 2, 3, 4):
+        assert f"line {line_no}:" in msg
+    assert "role" in msg
+    assert "duplicate id" in msg

@@ -213,7 +213,7 @@ def _parse_json_line(line: str) -> tuple[Any, list[str], bool]:
 
     try:
         parsed = json.loads(line, object_pairs_hook=_pairs_hook)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, ValueError, RecursionError):
         return None, [], True
     return parsed, duplicate_keys, False
 
@@ -264,16 +264,22 @@ def load_dataset(path: Path | str) -> tuple[Case, ...]:
         if not isinstance(parsed, dict):
             problems.append(f"line {line_no}: expected a JSON object")
             continue
+        raw_id = parsed.get("id")
+        is_duplicate_id = False
+        if isinstance(raw_id, str) and _SLUG_RE.match(raw_id):
+            if raw_id in seen_ids:
+                problems.append(f"line {line_no}: id: duplicate id")
+                is_duplicate_id = True
+            else:
+                seen_ids.add(raw_id)
         try:
             case = Case.model_validate(parsed)
         except ValidationError as error:
             for msg in _format_validation_errors(error):
                 problems.append(f"line {line_no}: {msg}")
             continue
-        if case.id in seen_ids:
-            problems.append(f"line {line_no}: id: duplicate id")
+        if is_duplicate_id:
             continue
-        seen_ids.add(case.id)
         cases.append(case)
 
     if problems:
@@ -327,11 +333,12 @@ def find_evidence_problems(cases: Sequence[Case], corpus_dir: Path | str) -> lis
                 continue
             if item.doc_id not in content_cache:
                 content_cache[item.doc_id] = target.read_text(encoding="utf-8")
-            occurrences = content_cache[item.doc_id].count(item.quote)
-            if occurrences == 0:
+            content = content_cache[item.doc_id]
+            first = content.find(item.quote)
+            if first == -1:
                 problems.append(EvidenceProblem(case.id, item.doc_id, "quote not found"))
-            elif occurrences > 1:
+            elif content.find(item.quote, first + 1) != -1:
                 problems.append(
-                    EvidenceProblem(case.id, item.doc_id, f"quote occurs {occurrences} times")
+                    EvidenceProblem(case.id, item.doc_id, "quote occurs multiple times")
                 )
     return problems
