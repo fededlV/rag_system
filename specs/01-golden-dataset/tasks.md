@@ -52,10 +52,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/evaluation/ir_metrics.py`, `tests/unit/test_ir_metrics.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests with literal, hand-derived values fail, including repeated documents, short rankings, a language with only `abstain` cases, and the invalid inputs of `S4.3` and `S4.5`.
-  - [ ] GREEN: tests pass. No expected value is calculated by the code under test.
+  - [x] RED: tests with literal, hand-derived values fail, including repeated documents, short rankings, a language with only `abstain` cases, and the invalid inputs of `S4.3` and `S4.5`.
+  - [x] GREEN: tests pass. No expected value is calculated by the code under test.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: Dataset rules
 - **Covers Spec IDs:** `S3.2`, `S3.3`, `S3.4`, `S3.5`, `S3.6`
