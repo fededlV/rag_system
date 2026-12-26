@@ -27,11 +27,11 @@
 - **Risk Tier:** `high (PII and compensation data in error messages)`
 - **Target Modules / Files:** `src/rag_system/evaluation/dataset.py`, `tests/unit/test_dataset_loader.py`
 - **Acceptance Criteria:**
-  - [ ] RED: table-driven tests fail for each defect of `S1.2` and `S1.3`, and for a sentinel in each kind of defective line.
-  - [ ] GREEN: tests pass, and one error reports all defective lines.
-  - [ ] The commit has at most 400 changed lines.
+  - [x] RED: table-driven tests fail for each defect of `S1.2` and `S1.3`, and for a sentinel in each kind of defective line.
+  - [x] GREEN: tests pass, and one error reports all defective lines.
+  - [x] The commit has at most 400 changed lines.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Evidence check against the corpus
 - **Covers Spec IDs:** `S2`

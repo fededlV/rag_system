@@ -6,10 +6,12 @@ include rejected values, unknown keys, or passage text.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections.abc import Mapping
 from datetime import date
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import (
@@ -194,3 +196,84 @@ def parse_case(data: Mapping[str, Any]) -> Case:
         problems = _format_validation_errors(error)
     # Raised outside the except handler so no chained exception carries rejected input.
     raise DatasetError("; ".join(problems))
+
+
+def _parse_json_line(line: str) -> tuple[Any, list[str], bool]:
+    duplicate_keys: list[str] = []
+
+    def _pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                duplicate_keys.append(key)
+            obj[key] = value
+        return obj
+
+    try:
+        parsed = json.loads(line, object_pairs_hook=_pairs_hook)
+    except json.JSONDecodeError:
+        return None, [], True
+    return parsed, duplicate_keys, False
+
+
+def load_dataset(path: Path | str) -> tuple[Case, ...]:
+    """Load and validate all cases from a UTF-8 JSONL dataset file."""
+    file_path = Path(path)
+    read_error: str | None = None
+    raw_text = ""
+    try:
+        raw_bytes = file_path.read_bytes()
+    except OSError as error:
+        read_error = f"{file_path}: {error.strerror or 'cannot read file'}"
+    else:
+        try:
+            raw_text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            read_error = f"{file_path}: file is not valid UTF-8"
+    if read_error is not None:
+        raise DatasetError(read_error)
+    if not raw_text:
+        raise DatasetError(f"{file_path}: file is empty")
+
+    lines = raw_text.split("\n")
+    if raw_text.endswith("\n"):
+        lines.pop()
+
+    cases: list[Case] = []
+    seen_ids: set[str] = set()
+    problems: list[str] = []
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        line = raw_line.rstrip("\r")
+        if not line.strip():
+            problems.append(f"line {line_no}: blank line")
+            continue
+        parsed, duplicate_keys, malformed = _parse_json_line(line)
+        if malformed:
+            problems.append(f"line {line_no}: malformed JSON")
+            continue
+        if duplicate_keys:
+            for key in dict.fromkeys(duplicate_keys):
+                if key in _KNOWN_FIELDS:
+                    problems.append(f"line {line_no}: {key}: repeated key")
+                else:
+                    problems.append(f"line {line_no}: repeated key")
+            continue
+        if not isinstance(parsed, dict):
+            problems.append(f"line {line_no}: expected a JSON object")
+            continue
+        try:
+            case = Case.model_validate(parsed)
+        except ValidationError as error:
+            for msg in _format_validation_errors(error):
+                problems.append(f"line {line_no}: {msg}")
+            continue
+        if case.id in seen_ids:
+            problems.append(f"line {line_no}: id: duplicate id")
+            continue
+        seen_ids.add(case.id)
+        cases.append(case)
+
+    if problems:
+        raise DatasetError(f"{file_path}:\n" + "\n".join(problems))
+    return tuple(cases)
