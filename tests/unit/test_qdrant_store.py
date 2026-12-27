@@ -1,6 +1,9 @@
 """The Qdrant adapter against canned HTTP answers (S5.2, S6, S8.3, S8.4)."""
 
 import json
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 import httpx
@@ -10,6 +13,7 @@ from pydantic import HttpUrl
 from rag_system.config import QdrantSettings
 from rag_system.domain.errors import VectorStoreError
 from rag_system.retrieval.qdrant_store import QdrantStore, create_client
+from tests.fakes import make_chunk, unit_vector
 
 SENTINEL = "sentinel-3f9a1c"
 COLLECTION = "test_multilingual_e5_small_384"
@@ -149,6 +153,205 @@ def test_prepare_rejects_an_incompatible_collection_without_writing(
         store.prepare()
 
     assert server.writes() == []
+
+
+def test_state_reads_every_page_and_requests_no_content(
+    server: FakeQdrant, store: QdrantStore
+) -> None:
+    chunks = [make_chunk("a.md", 0), make_chunk("a.md", 1), make_chunk("b.md")]
+    points = [{"id": str(chunk.chunk_id), "payload": {"doc_id": chunk.doc_id}} for chunk in chunks]
+    server.pages = [
+        {"points": points[:2], "next_page_offset": points[2]["id"]},
+        {"points": points[2:], "next_page_offset": None},
+    ]
+
+    assert store.point_ids() == {
+        "a.md": frozenset({chunks[0].chunk_id, chunks[1].chunk_id}),
+        "b.md": frozenset({chunks[2].chunk_id}),
+    }
+    bodies = [body for _, path, body in server.requests if path.endswith("/scroll")]
+    assert [body["with_payload"] for body in bodies] == [["doc_id"], ["doc_id"]]
+
+
+def test_state_without_a_collection_is_empty(server: FakeQdrant, store: QdrantStore) -> None:
+    server.exists = False
+
+    assert store.point_ids() == {}
+
+
+@pytest.mark.parametrize("point", [{"id": 1, "payload": {"doc_id": "a"}}, {"id": 1, "payload": {}}])
+def test_state_rejects_points_of_another_program(
+    server: FakeQdrant, store: QdrantStore, point: dict[str, Any]
+) -> None:
+    server.pages = [{"points": [point], "next_page_offset": None}]
+
+    with pytest.raises(VectorStoreError, match="not written by"):
+        store.point_ids()
+
+
+def test_add_sends_the_indexed_text_and_the_explicit_bm25_options(
+    server: FakeQdrant, store: QdrantStore
+) -> None:
+    chunk = make_chunk("a.md", text="Renewal")
+
+    store.add([chunk], [unit_vector(1)])
+
+    [(_, _, body)] = server.requests
+    [point] = body["points"]
+    assert point["id"] == str(chunk.chunk_id)
+    assert point["payload"] == chunk.to_payload()
+    assert point["vector"] == {
+        "dense": list(unit_vector(1)),
+        "sparse": {
+            "text": chunk.indexed_text,
+            "model": "qdrant/bm25",
+            "options": {"language": "english", "k": 1.2, "b": 0.75, "avg_len": 256},
+        },
+    }
+    assert store.sparse_model == "qdrant/bm25?avg_len=256.0&b=0.75&k=1.2&language=english"
+
+
+def test_add_needs_one_vector_for_each_chunk(server: FakeQdrant, store: QdrantStore) -> None:
+    with pytest.raises(ValueError, match="zip"):
+        store.add([make_chunk("a.md")], [])
+
+    assert server.requests == []
+
+
+def test_delete_filters_by_document(server: FakeQdrant, store: QdrantStore) -> None:
+    store.delete([])
+    assert server.requests == []
+
+    store.delete(["b.md", "a.md"])
+
+    [(_, path, body)] = server.requests
+    assert path == f"{PATH}/points/delete"
+    assert body == {"filter": {"must": [{"key": "doc_id", "match": {"any": ["a.md", "b.md"]}}]}}
+
+
+@pytest.mark.parametrize(
+    ("failure", "cause"),
+    [
+        (
+            httpx.ConnectError(SENTINEL),
+            "cannot connect to qdrant.test:6333; run `docker compose up",
+        ),
+        (httpx.ReadTimeout(SENTINEL), "no answer in 5 s; run `docker compose logs"),
+        (httpx.ReadError(SENTINEL), "ReadError"),
+        (httpx.Response(500, text=SENTINEL), "HTTP 500"),
+        (httpx.Response(400, json={"status": {"error": SENTINEL}}), "HTTP 400"),
+        (httpx.Response(200, text=SENTINEL), "unexpected answer"),
+        (httpx.Response(200, json={"result": SENTINEL}), "unexpected answer"),
+    ],
+)
+def test_failure_names_the_cause_without_the_content(
+    server: FakeQdrant, store: QdrantStore, failure: httpx.Response | Exception, cause: str
+) -> None:
+    server.failure = failure
+
+    for operation in (
+        store.prepare,
+        store.point_ids,
+        lambda: store.delete(["a.md"]),
+        lambda: store.add([make_chunk("a.md", text=SENTINEL)], [unit_vector(0)]),
+    ):
+        with pytest.raises(VectorStoreError) as caught:
+            operation()
+        assert cause in str(caught.value)
+        assert SENTINEL not in str(caught.value)
+        assert caught.value.__cause__ is None
+        assert caught.value.__suppress_context__
+
+
+@pytest.fixture
+def listeners() -> Iterator[tuple[int, int, list[str]]]:
+    """Two local servers, the target and a proxy, and the names of those that got a request."""
+    hits: list[str] = []
+
+    def serve(name: str) -> HTTPServer:
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                hits.append(name)
+                body = b'{"result": {"exists": false}, "status": "ok", "time": 0}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+    servers = [serve("target"), serve("proxy")]
+    yield servers[0].server_port, servers[1].server_port, hits
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_proxy_variables_are_ignored_and_construction_sends_nothing(
+    listeners: tuple[int, int, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, proxy, hits = listeners
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{proxy}")
+        monkeypatch.setenv(name.lower(), f"http://127.0.0.1:{proxy}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    local = settings(f"http://127.0.0.1:{target}")
+
+    # The client checks the version in a thread. Here it ends before the constructor returns.
+    class ImmediateThread(threading.Thread):
+        def start(self) -> None:
+            super().start()
+            self.join()
+
+    monkeypatch.setattr("qdrant_client.qdrant_remote.Thread", ImmediateThread)
+
+    store = QdrantStore(create_client(local), local)
+    assert hits == []
+
+    store.point_ids()
+    assert hits == ["target"]
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://qdrant.test", "http://qdrant.test/"),
+        ("https://qdrant.test/base", "https://qdrant.test/base/"),
+        ("http://qdrant.test:7000/", "http://qdrant.test:7000/"),
+    ],
+)
+def test_client_uses_the_configured_address(url: str, expected: str) -> None:
+    urls: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return httpx.Response(200, json={"result": {"exists": False}, "status": "ok"})
+
+    client = create_client(settings(url), transport=httpx.MockTransport(handle))
+    QdrantStore(client, settings(url)).point_ids()
+
+    assert urls == [f"{expected}{PATH.removeprefix('/')}/exists"]
+
+
+@pytest.mark.parametrize(("configured", "expected"), [(5, 5), (0.2, 1), (2.5, 3)])
+def test_every_request_has_the_configured_timeout(configured: float, expected: int) -> None:
+    timeouts: list[Any] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"result": {"exists": False}, "status": "ok"})
+
+    client = create_client(settings(timeout=configured), transport=httpx.MockTransport(handle))
+    QdrantStore(client, settings(timeout=configured)).point_ids()
+
+    assert timeouts == [dict.fromkeys(("connect", "read", "write", "pool"), expected)]
 
 
 def test_default_collection_name() -> None:

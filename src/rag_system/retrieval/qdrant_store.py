@@ -4,9 +4,12 @@ Errors name the cause and never repeat an answer of the server, which can quote 
 """
 
 import math
-from collections.abc import Iterator
+from collections import defaultdict
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
+from urllib.parse import urlencode
+from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
@@ -15,6 +18,8 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from rag_system.config import QdrantSettings
 from rag_system.domain.errors import VectorStoreError
+from rag_system.domain.models import Chunk
+from rag_system.domain.ports import Vector
 from rag_system.retrieval.dense import DIMENSION
 from rag_system.security.rbac import ACCESS_LEVEL_KEY
 
@@ -24,6 +29,11 @@ DOCUMENT_KEY = "doc_id"
 
 _COLLECTION_SUFFIX = f"multilingual_e5_small_{DIMENSION}"
 _INDEXED_KEYS = (ACCESS_LEVEL_KEY, DOCUMENT_KEY)
+_BM25_MODEL = "qdrant/bm25"
+# Points and queries must use the same options, so this is their only definition.
+_BM25_OPTIONS = models.Bm25Config(language="english", k=1.2, b=0.75, avg_len=256)
+_WRITE_BATCH = 64
+_READ_PAGE = 1000
 
 _START_COMMAND = "docker compose up -d --wait"
 _LOGS_COMMAND = "docker compose logs qdrant"
@@ -57,6 +67,32 @@ class QdrantStore:
         self._settings = settings
         self.collection = f"{settings.collection_prefix}_{_COLLECTION_SUFFIX}"
 
+    @property
+    def sparse_model(self) -> str:
+        options = _BM25_OPTIONS.model_dump(mode="json", exclude_none=True)
+        return f"{_BM25_MODEL}?{urlencode(sorted(options.items()))}"
+
+    def point_ids(self) -> Mapping[str, frozenset[UUID]]:
+        found: defaultdict[str, set[UUID]] = defaultdict(set)
+        with self._translated_errors():
+            if not self._client.collection_exists(self.collection):
+                return {}
+            offset = None
+            while True:
+                points, offset = self._client.scroll(
+                    self.collection, limit=_READ_PAGE, offset=offset, with_payload=[DOCUMENT_KEY]
+                )
+                for point in points:
+                    doc_id = (point.payload or {}).get(DOCUMENT_KEY)
+                    if not isinstance(doc_id, str) or not isinstance(point.id, str):
+                        raise VectorStoreError(
+                            f"{self.collection}: it holds a point that was not written by"
+                            f" `rag ingest`, without a valid {DOCUMENT_KEY} or ID"
+                        )
+                    found[doc_id].add(UUID(point.id))
+                if offset is None:
+                    return {doc_id: frozenset(ids) for doc_id, ids in found.items()}
+
     def prepare(self) -> None:
         with self._translated_errors():
             if not self._client.collection_exists(self.collection):
@@ -79,6 +115,28 @@ class QdrantStore:
                     self._client.create_payload_index(
                         self.collection, key, models.PayloadSchemaType.KEYWORD
                     )
+
+    def delete(self, doc_ids: Collection[str]) -> None:
+        if not doc_ids:
+            return
+        condition = models.FieldCondition(
+            key=DOCUMENT_KEY, match=models.MatchAny(any=sorted(doc_ids))
+        )
+        with self._translated_errors():
+            self._client.delete(self.collection, models.Filter(must=[condition]))
+
+    def add(self, chunks: Sequence[Chunk], vectors: Sequence[Vector]) -> None:
+        points = [
+            models.PointStruct(
+                id=str(chunk.chunk_id),
+                vector={DENSE_VECTOR: list(vector), SPARSE_VECTOR: _bm25(chunk.indexed_text)},
+                payload=chunk.to_payload(),
+            )
+            for chunk, vector in zip(chunks, vectors, strict=True)
+        ]
+        with self._translated_errors():
+            for start in range(0, len(points), _WRITE_BATCH):
+                self._client.upsert(self.collection, points[start : start + _WRITE_BATCH])
 
     def _check_schema(self, params: models.CollectionParams) -> None:
         dense = params.vectors if isinstance(params.vectors, dict) else {}
@@ -126,3 +184,7 @@ class QdrantStore:
         if isinstance(error, httpx.HTTPError):
             return f"{type(error).__name__}; run `{_LOGS_COMMAND}`"
         return f"unexpected answer; run `{_LOGS_COMMAND}`"
+
+
+def _bm25(text: str) -> models.Document:
+    return models.Document(text=text, model=_BM25_MODEL, options=_BM25_OPTIONS)
