@@ -1,0 +1,75 @@
+"""Protocols that the application depends on, instead of on concrete SDKs."""
+
+from collections.abc import Collection, Mapping, Sequence
+from typing import Protocol
+from uuid import UUID
+
+from rag_system.domain.models import Chunk, Role, ScoredChunk
+
+type Vector = tuple[float, ...]
+
+
+class Tokenizer(Protocol):
+    """Counts tokens as the dense model does. It never truncates a text."""
+
+    @property
+    def max_input_tokens(self) -> int:
+        """The longest input that the dense model accepts."""
+        ...
+
+    def count(self, text: str) -> int:
+        """Count the tokens of the text alone, without special tokens."""
+        ...
+
+    def count_passage_input(self, text: str) -> int:
+        """Count the complete input of a passage: prefix, text, and special tokens."""
+        ...
+
+
+class Embedder(Protocol):
+    """Calculates dense vectors. The adapter adds the prefixes that its model needs."""
+
+    @property
+    def model(self) -> str:
+        """The identity of the model, as `<name>@<revision>`. It does not load the model."""
+        ...
+
+    def load(self) -> None:
+        """Load the model, so that a failure appears before the first write."""
+        ...
+
+    def embed_passages(self, texts: Sequence[str]) -> Sequence[Vector]: ...
+
+    def embed_query(self, text: str) -> Vector: ...
+
+
+class VectorStore(Protocol):
+    """Stores chunks. Only `search` returns their content, and it always requires a role."""
+
+    @property
+    def sparse_model(self) -> str:
+        """The identity of the sparse model with its options."""
+        ...
+
+    def point_ids(self) -> Mapping[str, frozenset[UUID]]:
+        """Return the point IDs stored for each `doc_id`. Without a collection, none."""
+        ...
+
+    def prepare(self) -> None:
+        """Create what is missing of the collection, or fail if it is incompatible."""
+        ...
+
+    def delete(self, doc_ids: Collection[str]) -> None:
+        """Delete every point of the documents."""
+        ...
+
+    def add(self, chunks: Sequence[Chunk], vectors: Sequence[Vector]) -> None:
+        """Insert the chunks with their dense vectors, in the same order."""
+        ...
+
+    def search(self, query: Vector | str, role: Role, limit: int) -> Sequence[ScoredChunk]:
+        """Return the best chunks that the role can read.
+
+        A vector searches the dense vectors, and a text searches with BM25.
+        """
+        ...

@@ -26,11 +26,11 @@
 - **Risk Tier:** `high (domain/ports.py, RBAC)`
 - **Target Modules / Files:** `src/rag_system/domain/models.py`, `src/rag_system/domain/ports.py`, `src/rag_system/domain/errors.py`, `tests/unit/test_ports.py`
 - **Acceptance Criteria:**
-  - [ ] Defines `AccessLevel`, `Document`, `DocumentMetadata`, `Chunk`, `ScoredChunk`, `CorpusError`, `VectorStoreError`, and the ports `Tokenizer`, `Embedder`, and `VectorStore`.
-  - [ ] RED: a test fails for a store method that returns content without a required `role`.
-  - [ ] GREEN: tests pass; `domain/` imports no SDK. A later task that needs another port change records it in `handoff.md`.
+  - [x] Defines `AccessLevel`, `Document`, `DocumentMetadata`, `Chunk`, `ScoredChunk`, `CorpusError`, `VectorStoreError`, and the ports `Tokenizer`, `Embedder`, and `VectorStore`.
+  - [x] RED: a test fails for a store method that returns content without a required `role`.
+  - [x] GREEN: tests pass; `domain/` imports no SDK. A later task that needs another port change records it in `handoff.md`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Role filter
 - **Covers Spec IDs:** `S5.1`
