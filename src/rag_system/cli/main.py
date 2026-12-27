@@ -5,15 +5,21 @@ import platform
 import queue
 import re
 import threading
+from pathlib import Path
 from typing import NoReturn
 
 import httpx
 import typer
 
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
-from rag_system.observability.telemetry import configure_logging
-from rag_system.retrieval import model_files
+from rag_system.domain.errors import CorpusError, VectorStoreError
+from rag_system.domain.ports import Embedder, Tokenizer
+from rag_system.ingestion.pipeline import ingest
+from rag_system.observability.telemetry import configure_logging, get_logger
+from rag_system.retrieval import model_files, qdrant_store
+from rag_system.retrieval.dense import E5Embedder, E5Tokenizer
 from rag_system.retrieval.model_files import ModelFilesError
+from rag_system.retrieval.qdrant_store import QdrantStore
 
 REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 15, 3)
@@ -24,6 +30,8 @@ _VERSION = re.compile(r"(\d{1,5})\.(\d{1,5})\.(\d{1,5})", re.ASCII)
 
 EXIT_FAILED_CHECK = 1
 EXIT_INVALID_CONFIGURATION = 2
+
+_LOGGER = get_logger("rag_system.cli")
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -70,6 +78,52 @@ def download_models() -> None:
         _fail("interrupted; the downloaded files were discarded")
     action = "downloaded to" if downloaded else "already installed in"
     typer.echo(f"OK Model files {action} {model_files.model_directory(cache_dir)}")
+
+
+@app.command(name="ingest")
+def ingest_corpus() -> None:
+    """Index the corpus in Qdrant. Documents that did not change are skipped."""
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    client = qdrant_store.create_client(settings.qdrant)
+    try:
+        store = QdrantStore(client, settings.qdrant)
+        tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
+        report = ingest(
+            settings.corpus_dir,
+            chunking=settings.chunking,
+            tokenizer=tokenizer,
+            embedder=embedder,
+            store=store,
+        )
+    except CorpusError as error:
+        _fail(f"Corpus:\n{error}\nNothing was written. Correct it and run `rag ingest` again")
+    except (ModelFilesError, VectorStoreError) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted; run `rag ingest` again to complete the index")
+    except Exception as error:
+        # The message of an unexpected error could quote the corpus.
+        _LOGGER.exception("ingest.failed")
+        _fail(f"{type(error).__name__}; run `rag ingest` again to complete the index")
+    finally:
+        client.close()
+
+    contracts = report.contracts
+    typer.echo(
+        f"added={report.added} updated={report.updated} removed={report.removed}"
+        f" unchanged={report.unchanged} chunks={report.chunks} embedded={report.embedded}\n"
+        f"contracts entity={contracts.entity}/{contracts.total}"
+        f" product={contracts.product}/{contracts.total}"
+        f" contract_date={contracts.contract_date}/{contracts.total}\n"
+        f"collection={store.collection}\n"
+        f"index_version={report.index_version}"
+    )
+
+
+def _create_encoder(cache_dir: Path) -> tuple[Tokenizer, Embedder]:
+    tokenizer = E5Tokenizer(cache_dir)
+    return tokenizer, E5Embedder(cache_dir, tokenizer)
 
 
 def _load_settings() -> Settings:
