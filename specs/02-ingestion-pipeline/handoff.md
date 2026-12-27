@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/02-ingestion-pipeline/spec.md`
 - **Tasks:** `specs/02-ingestion-pipeline/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `claude`
 - **Created:** `2026-12-26`
 
