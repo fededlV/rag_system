@@ -140,10 +140,10 @@
 - **Risk Tier:** `high (RBAC: outdated access levels)`
 - **Target Modules / Files:** `src/rag_system/ingestion/pipeline.py`, `tests/unit/test_pipeline.py`, `tests/integration/test_ingestion.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests with an in-memory store and a counting encoder fail for `S7.1` to `S7.6`, with an interruption after each write, and for a chunk over the limit in the last document, after which the store has received no write.
-  - [ ] GREEN: tests pass, and `S7.1` to `S7.3` also pass against the real Qdrant.
+  - [x] RED: tests with an in-memory store and a counting encoder fail for `S7.1` to `S7.6`, with an interruption after each write, and for a chunk over the limit in the last document, after which the store has received no write.
+  - [x] GREEN: tests pass, and `S7.1` to `S7.3` also pass against the real Qdrant.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T12`: Command `rag ingest`
 - **Covers Spec IDs:** `S4.4`, `S8.1`, `S8.2`, `S8.3`, `S8.4`, `S9.1`
