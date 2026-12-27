@@ -7,9 +7,16 @@ import pytest
 
 YAML = """\
 log_level: INFO
+corpus_dir: knowledge-base
+chunking:
+  max_tokens: 400
+  overlap_tokens: 40
+embedding:
+  cache_dir: .models
 qdrant:
   url: http://yaml.test:6333
   timeout_seconds: 5
+  collection_prefix: insurellm
 """
 
 

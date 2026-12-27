@@ -6,10 +6,20 @@ Errors name the offending key and where it was set, and never the rejected value
 import os
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    SecretStr,
+    ValidationError,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, DotEnvSettingsSource
 
 DEFAULT_CONFIG_FILE = "configs/settings.yaml"
@@ -19,6 +29,8 @@ API_KEY_FIELD = "anthropic_api_key"
 PREFIX = "RAG_"
 DELIMITER = "__"
 DOTENV_FILE = ".env"
+
+_OVERLAP_ERROR = "overlap_not_lower"
 
 type Variables = Mapping[str, str | None]
 
@@ -31,13 +43,50 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
+def _reject_blank(value: object) -> object:
+    # `Path("")` is the current directory, so an empty variable would silently select it.
+    if isinstance(value, str) and not value.strip():
+        raise PydanticCustomError("blank_path", "Input should not be blank")
+    return value
+
+
+def _reject_boolean(value: object) -> object:
+    # Pydantic would read the YAML value `true` as 1.
+    if isinstance(value, bool):
+        raise PydanticCustomError("boolean", "Input should be a valid integer")
+    return value
+
+
+type _FilledPath = Annotated[Path, BeforeValidator(_reject_blank)]
+type _Integer = Annotated[int, BeforeValidator(_reject_boolean)]
+
+
+class ChunkingSettings(_Model):
+    max_tokens: _Integer = Field(ge=1, le=512)
+    overlap_tokens: _Integer = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _check_overlap(self) -> Self:
+        if self.overlap_tokens >= self.max_tokens:
+            raise PydanticCustomError(_OVERLAP_ERROR, "The overlap should be lower than the size")
+        return self
+
+
+class EmbeddingSettings(_Model):
+    cache_dir: _FilledPath
+
+
 class QdrantSettings(_Model):
     url: HttpUrl
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
+    collection_prefix: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
 
 
 class Settings(_Model):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+    corpus_dir: _FilledPath
+    chunking: ChunkingSettings
+    embedding: EmbeddingSettings
     qdrant: QdrantSettings
     anthropic_api_key: SecretStr | None = None
 
@@ -72,15 +121,24 @@ def load_settings() -> Settings:
     try:
         settings = Settings.model_validate(values)
     except ValidationError as error:
-        problems += [
-            f"{'.'.join(map(str, item['loc']))} ({origins.get(item['loc'], config_file)}):"
-            f" {item['msg']}"
-            for item in error.errors(include_url=False, include_context=False, include_input=False)
-        ]
+        for item in error.errors(include_url=False, include_context=False, include_input=False):
+            location = item["loc"]
+            if item["type"] == _OVERLAP_ERROR:
+                overlap = _describe((*location, "overlap_tokens"), origins, config_file)
+                maximum = _describe((*location, "max_tokens"), origins, config_file)
+                problems.append(f"{overlap}: Input should be lower than {maximum}")
+            else:
+                problems.append(f"{_describe(location, origins, config_file)}: {item['msg']}")
     # Raised outside the handler, so the error carries no reference to the rejected values.
     if problems:
         raise SettingsError("\n".join(problems))
     return settings
+
+
+def _describe(
+    location: tuple[int | str, ...], origins: Mapping[tuple[int | str, ...], str], default: str
+) -> str:
+    return f"{'.'.join(map(str, location))} ({origins.get(location, default)})"
 
 
 class _DotEnv(BaseSettings):

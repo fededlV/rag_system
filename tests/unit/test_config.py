@@ -1,4 +1,7 @@
-"""Settings precedence, validation, and secret masking (S2.1, S2.3, S2.4)."""
+"""Settings precedence, validation, and secret masking.
+
+Covers S2.1, S2.3, and S2.4 of 00-foundation, and S8.5 of 02-ingestion-pipeline.
+"""
 
 import os
 import shutil
@@ -92,6 +95,16 @@ def test_variables_without_the_prefix_are_ignored(
         ("RAG_QDRANT__TIMEOUT_SECONDS", "nan", "qdrant.timeout_seconds"),
         ("RAG_QDRANT__TIMEOUT_SECONDS", "inf", "qdrant.timeout_seconds"),
         ("RAG_LOG_LEVEL", SENTINEL, "log_level"),
+        ("RAG_CORPUS_DIR", "", "corpus_dir"),
+        ("RAG_EMBEDDING__CACHE_DIR", "", "embedding.cache_dir"),
+        ("RAG_CHUNKING__MAX_TOKENS", SENTINEL, "chunking.max_tokens"),
+        ("RAG_CHUNKING__MAX_TOKENS", "0", "chunking.max_tokens"),
+        ("RAG_CHUNKING__MAX_TOKENS", "513", "chunking.max_tokens"),
+        ("RAG_CHUNKING__MAX_TOKENS", "400.5", "chunking.max_tokens"),
+        ("RAG_CHUNKING__OVERLAP_TOKENS", "-1", "chunking.overlap_tokens"),
+        ("RAG_QDRANT__COLLECTION_PREFIX", "", "qdrant.collection_prefix"),
+        ("RAG_QDRANT__COLLECTION_PREFIX", f"A{SENTINEL}", "qdrant.collection_prefix"),
+        ("RAG_QDRANT__COLLECTION_PREFIX", "1abc", "qdrant.collection_prefix"),
     ],
 )
 def test_invalid_variable_is_named_with_its_source(
@@ -169,9 +182,10 @@ def test_variable_does_not_hide_yaml_with_the_wrong_structure(
 def test_variables_can_fill_an_empty_yaml_section(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write_yaml(workdir, "log_level: INFO\nqdrant:\n")
+    write_yaml(workdir, YAML.partition("qdrant:")[0] + "qdrant:\n")
     monkeypatch.setenv("RAG_QDRANT__URL", "http://environment.test")
     monkeypatch.setenv("RAG_QDRANT__TIMEOUT_SECONDS", "2")
+    monkeypatch.setenv("RAG_QDRANT__COLLECTION_PREFIX", "other")
 
     assert load_settings().qdrant.timeout_seconds == 2
 
@@ -205,6 +219,92 @@ def test_invalid_yaml_names_the_key_and_the_file(workdir: Path, text: str, expec
 
     assert expected in message
     assert "configs/settings.yaml" in message
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("corpus_dir: knowledge-base\n", "corpus_dir"),
+        ("  max_tokens: 400\n", "chunking.max_tokens"),
+        ("  overlap_tokens: 40\n", "chunking.overlap_tokens"),
+        ("  cache_dir: .models\n", "embedding.cache_dir"),
+        ("  collection_prefix: insurellm\n", "qdrant.collection_prefix"),
+    ],
+)
+def test_missing_ingestion_setting_is_named(workdir: Path, line: str, key: str) -> None:
+    assert line in YAML
+    write_yaml(workdir, YAML.replace(line, ""))
+
+    # Without its only key, `embedding` is empty, and the section itself is reported.
+    section = key.partition(".")[0]
+    reported = section if section == "embedding" else key
+    assert f"{reported} (configs/settings.yaml)" in rejection()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "key"),
+    [
+        ("corpus_dir: knowledge-base", "corpus_dir: '  '", "corpus_dir"),
+        ("cache_dir: .models", "cache_dir:", "embedding.cache_dir"),
+        ("max_tokens: 400", "max_tokens: true", "chunking.max_tokens"),
+        ("overlap_tokens: 40", "overlap_tokens: false", "chunking.overlap_tokens"),
+        ("prefix: insurellm", 'prefix: "insurellm\\n"', "qdrant.collection_prefix"),
+    ],
+)
+def test_invalid_ingestion_setting_in_yaml_is_named(
+    workdir: Path, old: str, new: str, key: str
+) -> None:
+    assert old in YAML
+    write_yaml(workdir, YAML.replace(old, new))
+
+    assert f"{key} (configs/settings.yaml)" in rejection()
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "overlap_origin", "max_origin"),
+    [
+        (
+            "RAG_CHUNKING__OVERLAP_TOKENS",
+            "400",
+            "RAG_CHUNKING__OVERLAP_TOKENS in the environment",
+            "configs/settings.yaml",
+        ),
+        (
+            "RAG_CHUNKING__MAX_TOKENS",
+            "40",
+            "configs/settings.yaml",
+            "RAG_CHUNKING__MAX_TOKENS in the environment",
+        ),
+    ],
+)
+def test_overlap_that_is_not_lower_names_both_keys_with_their_origins(
+    monkeypatch: pytest.MonkeyPatch,
+    variable: str,
+    value: str,
+    overlap_origin: str,
+    max_origin: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+    # Another invalid section must not hide this problem.
+    monkeypatch.setenv("RAG_LOG_LEVEL", SENTINEL)
+
+    message = rejection()
+
+    assert f"chunking.overlap_tokens ({overlap_origin})" in message
+    assert f"chunking.max_tokens ({max_origin})" in message
+    assert "log_level" in message
+
+
+@pytest.mark.parametrize(("max_tokens", "overlap"), [("1", "0"), ("512", "511")])
+def test_limits_of_the_chunk_size_are_accepted(
+    monkeypatch: pytest.MonkeyPatch, max_tokens: str, overlap: str
+) -> None:
+    monkeypatch.setenv("RAG_CHUNKING__MAX_TOKENS", max_tokens)
+    monkeypatch.setenv("RAG_CHUNKING__OVERLAP_TOKENS", overlap)
+
+    chunking = load_settings().chunking
+
+    assert (chunking.max_tokens, chunking.overlap_tokens) == (int(max_tokens), int(overlap))
 
 
 def test_missing_or_undecodable_yaml_names_the_file(workdir: Path) -> None:
@@ -250,10 +350,17 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
 
     assert isinstance(settings, Settings)
     assert settings.anthropic_api_key is None
+    assert settings.corpus_dir == Path("knowledge-base")
+    assert settings.chunking.max_tokens == 400
+    assert settings.chunking.overlap_tokens == 40
+    assert settings.embedding.cache_dir == Path(".models")
+    assert settings.qdrant.collection_prefix == "insurellm"
 
 
-@pytest.mark.parametrize(("name", "code"), [(".env", 0), (".env.example", 1)])
-def test_only_the_example_can_be_committed(workdir: Path, name: str, code: int) -> None:
+@pytest.mark.parametrize(
+    ("name", "code"), [(".env", 0), (".models/model.onnx", 0), (".env.example", 1)]
+)
+def test_secrets_and_model_files_cannot_be_committed(workdir: Path, name: str, code: int) -> None:
     git = shutil.which("git")
     assert git is not None, "git is required"
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
