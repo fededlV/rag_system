@@ -39,11 +39,11 @@
 - **Risk Tier:** `high (security/**, RBAC)`
 - **Target Modules / Files:** `src/rag_system/security/__init__.py`, `src/rag_system/security/rbac.py`, `pyproject.toml`, `uv.lock`, `tests/unit/test_project_metadata.py`, `tests/unit/test_rbac.py`
 - **Acceptance Criteria:**
-  - [ ] Adds `qdrant-client`, also to the exact dependency set of `test_project_metadata.py`.
-  - [ ] RED: tests fail for each role against the literal matrix and for values that are not a `Role`.
-  - [ ] GREEN: tests pass.
+  - [x] Adds `qdrant-client`, also to the exact dependency set of `test_project_metadata.py`.
+  - [x] RED: tests fail for each role against the literal matrix and for values that are not a `Role`.
+  - [x] GREEN: tests pass.
 - **Verification Command:** `make setup && make lint && make fmt && make test && make test-diff && make scan`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Loader
 - **Covers Spec IDs:** `S1`
