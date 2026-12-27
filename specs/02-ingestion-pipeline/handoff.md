@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`-`T13`
+- **Completed Tasks:** `T1`-`T13`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -43,6 +43,10 @@
   - `T9`: `qdrant-client` 1.21.0 sends `qdrant/bm25` with the explicit options to the server, without FastEmbed. Its version check runs in a background thread, so the test makes that thread synchronous.
   - `T10`: the tests of `test_role_search.py` fail without the filter for dense queries only, without it for BM25 queries only, when a point without a level is accepted, and when `hr` can read `sales`.
   - A test of Phase 0 failed once under load: the probe thread of `rag doctor` outlived its test and logged into the next one. The fixture now waits for it.
+  - `T11`: six mutations of the pipeline fail the unit tests: no deletion before an insertion, no removals, no early load of the model, a load without changes, no comparison of identifiers, and a limit checked without the context line.
+  - `T13`: on the reference machine, with other containers running, a full `rag ingest` took 101.4 s and a run without changes 3.7 s, with a peak of 1.55 GB. The limits are 6 min, 20 s, and 2 GB. An earlier run took 83.9 s, 3.5 s, and 1.51 GB.
+  - The unit and contract test files added here take 6 s in total, and the complete `make e2e` takes 26 s.
+  - Commit `afb570c` has 455 added lines, over the guideline of 400. Most of them are tests of the same adapter.
 
 ---
 

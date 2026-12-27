@@ -19,6 +19,8 @@
 - **Knowledge base (corpus):** The 76 English Markdown documents in `knowledge-base/`. They are read-only, and their inconsistencies are intentional test cases.
 - **Document:** One file of the corpus, identified by its path (`doc_id`).
 - **Chunk:** A fragment of a document that is indexed and retrieved as a unit. It inherits the access level of its document.
+- **Fingerprint:** A hash of everything that determines the indexed points of a document: the texts of its chunks, its metadata with the access level, and the dense and sparse models. A different fingerprint means that the document must be indexed again.
+- **Index version:** A hash of the fingerprints of all documents. Two indexes with the same version have the same content.
 - **Access level:** The sensitivity of a document: `public`, `sales`, or `hr_confidential`.
 - **Role:** What a user may read: `viewer`, `sales`, `hr`, or `admin`. A verified credential determines it, never the client.
 - **Role filter:** The Qdrant filter that a single function derives from the role. Every search requires it.

@@ -58,10 +58,10 @@ Insurellm y todas las personas, salarios y contratos del corpus son **ficticios*
 | **LLM (Generación y Juez)** | API de **Anthropic** (`claude-haiku-5-5`, `claude-sonnet-5-6`) | Bajo costo y máxima velocidad en desarrollo/rutina con Haiku; mayor rigor y eliminación de sesgo de auto-evaluación con Sonnet en evals finales. |
 | **Embeddings (decisión crítica)** | **Adaptador local primero** detrás del puerto `Embedder` (inicial: `intfloat/multilingual-e5-small`, 384 dim.; comparación offline: `BAAI/bge-m3`) + **1 collection por modelo en Qdrant** | **Importante:** Anthropic no ofrece endpoint nativo de embeddings. Se implementa primero solo el adaptador local (costo \$0) para validar ES ↔ EN. El equipo de referencia tiene 4 núcleos y 14 GB de RAM, sin GPU NVIDIA detectada, por lo que se empieza con el modelo liviano. E5 requiere los prefijos `query: ` y `passage: `. En una fase posterior se evaluará **`voyage-4`** (aprovechando sus **200M tokens gratis**) según resultados de retrieval y volumen de tokens. |
 | **Vector Store** | **Qdrant** en Docker (`docker-compose.yml`) | Excelente soporte de *payload filtering* para RBAC, snapshots, métricas de salud y paridad local/producción. |
-| **Índice léxico** | **Sparse vectors BM25 en Qdrant** (`Qdrant/bm25`, modificador `IDF`; servidor **v1.15.3+**) | Captura términos exactos (nombres, productos, montos). Comparte almacenamiento, ciclo de vida y **filtro RBAC** con la búsqueda densa: evita un segundo índice que sincronizar y proteger. |
+| **Índice léxico** | **Sparse vectors BM25 en Qdrant** (`qdrant/bm25`, calculado por el servidor, con modificador `IDF`) | Captura términos exactos (nombres, productos, montos). Comparte almacenamiento, ciclo de vida y **filtro RBAC** con la búsqueda densa: evita un segundo índice que sincronizar y proteger. |
 | **Fusión y Reranking** | **RRF** en la Query API de Qdrant + reranker multilingüe opcional | Fijar `k` de RRF explícitamente (valor inicial `60`; el valor por defecto de Qdrant es `2`). El reranker queda **desactivado por defecto**: se habilita solo si mejora `nDCG@k`/`MRR` con latencia aceptable en CPU. Si falla o supera su timeout, se degrada a RRF. |
 | **API Backend** | **FastAPI** + Uvicorn | Contratos tipados con Pydantic, documentación OpenAPI automática, streaming opcional (SSE), `/health` y `/ready`. |
-| **CLI** | **Typer** + Rich | Comandos claros para ingesta incremental, `reindex` por modelo de embeddings, consulta interactiva, ejecución de evals y diagnóstico. |
+| **CLI** | **Typer** + Rich | Comandos claros para ingesta incremental, `reindex` por modelo de embeddings (Fase 4), consulta interactiva, ejecución de evals y diagnóstico. |
 | **Frontend (UI Chat + Métricas)** | **React + Vite + TypeScript + Tailwind CSS** con gráficos (Recharts/ECharts) | **Confirmado.** Control total sobre UX/UI, estética cuidada, visualización clara de citas, cambio de rol (RBAC), historial de chat y dashboard de métricas. |
 | **Evaluación** | **DeepEval** + módulo propio de métricas de IR y telemetría | DeepEval cubre `Faithfulness`, `Answer Relevancy` y `Answer Correctness` con juez Anthropic. Las métricas de retrieval (`Recall@k`, `Precision@k`, `Hit Rate@k`, `MRR`, `nDCG@k`) y `Abstención correcta` se calculan de forma **determinista** (costo \$0). |
 | **Observabilidad** | Logs estructurados JSON (`structlog` / stdlib JSON) + SQLite local para histórico de evals y trazas | Permite calcular `p50`/`p95`, costo por consulta y tasa de errores sin levantar un stack pesado desde el día 1. |
@@ -81,9 +81,8 @@ flowchart TB
         L --> M["Extractor de Metadata + RBAC"]
         M --> C["Chunker Markdown (H1/H2/H3 + max tokens)"]
         C --> EMB["Embedder Multilingüe"]
-        C --> BM_I["Vectorizador Sparse BM25"]
-        EMB --> Q[("Qdrant (Docker)")]
-        BM_I --> Q
+        EMB --> Q[("Qdrant (Docker)\nCalcula BM25 en el servidor")]
+        C --> Q
     end
 
     subgraph Online["Pipeline de Consulta (Online / Resiliente)"]
@@ -187,19 +186,20 @@ rag_system/
 │   ├── config.py                   # Pydantic Settings (.env + YAML)
 │   ├── domain/
 │   │   ├── models.py               # Document, Chunk, Citation, Role, QueryResult, EvalRecord
-│   │   └── ports.py                # Embedder, SparseEncoder, VectorStore, Reranker, LLMClient
+│   │   └── ports.py                # Tokenizer, Embedder, VectorStore, Reranker, LLMClient
 │   ├── security/
 │   │   ├── rbac.py                 # Roles, permisos y traducción a un único filtro Qdrant
 │   │   └── guardrails.py           # Sanitización, límites, anti prompt-injection, redacción PII
 │   ├── ingestion/
 │   │   ├── loader.py               # Lectura recursiva + SHA-256
 │   │   ├── metadata.py             # doc_type, entity, product, date, access_level
-│   │   ├── chunker.py              # Split por encabezados Markdown + sub-split por tokens
+│   │   ├── chunker.py              # Split por encabezados Markdown + sub-split entre líneas
 │   │   └── pipeline.py             # Orquestación idempotente (altas/cambios/bajas)
 │   ├── retrieval/
 │   │   ├── query_processor.py      # Detección de idioma ES/EN + expansión/traducción para BM25
-│   │   ├── dense.py                # Vectorización densa de la consulta
-│   │   ├── sparse.py               # Vectorización BM25 para Qdrant
+│   │   ├── model_files.py          # Descarga y verificación del modelo local
+│   │   ├── dense.py                # Vectorización densa de documentos y consultas (ONNX)
+│   │   ├── qdrant_store.py         # Adaptador de Qdrant: BM25 en el servidor y filtro RBAC
 │   │   ├── hybrid.py               # Consulta híbrida en Qdrant: filtro RBAC + RRF
 │   │   └── reranker.py             # Cross-Encoder desacoplado con fallback
 │   ├── generation/
@@ -253,14 +253,14 @@ rag_system/
 ### Estrategia de chunking
 
 - **Primer nivel:** división por encabezados Markdown (`#`, `##`, `###`) para respetar límites semánticos (`Pricing`, `Renewal`, `Compensation History`, `Roadmap`).
-- **Segundo nivel:** si una sección supera `max_tokens` (valor inicial sugerido: `400` tokens con `overlap` de `40–50`), dividir por párrafos/oraciones.
+- **Segundo nivel:** si una sección supera `max_tokens` (valor inicial: `400` tokens con `overlap` de `40`), dividirla entre líneas. Una línea que por sí sola supera el máximo se divide entre palabras.
 - **Contextual header injection:** anteponer una línea breve de contexto a cada chunk antes de embeber (ej.: `[type=contract | product=Carllm | client=TechDrive Insurance | section=Renewal]`) para mejorar la recuperación cuando un párrafo pierde su sujeto.
 
 ### Payload mínimo por chunk en Qdrant
 
 ```json
 {
-  "chunk_id": "sha256-determinista",
+  "chunk_id": "uuid-v5-determinista",
   "doc_id": "contracts/Contract with TechDrive Insurance for Carllm.md",
   "doc_type": "contract",
   "entity": "TechDrive Insurance",
@@ -271,6 +271,9 @@ rag_system/
   "content_hash": "sha256-del-documento",
   "chunk_index": 2,
   "token_count": 185,
+  "contract_date": "2025-05-02",
+  "embedding_model": "modelo@revisión",
+  "fingerprint": "sha256-de-todo-lo-que-determina-el-documento-indexado",
   "text": "..."
 }
 ```
@@ -290,11 +293,11 @@ rag_system/
 
 > **Alcance del selector de rol:** el selector de la UI es una herramienta de demostración, no autenticación. La API obtiene el rol de una credencial verificada en el servidor y nunca confía en un rol enviado libremente por el cliente.
 
-### Collections en Qdrant (1 por modelo de embeddings) y comando `reindex`
+### Collections en Qdrant (1 por modelo de embeddings) y comando `reindex` (Fase 4)
 
 - **Convención de nombre:** `<prefix>_<model_slug>_<dim>` (ej. `insurellm_multilingual_e5_small_384`, `insurellm_bge_m3_1024`, y a futuro `insurellm_voyage_4_<dim>`).
 - **Por qué:** incluir el nombre del modelo y la dimensión evita colisiones al cambiar de embedder y permite **comparar modelos lado a lado** sin sobrescribir índices.
-- **Comando CLI `reindex`:** comando explícito (ej. `rag reindex --embedder <modelo> [--recreate]`) que:
+- **Comando CLI `reindex` (Fase 4, junto con el segundo modelo):** comando explícito (ej. `rag reindex --embedder <modelo> [--recreate]`) que:
   1. crea la collection correspondiente si no existe (validando dimensión y métrica de distancia),
   2. re-embebe e indexa el corpus completo (vectores densos y sparse en el mismo punto),
   3. registra `index_version` y `embedding_model` para trazabilidad en las evaluaciones.
@@ -302,11 +305,16 @@ rag_system/
 
 ### Ingesta idempotente e incremental
 
-1. Calcular `content_hash` (SHA-256) de cada `.md`.
-2. Comparar contra el manifiesto local:
-   - **Sin cambios:** omitir.
+El estado de la ingesta vive en Qdrant, sin manifiesto local (ver [ADR-0002](adr/0002-ingestion-state-and-embedding-runtime.md)).
+
+1. Dividir todo el corpus y calcular el `fingerprint` de cada documento: textos de los chunks, metadatos con su nivel de acceso, y modelos denso y BM25. El identificador de cada punto depende de ese valor.
+2. Validar todo el corpus antes de la primera escritura.
+3. Comparar los identificadores esperados con los que existen en Qdrant:
+   - **Sin cambios:** omitir, sin calcular embeddings ni escribir.
    - **Modificado:** borrar chunks antiguos de ese `doc_id` e insertar los nuevos.
    - **Eliminado del disco:** purgar sus chunks huérfanos en Qdrant.
+
+Si una corrida se interrumpe, la siguiente completa el índice.
 
 ---
 
@@ -429,7 +437,7 @@ Cada fase está pensada para traducirse en **1 o 2 specs pequeñas y falsables**
 | **Fase 1** | **Golden Dataset y Métricas IR** | Dataset v1 (30–50 casos), esquema validado, métricas IR deterministas y umbrales. | `01-golden-dataset` | Dataset revisado por una persona; métricas verificadas contra ejemplos calculados a mano. |
 | **Fase 2** | **Ingesta, Chunking y RBAC** | Loader SHA-256, metadata, chunker con contexto, matriz RBAC e ingesta idempotente de vectores densos y sparse. | `02-ingestion-pipeline` | Los 76 docs indexados, re-run sin cambios = 0 re-embeds, filtros RBAC testeados. |
 | **Fase 3** | **Flujo mínimo de punta a punta** | Búsqueda densa con RBAC, Haiku 5.5, citas nativas, abstención básica, registro de costo con límite duro y comando `ask` en la CLI. | `03-walking-skeleton` | **Primera demo visible:** pregunta ES/EN por CLI con citas válidas, y primera medición de IR. |
-| **Fase 4** | **Retrieval Híbrido (ES/EN)** | Query processor bilingüe, BM25 + RRF en Qdrant, comparación `e5-small` vs `bge-m3` y experimento de reranker. | `04-hybrid-retrieval` | Umbrales de retrieval cumplidos; cada componente agregado justifica su mejora sobre la Fase 3. |
+| **Fase 4** | **Retrieval Híbrido (ES/EN)** | Query processor bilingüe, BM25 + RRF en Qdrant, comando `reindex`, comparación `e5-small` vs `bge-m3` y experimento de reranker. | `04-hybrid-retrieval` | Umbrales de retrieval cumplidos; cada componente agregado justifica su mejora sobre la Fase 3. |
 | **Fase 5** | **Resiliencia y Cost Guard completo** | Prompts versionados, gate calibrado, retries/timeouts/circuit breaker, caché y guardrails. | `05-generation-resilience` | Fallos simulados degradan correctamente; abstención dentro del umbral; presupuesto respetado. |
 | **Fase 6** | **Evaluación y Baseline** | Piloto de costos, runner DeepEval (Haiku rutina / Sonnet final), baseline sin RAG, persistencia SQLite y comandos `eval` y `stats`. | `06-evaluation-suite` | Reporte reproducible de IR + Generación + Operación y comparación RAG vs baseline. |
 | **Fase 7** | **API REST (FastAPI)** | Endpoints `/health`, `/ready`, `/query`, `/ingest`, `/metrics`, `/evals`, `/traces`, autenticación/roles, rate limiting y pruebas de contrato. | `07-api-service` | OpenAPI limpio, `p50`/`p95` registrados por etapa, tests de integración y RBAC verdes. |
@@ -441,9 +449,10 @@ Cada fase está pensada para traducirse en **1 o 2 specs pequeñas y falsables**
 ## 13. Checklist de decisiones confirmadas
 
 - [x] IDs exactos de modelo Anthropic confirmados: `claude-haiku-5-5` y `claude-sonnet-5-6` (precios documentados en `configs/pricing.yaml`).
-- [x] Embeddings: **adaptador local primero**, **1 collection por modelo en Qdrant** con nombre y dimensión en el identificador, y comando CLI `reindex`. Evaluación futura de `voyage-4` (200M tokens gratis) según métricas y consumo de las primeras fases.
+- [x] Embeddings: **adaptador local primero**, **1 collection por modelo en Qdrant** con nombre y dimensión en el identificador, y comando CLI `reindex` (Fase 4). Evaluación futura de `voyage-4` (200M tokens gratis) según métricas y consumo de las primeras fases.
 - [x] Stack de UI confirmado: `web/` con **React + Vite + TypeScript + Tailwind CSS**.
-- [x] BM25 como sparse vectors en Qdrant, con un único filtro RBAC y `k` de RRF explícito.
+- [x] Estado de la ingesta en Qdrant, sin manifiesto local (ADR-0002).
+- [x] BM25 como sparse vectors, calculado por el servidor de Qdrant, con un único filtro RBAC y `k` de RRF explícito.
 - [x] Citas nativas de Anthropic mediante bloques `search_result`.
 - [x] Embedder inicial `multilingual-e5-small`; `bge-m3` y reranker sujetos a mejora medida.
 - [x] Golden dataset antes del retrieval, baseline sin RAG y CI desde la Fase 0.
