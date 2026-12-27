@@ -152,10 +152,10 @@
 - **Risk Tier:** `high (PII and compensation data in output)`
 - **Target Modules / Files:** `src/rag_system/cli/main.py`, `tests/unit/test_ingest_command.py`, `tests/integration/test_ingest_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each exit code, the report, the sentinel in every failure at `DEBUG`, damaged model files, any text on stderr in a successful run, a library warning in raw form, and the proxy variables.
-  - [ ] GREEN: tests pass.
+  - [x] RED: tests fail for each exit code, the report, the sentinel in every failure at `DEBUG`, damaged model files, any text on stderr in a successful run, a library warning in raw form, and the proxy variables.
+  - [x] GREEN: tests pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T13`: Documentation and measured run
 - **Covers Spec IDs:** `S9.2`, `S9.3`, Non-Functional Requirements
