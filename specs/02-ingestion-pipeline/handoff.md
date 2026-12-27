@@ -1,0 +1,75 @@
+# Handoff Log: `02-ingestion-pipeline`
+
+- **Spec:** `specs/02-ingestion-pipeline/spec.md`
+- **Tasks:** `specs/02-ingestion-pipeline/tasks.md`
+- **Current Phase:** `Build`
+- **Author Agent:** `claude`
+- **Created:** `2026-12-26`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Approved`
+- **Completed Tasks:** `None`
+- **Pending Tasks:** `T1`-`T13`
+
+---
+
+## 2. Spec-Challenge & Review Notes
+
+- Tier 3 requires a cross-vendor Spec-Challenge before human approval.
+- **Parent evidence, run by the author (2026-12-26):**
+  - Branch `feat/02-ingestion-pipeline` starts at `origin/main` (`d9e7a0a`), which contains the merged Phase 1.
+  - Read-only scripts over `knowledge-base/` gave the counts of `A1` to `A4`. They used the real E5 tokenizer.
+  - `onnxruntime` with mean pooling gave dense similarities of `0.8639` and `0.7412` for the texts of `S4.5`, equal to FastEmbed `0.10.0` with `socket.connect` blocked. The hashes of `S4.2` come from the files of the pinned revision.
+  - In a temporary collection of the local Qdrant `1.20.4`, points and queries with `qdrant/bm25` returned the expected matches, and the `access_level` filter excluded the others. The collection was deleted.
+  - `pip-audit --strict` on `qdrant-client` 1.21.0, `onnxruntime` 1.32.0, `tokenizers` 1.0.1, `numpy` 2.5.5, and their dependencies: no known vulnerabilities. With FastEmbed it reports `pillow` 13.0.0 (`CVE-2026-137940`), without a fixed version.
+  - 87 of the 521 sections were embedded in 39.4 s with a peak of 1337 MB, while other containers were running. The full-run limit of 6 minutes extrapolates from this and has not been measured.
+- **Round 1 (gemini): `NOT_READY`, all findings accepted.** `section` excludes the `#` title and is never empty; links, preambles, and heading-only files are rejected; errors never quote a word; the state method returns point IDs, which decide whether a document is current; every limit is checked before the first write; the settings, vector names, and payload formats are fixed; model files are verified by hash and installed atomically; the settings and domain tasks come first, and the large tasks were split (9 to 13). While collecting the requested evidence, the author found the `pillow` advisory and replaced FastEmbed.
+- **Round 2 (gemini): no verdict.** It stopped on the Gemini quota (HTTP 429), which resets at about 03:01 UTC on 2026-12-27.
+- **Round 3 (claude, requested by the user): `READY`, same vendor as the author.** It does not satisfy the cross-vendor rule for Tier 3. Its 2 Important and 7 Minor findings were accepted and the draft was revised, so its receipt no longer matches the text. A probe on a temporary collection confirmed that restricted documents change the BM25 scores of public ones (`R8`).
+- **Round 4 (gemini, 2026-12-27): `READY`, cross-vendor, no Blocking finding.** Its 3 Important and first 2 Minor findings were accepted: the exact dependency set of `test_project_metadata.py`, the stderr rule for logs and warnings, an empty model directory for integration tests, boundary cases of paths and headings, and equal BM25 options for points and queries. The third Minor asks for evidence that `T7`, `T8`, and `T13` already produce. The text changed after this verdict, so its receipt is stale.
+- **Round 5 (gemini, 2026-12-27): `READY`, cross-vendor, on the current text.** 1 Important and 2 Minor findings. The spec was not edited again, so the receipt stays valid; the builder follows these clarifications:
+  - `S2.3` (`T5`): `entity` and `product` of a product document are one of the 8 names, so `Rellm.md` gives `Rellm` without its subtitle. The client of a contract comes from its title, `# Contract with <client> for <product>`, not from the parties. The tests also compare products and employees with literal tables.
+  - `S8.2` (`T12`): the suggested command is `rag download-models` for model files and a `docker compose` command for an unavailable Qdrant. For configuration, corpus, and incompatible-collection errors, the message says what to correct, because no command repairs them.
+  - Parent probe with `qdrant-client` 1.21.0: `Bm25Config` accepts the four options of `S6.4`. With the proxy variables set and two local listeners, `trust_env=False` sent the request to the target and the default sent it to the proxy; with `check_compatibility=False`, construction sent no request. The effect of the explicit options on the real server has not been tested; `T9` covers it.
+- **Approval (2026-12-27):** the user approved the spec and three changes to the blueprint: the ingestion state in Qdrant, BM25 in the Qdrant server, and `reindex` in Phase 4.
+
+---
+
+## 3. Delegation Sessions
+
+| Task | Agent | Model | Session ID | Worktree | Updated |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | gemini | gemini-4-carbon-high | 7d82948a-3247-4a61-82f0-5c6a89b7a20c | - | 2026-12-26 |
+| challenge-r2 | gemini | gemini-4-carbon-high | 65a45830-6ed1-4288-8210-ef4d98e362be | - | 2026-12-26 |
+| challenge-r3 | claude | opus | 7aa6b2d5-5237-48e6-afa4-7f7776203855 | - | 2026-12-26 |
+| challenge-r4 | gemini | gemini-4-carbon-high | 6245fef3-7ba9-4cbc-bc47-82aacd84a365 | - | 2026-12-27 |
+| challenge-r5 | gemini | gemini-4-carbon-high | 0e5a6322-7f83-4660-8090-bfc00c82d3f2 | - | 2026-12-27 |
+
+---
+
+## 4. Prompt Versions
+
+| Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | NOT_READY |
+| challenge-r2 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | - |
+| challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
+| challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
+| challenge-r5 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
+
+---
+
+## 5. Durable Decisions & Rationale
+
+| Date | Actor | Decision | Rationale / Tradeoff | Ref |
+| :--- | :--- | :--- | :--- | :--- |
+| `2026-12-26` | `claude`, proposed | Keep the ingestion state in Qdrant instead of a local manifest | The shared Qdrant can change without the manifest; differs from the blueprint | ADR-0002, `S7` |
+| `2026-12-26` | `claude`, proposed | Fingerprint the computed chunks and access level, not only the file | A change of access rules reaches the index without a manual version number | `S7.4` |
+| `2026-12-26` | `claude`, proposed | Delete the old points of a document before inserting the new ones | A brief absence is safer than text with an outdated access level | `S7.6` |
+| `2026-12-26` | `claude`, proposed | Run E5 with `onnxruntime` and calculate BM25 in Qdrant, without FastEmbed or PyTorch | FastEmbed requires `pillow`, which has an advisory without a fix; both alternatives were verified | ADR-0002, `A6`, `A8`, `A9` |
+| `2026-12-26` | `claude`, proposed | Keep tests with the real model outside CI | CI stays fast and offline; the cost is an explicit local run before the audit | `S9.2` |
+| `2026-12-26` | `claude`, proposed | Move `reindex` and `--embedder` to Phase 4 | There is one model until then, and no command deletes a collection | Section 6 |
+| `2026-12-27` | `Federico de la Vega` | Approve the state in Qdrant, BM25 in the server, and `reindex` in Phase 4 | Accepts the three differences from the blueprint | ADR-0002, Section 6 |
