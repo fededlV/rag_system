@@ -8,10 +8,13 @@ license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
     "httpx>=0.29.0,<1",
+    "numpy>=2.5.5,<3",
+    "onnxruntime>=1.32.0,<2",
     "pydantic>=2.14.4,<3",
     "pydantic-settings>=2.16.4,<3",
     "pyyaml>=6.0.5,<7",
     "qdrant-client>=1.21.0,<2",
+    "tokenizers>=1.0.1,<2",
     "typer>=0.29.5,<1",
 ]
 
@@ -37,4 +40,7 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = ["--strict-markers", "--strict-config"]
-markers = ["e2e: needs Docker and a running Qdrant; run with `make e2e`"]
+markers = [
+    "e2e: needs Docker and a running Qdrant; run with `make e2e`",
+    "model: needs the files of `rag download-models`; run with `uv run --no-sync pytest -m model`",
+]

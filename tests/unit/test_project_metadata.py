@@ -12,7 +12,17 @@ import rag_system
 
 ROOT = Path(__file__).resolve().parents[2]
 
-RUNTIME = {"pydantic", "pydantic-settings", "pyyaml", "typer", "httpx", "qdrant-client"}
+RUNTIME = {
+    "pydantic",
+    "pydantic-settings",
+    "pyyaml",
+    "typer",
+    "httpx",
+    "qdrant-client",
+    "onnxruntime",
+    "tokenizers",
+    "numpy",
+}
 DEVELOPMENT = {
     "pytest",
     "pytest-cov",
@@ -49,10 +59,10 @@ def test_interpreter_is_the_pinned_python() -> None:
     assert sys.version_info[:2] == (3, 12)
 
 
-def test_e2e_marker_is_registered(pytestconfig: pytest.Config) -> None:
+def test_markers_are_registered(pytestconfig: pytest.Config) -> None:
     markers = [line.split(":", maxsplit=1)[0] for line in pytestconfig.getini("markers")]
 
-    assert "e2e" in markers
+    assert {"e2e", "model"} <= set(markers)
 
 
 def test_tests_import_the_package_from_this_checkout() -> None:
