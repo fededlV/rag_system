@@ -164,8 +164,8 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `docs/ARCHITECTURE.md`, `docs/adr/0002-ingestion-state-and-embedding-runtime.md`, `GLOSSARY.md`, `README.md`, `tests/integration/test_real_model.py`, `specs/02-ingestion-pipeline/handoff.md`
 - **Acceptance Criteria:**
-  - [ ] Tests marked `model` check the time limits of a full run and of a run without changes, on a temporary collection; `handoff.md` records the times and the peak memory.
-  - [ ] The documents match the implementation and keep the contract of `tests/contract/test_docs.py`: the quickstart ends with `make doctor`, and the glossary has no text in angle brackets. The blueprint stays in Spanish.
-  - [ ] `git diff --stat -- knowledge-base/ evals/` is empty.
+  - [x] Tests marked `model` check the time limits of a full run and of a run without changes, on a temporary collection; `handoff.md` records the times and the peak memory.
+  - [x] The documents match the implementation and keep the contract of `tests/contract/test_docs.py`: the quickstart ends with `make doctor`, and the glossary has no text in angle brackets. The blueprint stays in Spanish.
+  - [x] `git diff --stat -- knowledge-base/ evals/` is empty.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e && make build && make scan && uv run --no-sync pytest -m model`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`

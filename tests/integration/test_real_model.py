@@ -1,14 +1,21 @@
-"""Checks with the real model files (S3.3, S3.5, S4.1, S4.5).
+"""Checks with the real model files (S3.3, S3.5, S4.1, S4.5), and the limits of `rag ingest`.
 
-Run them with `uv run --no-sync pytest -m model`, after `rag download-models`.
+Run them with `uv run --no-sync pytest -m model`, after `rag download-models`. They also need the
+local Qdrant.
 """
 
 import math
+import os
+import resource
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
+from qdrant_client import QdrantClient
 
-from rag_system.config import load_settings
+from rag_system.config import QdrantSettings, load_settings
 from rag_system.domain.models import Chunk
 from rag_system.domain.ports import Vector
 from rag_system.evaluation import load_dataset
@@ -99,3 +106,36 @@ def test_spanish_question_is_closer_to_its_english_answer(embedder: E5Embedder) 
 
     print(f"answer={similarity(query, answer):.4f} other={similarity(query, other):.4f}")
     assert similarity(query, answer) - similarity(query, other) >= 0.05
+
+
+def test_ingestion_respects_its_time_and_memory_limits(
+    client: QdrantClient, qdrant_settings: QdrantSettings
+) -> None:
+    environment = os.environ | {"RAG_QDRANT__COLLECTION_PREFIX": qdrant_settings.collection_prefix}
+
+    def run() -> tuple[float, str]:
+        started = time.monotonic()
+        # Its own process, to measure its start and its memory.
+        result = subprocess.run(  # noqa: S603 - a fixed command
+            [Path(sys.executable).with_name("rag"), "ingest"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        seconds = time.monotonic() - started
+        assert (result.returncode, result.stderr) == (0, "")
+        return seconds, result.stdout
+
+    full_seconds, full = run()
+    # In KiB on Linux: the largest of the finished child processes.
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
+    repeated_seconds, repeated = run()
+
+    print(f"full={full_seconds:.1f}s unchanged={repeated_seconds:.1f}s peak={peak / 1e9:.2f}GB")
+    assert "added=76 updated=0 removed=0 unchanged=0" in full
+    assert "added=0 updated=0 removed=0 unchanged=76" in repeated
+    assert full_seconds <= 6 * 60
+    assert repeated_seconds <= 20
+    assert peak <= 2e9

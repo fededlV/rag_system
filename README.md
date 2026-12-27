@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 0 (foundation). The environment, the configuration, a local Qdrant, and the checks work. Questions and answers arrive in later phases.
+> **Status:** Phase 2 (ingestion). The corpus is indexed in a local Qdrant, and every search requires a role. Questions and answers on the command line arrive in Phase 3.
 
 ## Goals
 
@@ -26,6 +26,21 @@ make doctor
 
 `docker compose down` stops Qdrant and keeps its data.
 
+## Index the corpus
+
+After the quickstart:
+
+```bash
+uv run rag download-models
+uv run rag ingest
+```
+
+`rag download-models` downloads the embedding model once (about 490 MB) to `.models/` and verifies its hashes. It is the only `rag` command that needs internet access.
+
+`rag ingest` indexes the 76 documents. The first run takes about a minute and a half on a CPU with 4 cores. Later runs process only the documents that changed, and an interrupted run is completed by the next one. The report shows the counts, the collection, and the index version.
+
+The local Qdrant has no authentication, and the index contains the restricted documents. Keep its port on the loopback address.
+
 ## Development
 
 | Command | Purpose |
@@ -35,6 +50,7 @@ make doctor
 | `make test` | Tests that need neither Docker nor network access |
 | `make test-diff` | Tests, with 90% coverage of the changed lines in `src/` |
 | `make e2e` | Tests against the local Qdrant, which it starts |
+| `uv run --no-sync pytest -m model` | Tests with the real model, which need its files and the local Qdrant |
 | `make scan` | Secrets, security rules, and vulnerable dependencies |
 | `make build` | Build the wheel |
 
