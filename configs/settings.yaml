@@ -1,6 +1,15 @@
 # Every setting has its value here. Override one with a RAG_ variable in .env or in the
 # environment, for example RAG_QDRANT__URL. Credentials are not accepted in this file.
 log_level: INFO
+corpus_dir: knowledge-base
+# Sizes in tokens of the embedding model. The overlap must be lower than the maximum.
+chunking:
+  max_tokens: 400
+  overlap_tokens: 40
+# `rag download-models` stores the model files here.
+embedding:
+  cache_dir: .models
 qdrant:
   url: http://127.0.0.1:6333
   timeout_seconds: 5
+  collection_prefix: insurellm

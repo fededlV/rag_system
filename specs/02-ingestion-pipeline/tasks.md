@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (shared configuration schema)`
 - **Target Modules / Files:** `src/rag_system/config.py`, `configs/settings.yaml`, `.env.example`, `.gitignore`, `tests/unit/conftest.py`, `tests/unit/test_config.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each rule of the settings table, and for an invalid overlap caused by either key from the environment.
-  - [ ] GREEN: tests pass, and the shared fixture of `test_config.py` and `test_doctor.py` has the new keys. No later task changes the settings.
+  - [x] RED: tests fail for each rule of the settings table, and for an invalid overlap caused by either key from the environment.
+  - [x] GREEN: tests pass, and the shared fixture of `test_config.py` and `test_doctor.py` has the new keys. No later task changes the settings.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Domain types and ports
 - **Covers Spec IDs:** `S5.2`
