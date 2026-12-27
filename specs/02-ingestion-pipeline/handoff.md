@@ -48,6 +48,7 @@
   - The unit and contract test files added here take 6 s in total, and the complete `make e2e` takes 26 s.
   - Commit `afb570c` has 455 added lines, over the guideline of 400. Most of them are tests of the same adapter.
 - **Audit round 1 (gemini, 2026-12-27): `FAIL`, all findings accepted.** Two Blocking findings asked for the output of `make e2e`, `make test-diff`, and `make scan`, which the parent had run but not supplied. The third asked for the counts of the second run after an interruption (`S7.5`), which the test now checks. The Minor added invalid configuration with a sentinel at `DEBUG`. The code in `src/` did not change.
+- **Audit round 2 (gemini, 2026-12-27): `PASS`, 40 of 40 criteria met.** Its only finding, a Minor, was fixed: a stored `chunk_id` that is not a string now gives a `VectorStoreError`. The change makes that receipt stale, so a third round audits the final text.
 
 ---
 
@@ -61,6 +62,7 @@
 | challenge-r4 | gemini | gemini-4-carbon-high | 6245fef3-7ba9-4cbc-bc47-82aacd84a365 | - | 2026-12-27 |
 | challenge-r5 | gemini | gemini-4-carbon-high | 0e5a6322-7f83-4660-8090-bfc00c82d3f2 | - | 2026-12-27 |
 | audit-r1 | gemini | gemini-4-carbon-high | 4ebcbb3d-99f3-4945-961b-6f62ad936a1c | - | 2026-12-27 |
+| audit-r2 | gemini | gemini-4-carbon-high | 477958a4-ac7b-49ac-b7a9-73edb3382b97 | - | 2026-12-27 |
 
 ---
 
@@ -74,6 +76,7 @@
 | challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | challenge-r5 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | FAIL |
+| audit-r2 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | PASS |
 
 ---
 

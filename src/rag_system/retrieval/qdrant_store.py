@@ -228,7 +228,7 @@ def _to_chunk(payload: Mapping[str, Any]) -> Chunk:
     """Rebuild a chunk, or raise a `LookupError`, `TypeError`, or `ValueError`."""
     contract_date = payload["contract_date"]
     return Chunk(
-        chunk_id=UUID(payload["chunk_id"]),
+        chunk_id=UUID(_expect(payload["chunk_id"], str)),
         doc_id=_expect(payload["doc_id"], str),
         metadata=DocumentMetadata(
             doc_type=DocType(payload["doc_type"]),

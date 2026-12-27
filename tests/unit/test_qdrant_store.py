@@ -419,7 +419,14 @@ def test_search_in_a_missing_collection_names_the_command(
 
 @pytest.mark.parametrize(
     "change",
-    [{"access_level": None}, {"access_level": SENTINEL}, {"text": None}, {"contract_date": "x"}],
+    [
+        {"access_level": None},
+        {"access_level": SENTINEL},
+        {"text": None},
+        {"contract_date": "x"},
+        {"chunk_id": 1},
+        {"contract_date": 1},
+    ],
 )
 def test_result_with_an_invalid_payload_is_an_error(
     server: FakeQdrant, store: QdrantStore, change: dict[str, Any]
