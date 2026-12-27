@@ -1,14 +1,19 @@
 """The `rag` command."""
 
+import logging
 import platform
 import queue
 import re
 import threading
+from typing import NoReturn
 
 import httpx
 import typer
 
-from rag_system.config import QdrantSettings, SettingsError, load_settings
+from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
+from rag_system.observability.telemetry import configure_logging
+from rag_system.retrieval import model_files
+from rag_system.retrieval.model_files import ModelFilesError
 
 REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 15, 3)
@@ -38,11 +43,7 @@ def doctor() -> None:
         healthy = False
         typer.echo(f"FAIL Python: {error}")
 
-    try:
-        settings = load_settings()
-    except SettingsError as error:
-        typer.echo(f"FAIL Configuration:\n{error}", err=True)
-        raise typer.Exit(EXIT_INVALID_CONFIGURATION) from None
+    settings = _load_settings()
     typer.echo("OK Configuration")
 
     try:
@@ -53,6 +54,52 @@ def doctor() -> None:
 
     if not healthy:
         raise typer.Exit(EXIT_FAILED_CHECK)
+
+
+@app.command()
+def download_models() -> None:
+    """Download the files of the embedding model, unless they are already installed."""
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    cache_dir = settings.embedding.cache_dir
+    try:
+        downloaded = model_files.download_models(cache_dir)
+    except ModelFilesError as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted; the downloaded files were discarded")
+    action = "downloaded to" if downloaded else "already installed in"
+    typer.echo(f"OK Model files {action} {model_files.model_directory(cache_dir)}")
+
+
+def _load_settings() -> Settings:
+    try:
+        return load_settings()
+    except SettingsError as error:
+        typer.echo(f"FAIL Configuration:\n{error}", err=True)
+        raise typer.Exit(EXIT_INVALID_CONFIGURATION) from None
+
+
+def _fail(cause: str) -> NoReturn:
+    typer.echo(f"FAIL {cause}", err=True)
+    raise typer.Exit(EXIT_FAILED_CHECK) from None
+
+
+def _configure_output(level: str) -> None:
+    """Send logs and warnings to stderr as redacted JSON.
+
+    Libraries log each request at INFO, which would hide the errors of a command. Their records
+    below WARNING are written only at the DEBUG level.
+    """
+    configure_logging(level)
+    logging.captureWarnings(True)
+    if level != "DEBUG":
+        for handler in logging.getLogger().handlers:
+            handler.addFilter(
+                lambda record: (
+                    record.levelno >= logging.WARNING or record.name.startswith("rag_system")
+                )
+            )
 
 
 class _CheckError(Exception):

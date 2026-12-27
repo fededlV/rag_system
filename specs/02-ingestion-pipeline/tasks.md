@@ -88,10 +88,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/retrieval/__init__.py`, `src/rag_system/retrieval/model_files.py`, `src/rag_system/cli/main.py`, `tests/unit/test_model_files.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests against a fake HTTP transport fail for a wrong hash, an interruption, a damaged installation, a second run, each exit code, and any text on stderr in a successful run.
-  - [ ] GREEN: tests pass, and one real run stores both files.
+  - [x] RED: tests against a fake HTTP transport fail for a wrong hash, an interruption, a damaged installation, a second run, each exit code, and any text on stderr in a successful run.
+  - [x] GREEN: tests pass, and one real run stores both files.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Dense encoder
 - **Covers Spec IDs:** `S3.3`, `S3.5`, `S4.1`, `S4.5`, `S9.2`
