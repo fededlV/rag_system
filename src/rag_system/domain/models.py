@@ -37,6 +37,7 @@ class DocType(StrEnum):
     EMPLOYEE = "employee"
 
 
+CORPUS_LANGUAGE = "en"
 _ENTITY_LABELS = {DocType.CONTRACT: "client", DocType.EMPLOYEE: "employee"}
 
 
@@ -87,6 +88,27 @@ class Chunk:
         ]
         context = " | ".join(f"{label}={value}" for label, value in fields if label and value)
         return f"[{context}]\n{self.text}"
+
+    def to_payload(self) -> dict[str, str | int | None]:
+        """Return the fields as plain values, as the vector store keeps them."""
+        metadata = self.metadata
+        return {
+            "chunk_id": str(self.chunk_id),
+            "doc_id": self.doc_id,
+            "doc_type": metadata.doc_type.value,
+            "entity": metadata.entity,
+            "product": metadata.product,
+            "contract_date": metadata.contract_date.isoformat() if metadata.contract_date else None,
+            "section": self.section,
+            "language": CORPUS_LANGUAGE,
+            "access_level": metadata.access_level.value,
+            "content_hash": self.content_hash,
+            "fingerprint": self.fingerprint,
+            "chunk_index": self.chunk_index,
+            "token_count": self.token_count,
+            "embedding_model": self.embedding_model,
+            "text": self.text,
+        }
 
 
 @dataclass(frozen=True)
