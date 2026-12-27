@@ -52,10 +52,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/ingestion/__init__.py`, `src/rag_system/ingestion/loader.py`, `tests/unit/test_loader.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests on temporary directories fail for each defect of `S1.2`, including a corpus directory that is a link, a link that forms a cycle, and a heading without text, with a sentinel in the content.
-  - [ ] GREEN: tests pass, and the real corpus gives 76 documents.
+  - [x] RED: tests on temporary directories fail for each defect of `S1.2`, including a corpus directory that is a link, a link that forms a cycle, and a heading without text, with a sentinel in the content.
+  - [x] GREEN: tests pass, and the real corpus gives 76 documents.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: Metadata and access level
 - **Covers Spec IDs:** `S2`
