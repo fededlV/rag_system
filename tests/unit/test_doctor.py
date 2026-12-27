@@ -59,6 +59,11 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeQdrant]:
         monkeypatch.setenv("RAG_QDRANT__URL", f"http://127.0.0.1:{server.server_port}")
         yield server
         server.shutdown()
+        # The probe can outlive the command, and its logs would reach the test that runs next.
+        for thread in threading.enumerate():
+            if thread.name.endswith("(run)"):
+                thread.join(timeout=10)
+                assert not thread.is_alive()
 
 
 def doctor() -> Result:
