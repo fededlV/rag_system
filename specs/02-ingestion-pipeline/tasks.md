@@ -76,10 +76,10 @@
 - **Risk Tier:** `high (PII and compensation data in errors)`
 - **Target Modules / Files:** `src/rag_system/ingestion/chunker.py`, `tests/unit/test_chunker.py`, `tests/contract/test_corpus_chunks.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests with a fake tokenizer fail for nested and repeated headings, sections without a body at the start, middle, and end, overlap, a long line, and a long word that contains a sentinel.
-  - [ ] GREEN: tests pass, and `S3.3` holds on the corpus with the fake tokenizer (repeated with the real one in `T8`).
+  - [x] RED: tests with a fake tokenizer fail for nested and repeated headings, sections without a body at the start, middle, and end, overlap, a long line, and a long word that contains a sentinel.
+  - [x] GREEN: tests pass, and `S3.3` holds on the corpus with the fake tokenizer (repeated with the real one in `T8`).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: Model download
 - **Covers Spec IDs:** `S4.2`, `S4.3`, `S8.2` (stderr rule)
