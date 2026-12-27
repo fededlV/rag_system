@@ -216,11 +216,23 @@ def test_interruption_after_any_write_is_repaired(corpus: Path) -> None:
             with pytest.raises(Interrupted):
                 run(corpus, store)
             store.writes_left = None
+            before, after = store.point_ids(), reference.point_ids()
+            embedder = FakeEmbedder()
 
-            report = run(corpus, store)
+            report = run(corpus, store, embedder)
 
             assert store.points == reference.points, writes
             assert report.index_version == expected.index_version
+            # The report describes only the work that the interrupted run left.
+            finished = {doc_id for doc_id in after if before.get(doc_id) == after[doc_id]}
+            assert counts(report) == (
+                len(after.keys() - before.keys()),
+                len((after.keys() & before.keys()) - finished),
+                len(before.keys() - after.keys()),
+                len(finished),
+            ), writes
+            pending = sum(len(after[doc_id]) for doc_id in after.keys() - finished)
+            assert report.embedded == len(embedder.texts) == pending
 
 
 def test_chunk_over_the_model_limit_stops_the_run_before_any_write(corpus: Path) -> None:

@@ -156,6 +156,8 @@ def test_report_goes_to_stdout_and_nothing_to_stderr() -> None:
     [
         ("RAG_CORPUS_DIR", " ", "corpus_dir"),
         ("RAG_CHUNKING__MAX_TOKENS", "0", "chunking.max_tokens"),
+        ("RAG_CHUNKING__MAX_TOKENS", SENTINEL, "chunking.max_tokens"),
+        ("RAG_QDRANT__URL", SENTINEL, "qdrant.url"),
         ("RAG_CHUNKING__OVERLAP_TOKENS", "400", "chunking.overlap_tokens"),
         ("RAG_EMBEDDING__CACHE_DIR", "", "embedding.cache_dir"),
         ("RAG_QDRANT__COLLECTION_PREFIX", "A", "qdrant.collection_prefix"),
@@ -170,6 +172,7 @@ def test_invalid_configuration_exits_with_2(
     value: str,
     key: str,
 ) -> None:
+    monkeypatch.setenv("RAG_LOG_LEVEL", "DEBUG")
     monkeypatch.setenv(name, value)
 
     result = ingest()
