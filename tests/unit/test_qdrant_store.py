@@ -12,6 +12,8 @@ from pydantic import HttpUrl
 
 from rag_system.config import QdrantSettings
 from rag_system.domain.errors import VectorStoreError
+from rag_system.domain.models import Role, ScoredChunk
+from rag_system.domain.ports import Vector, VectorStore
 from rag_system.retrieval.qdrant_store import QdrantStore, create_client
 from tests.fakes import make_chunk, unit_vector
 
@@ -35,6 +37,7 @@ class FakeQdrant:
         self.sparse: Any = {"sparse": {"modifier": "idf"}}
         self.indexes: dict[str, Any] = {"access_level": KEYWORD, "doc_id": KEYWORD}
         self.pages: list[Any] = []
+        self.found: list[Any] = []
         self.failure: httpx.Response | Exception | None = None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -71,6 +74,8 @@ class FakeQdrant:
                 return True
             case "POST", "/points/scroll":
                 return self.pages.pop(0)
+            case "POST", "/points/query":
+                return {"points": self.found}
             case _:
                 return {"operation_id": 1, "status": "completed"}
 
@@ -254,6 +259,7 @@ def test_failure_names_the_cause_without_the_content(
         store.point_ids,
         lambda: store.delete(["a.md"]),
         lambda: store.add([make_chunk("a.md", text=SENTINEL)], [unit_vector(0)]),
+        lambda: store.search(SENTINEL, Role.ADMIN, 1),
     ):
         with pytest.raises(VectorStoreError) as caught:
             operation()
@@ -360,3 +366,83 @@ def test_default_collection_name() -> None:
     assert QdrantStore(create_client(default), default).collection == (
         "insurellm_multilingual_e5_small_384"
     )
+
+
+@pytest.mark.parametrize("query", [unit_vector(2), "renewal"])
+def test_search_applies_the_role_filter_and_the_options_of_the_points(
+    server: FakeQdrant, store: QdrantStore, query: Vector | str
+) -> None:
+    chunk = make_chunk("a.md", text="Renewal")
+    server.found = [
+        {"id": str(chunk.chunk_id), "version": 1, "score": 0.5, "payload": chunk.to_payload()}
+    ]
+
+    assert store.search(query, Role.SALES, 7) == [ScoredChunk(chunk=chunk, score=0.5)]
+
+    [(_, path, body)] = server.requests
+    assert path == f"{PATH}/points/query"
+    assert body["limit"] == 7
+    assert body["filter"] == {
+        "must": [{"key": "access_level", "match": {"any": ["public", "sales"]}}]
+    }
+    if isinstance(query, str):
+        store.add([chunk], [unit_vector(0)])
+        stored = server.requests[1][2]["points"][0]["vector"]["sparse"]
+        assert body["using"] == "sparse"
+        assert body["query"]["nearest"] == stored | {"text": "renewal"}
+    else:
+        assert body["using"] == "dense"
+        assert body["query"]["nearest"] == list(query)
+
+
+@pytest.mark.parametrize(
+    ("role", "limit", "error"),
+    [(Role.ADMIN, 0, ValueError), (Role.ADMIN, -1, ValueError), ("admin", 1, TypeError)],
+)
+def test_invalid_search_sends_no_request(
+    server: FakeQdrant, store: QdrantStore, role: Any, limit: int, error: type[Exception]
+) -> None:
+    with pytest.raises(error):
+        store.search("text", role, limit)
+
+    assert server.requests == []
+
+
+def test_search_in_a_missing_collection_names_the_command(
+    server: FakeQdrant, store: QdrantStore
+) -> None:
+    server.failure = httpx.Response(404, text=SENTINEL)
+
+    with pytest.raises(VectorStoreError, match="does not exist; run `rag ingest`"):
+        store.search("text", Role.ADMIN, 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"access_level": None}, {"access_level": SENTINEL}, {"text": None}, {"contract_date": "x"}],
+)
+def test_result_with_an_invalid_payload_is_an_error(
+    server: FakeQdrant, store: QdrantStore, change: dict[str, Any]
+) -> None:
+    payload = make_chunk("a.md").to_payload() | change
+    server.found = [{"id": 1, "version": 1, "score": 0.5, "payload": payload}]
+
+    with pytest.raises(VectorStoreError) as caught:
+        store.search("text", Role.ADMIN, 1)
+
+    assert SENTINEL not in str(caught.value)
+
+
+def test_adapter_implements_the_port(store: QdrantStore) -> None:
+    port: VectorStore = store
+
+    public = {name for name in dir(port) if not name.startswith("_")}
+    assert public == {
+        "collection",
+        "sparse_model",
+        "point_ids",
+        "prepare",
+        "delete",
+        "add",
+        "search",
+    }

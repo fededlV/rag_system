@@ -128,10 +128,10 @@
 - **Risk Tier:** `high (RBAC: returns chunks)`
 - **Target Modules / Files:** `src/rag_system/retrieval/qdrant_store.py`, `tests/integration/test_role_search.py`, `tests/unit/test_qdrant_store.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests against the real Qdrant fail for the exact document sets of each role with both query types, the point without a level, and the filter before the limit. A unit test with a fake client fails if a query sends BM25 options that differ from those of the points.
-  - [ ] GREEN: tests pass. Removing the filter for either query type makes them fail; the parent records this check.
+  - [x] RED: tests against the real Qdrant fail for the exact document sets of each role with both query types, the point without a level, and the filter before the limit. A unit test with a fake client fails if a query sends BM25 options that differ from those of the points.
+  - [x] GREEN: tests pass. Removing the filter for either query type makes them fail; the parent records this check.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: Idempotent pipeline
 - **Covers Spec IDs:** `S3.5`, `S7`

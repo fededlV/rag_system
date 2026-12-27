@@ -7,6 +7,7 @@ import math
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
@@ -18,10 +19,17 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from rag_system.config import QdrantSettings
 from rag_system.domain.errors import VectorStoreError
-from rag_system.domain.models import Chunk
+from rag_system.domain.models import (
+    AccessLevel,
+    Chunk,
+    DocType,
+    DocumentMetadata,
+    Role,
+    ScoredChunk,
+)
 from rag_system.domain.ports import Vector
 from rag_system.retrieval.dense import DIMENSION
-from rag_system.security.rbac import ACCESS_LEVEL_KEY
+from rag_system.security.rbac import ACCESS_LEVEL_KEY, role_filter
 
 DENSE_VECTOR = "dense"
 SPARSE_VECTOR = "sparse"
@@ -138,6 +146,32 @@ class QdrantStore:
             for start in range(0, len(points), _WRITE_BATCH):
                 self._client.upsert(self.collection, points[start : start + _WRITE_BATCH])
 
+    def search(self, query: Vector | str, role: Role, limit: int) -> list[ScoredChunk]:
+        readable = role_filter(role)
+        if limit < 1:
+            raise ValueError("the limit must be at least 1")
+        with self._translated_errors():
+            try:
+                response = self._client.query_points(
+                    self.collection,
+                    query=_bm25(query) if isinstance(query, str) else list(query),
+                    using=SPARSE_VECTOR if isinstance(query, str) else DENSE_VECTOR,
+                    query_filter=readable,
+                    limit=limit,
+                    with_payload=True,
+                )
+            except UnexpectedResponse as error:
+                if error.status_code != httpx.codes.NOT_FOUND:
+                    raise
+                # An empty result would look like missing evidence.
+                raise VectorStoreError(
+                    f"{self.collection}: the collection does not exist; run `rag ingest`"
+                ) from None
+            return [
+                ScoredChunk(chunk=_to_chunk(point.payload or {}), score=point.score)
+                for point in response.points
+            ]
+
     def _check_schema(self, params: models.CollectionParams) -> None:
         dense = params.vectors if isinstance(params.vectors, dict) else {}
         vector = dense.get(DENSE_VECTOR)
@@ -169,7 +203,7 @@ class QdrantStore:
             cause = f"HTTP {error.status_code}; run `{_LOGS_COMMAND}`"
         except ResponseHandlingException as error:
             cause = self._describe(error.source)
-        except (ValidationError, ValueError, TypeError, AssertionError):
+        except (ValidationError, LookupError, ValueError, TypeError, AssertionError):
             cause = f"unexpected answer; run `{_LOGS_COMMAND}`"
         else:
             return
@@ -188,3 +222,32 @@ class QdrantStore:
 
 def _bm25(text: str) -> models.Document:
     return models.Document(text=text, model=_BM25_MODEL, options=_BM25_OPTIONS)
+
+
+def _to_chunk(payload: Mapping[str, Any]) -> Chunk:
+    """Rebuild a chunk, or raise a `LookupError`, `TypeError`, or `ValueError`."""
+    contract_date = payload["contract_date"]
+    return Chunk(
+        chunk_id=UUID(payload["chunk_id"]),
+        doc_id=_expect(payload["doc_id"], str),
+        metadata=DocumentMetadata(
+            doc_type=DocType(payload["doc_type"]),
+            access_level=AccessLevel(payload["access_level"]),
+            entity=_expect(payload["entity"], str, type(None)),
+            product=_expect(payload["product"], str, type(None)),
+            contract_date=None if contract_date is None else date.fromisoformat(contract_date),
+        ),
+        section=_expect(payload["section"], str),
+        chunk_index=_expect(payload["chunk_index"], int),
+        text=_expect(payload["text"], str),
+        token_count=_expect(payload["token_count"], int),
+        content_hash=_expect(payload["content_hash"], str),
+        embedding_model=_expect(payload["embedding_model"], str),
+        fingerprint=_expect(payload["fingerprint"], str),
+    )
+
+
+def _expect(value: Any, *types: type) -> Any:
+    if not isinstance(value, types):
+        raise TypeError("unexpected type in a payload")
+    return value
