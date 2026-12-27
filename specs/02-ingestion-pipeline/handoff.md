@@ -47,6 +47,7 @@
   - `T13`: on the reference machine, with other containers running, a full `rag ingest` took 101.4 s and a run without changes 3.7 s, with a peak of 1.55 GB. The limits are 6 min, 20 s, and 2 GB. An earlier run took 83.9 s, 3.5 s, and 1.51 GB.
   - The unit and contract test files added here take 6 s in total, and the complete `make e2e` takes 26 s.
   - Commit `afb570c` has 455 added lines, over the guideline of 400. Most of them are tests of the same adapter.
+- **Audit round 1 (gemini, 2026-12-27): `FAIL`, all findings accepted.** Two Blocking findings asked for the output of `make e2e`, `make test-diff`, and `make scan`, which the parent had run but not supplied. The third asked for the counts of the second run after an interruption (`S7.5`), which the test now checks. The Minor added invalid configuration with a sentinel at `DEBUG`. The code in `src/` did not change.
 
 ---
 
@@ -59,6 +60,7 @@
 | challenge-r3 | claude | opus | 7aa6b2d5-5237-48e6-afa4-7f7776203855 | - | 2026-12-26 |
 | challenge-r4 | gemini | gemini-4-carbon-high | 6245fef3-7ba9-4cbc-bc47-82aacd84a365 | - | 2026-12-27 |
 | challenge-r5 | gemini | gemini-4-carbon-high | 0e5a6322-7f83-4660-8090-bfc00c82d3f2 | - | 2026-12-27 |
+| audit-r1 | gemini | gemini-4-carbon-high | 4ebcbb3d-99f3-4945-961b-6f62ad936a1c | - | 2026-12-27 |
 
 ---
 
@@ -71,6 +73,7 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | challenge-r5 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
+| audit-r1 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | FAIL |
 
 ---
 
