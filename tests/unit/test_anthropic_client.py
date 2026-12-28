@@ -15,7 +15,7 @@ from tests.fakes import make_chunk
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/anthropic_search_result_response.json"
-API_KEY = "sk-ant-sentinel-key-999"
+TEST_CREDENTIAL = "sentinel-key-999"
 
 
 def _make_guard(tmp_path: Path, *, max_budget_usd: float = 5.0) -> CostGuard:
@@ -39,7 +39,7 @@ def test_generate_sends_exact_request_and_parses_real_wire_fixture(tmp_path: Pat
 
     guard = _make_guard(tmp_path)
     client = AnthropicClient(
-        api_key=API_KEY,
+        api_key=TEST_CREDENTIAL,
         model="claude-haiku-5-5",
         api_base_url="https://api.anthropic.com/",
         api_version="2023-06-01",
@@ -52,7 +52,7 @@ def test_generate_sends_exact_request_and_parses_real_wire_fixture(tmp_path: Pat
     resp = client.generate("What is Carllm Basic price?", [chunk])
 
     assert captured["path"] == "/v1/messages"
-    assert captured["headers"]["x-api-key"] == API_KEY
+    assert captured["headers"]["x-api-key"] == TEST_CREDENTIAL
     assert captured["headers"]["anthropic-version"] == "2023-06-01"
     assert set(captured["body"]) == {"model", "max_tokens", "system", "messages"}
     assert captured["body"]["model"] == "claude-haiku-5-5"
@@ -83,7 +83,7 @@ def test_null_cache_tokens_default_to_zero_and_unknown_blocks_are_ignored(tmp_pa
     }
     guard = _make_guard(tmp_path)
     client = AnthropicClient(
-        api_key=API_KEY,
+        api_key=TEST_CREDENTIAL,
         model="claude-haiku-5-5",
         api_base_url="https://api.anthropic.com",
         api_version="2023-06-01",
@@ -109,7 +109,7 @@ def test_budget_exceeded_blocks_before_any_http_request(tmp_path: Path) -> None:
 
     guard = _make_guard(tmp_path, max_budget_usd=0.0001)
     client = AnthropicClient(
-        api_key=API_KEY,
+        api_key=TEST_CREDENTIAL,
         model="claude-haiku-5-5",
         api_base_url="https://api.anthropic.com",
         api_version="2023-06-01",
