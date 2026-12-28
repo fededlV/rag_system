@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`-`T10`, `T11a`, `T11b`, `T12`
+- **Completed Tasks:** `T1`-`T10`, `T11a`, `T11b`, `T12`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -45,6 +45,19 @@
   - `T8` and `T12`: split into two `<= 400`-line commits each if needed (`T8a`/`T8b`, `T12a`/`T12b`).
   - `S6.1` (`T5`): `detect_language` requires `¿`/`¡`/Spanish diacritics OR `>= 2` Spanish vocabulary hits (or 1 unambiguous domain word like `salario`/`contrato`/`precio`) to avoid misclassifying English queries containing `Los Angeles` or `son`; add negative English tests while keeping 48/48 golden dataset accuracy.
   - `S9.4` (`T12`): update stale Phase 2 statements in `README.md` and `.env.example` (API key now required for `rag ask`, `rag ask` contacts Anthropic).
+- **Approval (2026-12-28):** Human approved `03-walking-skeleton` and live wire/smoke verification (`< $0.01`).
+- **Build evidence (`antigravity`, 2026-12-28):**
+  - **Early wire probe (`S9.3`, before `T5`):**
+    - Probe 1 (`max_tokens=256`): `claude-haiku-5-5` returned a `thinking` block by default and hit `stop_reason=max_tokens` (`input_tokens=1419`, `output_tokens=256`, `cost=$0.000270`, `est_input_tokens=2108`).
+    - Probe 2 (`max_tokens=1024`, configured default): `stop_reason=end_turn`, `content` types `['thinking', 'text', 'text', 'text', 'text']`, 2 `search_result_location` citations (`cited_text` concatenates blocks directly without separator, confirming `S6.3` whitespace-stripped verification), `input_tokens=1419 < est_input_tokens=2109`, `output_tokens=415`, `cost=$0.000349`. Sanitized fixture saved to `tests/fixtures/anthropic_search_result_response.json` and seeded into `.rag/cost_ledger.jsonl` via `CostGuard.record_usage`.
+  - **Phase 3 IR@5 baseline (`rag eval-retrieval --split all --k 5`, `$0` LLM cost):**
+    - `calibration` (`cases=16`, `answer_cases=12`, `chunks_checked=80`, `rbac_leaks=0`): `Recall@5=0.8750` (`en=0.8167`, `es=0.9333`, `recall_gap=0.1167`), `Precision@5=0.5833`, `HitRate@5=1.0000`, `MRR=0.9028`, `nDCG@5=0.8467`.
+    - `report` (`cases=32`, `answer_cases=22`, `chunks_checked=160`, `rbac_leaks=0`): `Recall@5=0.9545` (`en=0.9545`, `es=0.9545`, `recall_gap=0.0000`), `Precision@5=0.5727`, `HitRate@5=1.0000`, `MRR=0.9432`, `nDCG@5=0.9319`.
+  - **Live end-to-end smoke check (`S9.3`, `T12`, `--role viewer`):**
+    - ES (`¿Cuánto cuesta el plan básico de Carllm?`): exit `0`, `abstained=false`, `2` verified citations (`products/Carllm.md | Pricing`), `input_tokens=2905`, `output_tokens=571`, `cost=$0.000576`, `retrieval_ms=24.0`, `generation_ms=3750.8`.
+    - EN (`What is the price of the Carllm Basic Tier?`): exit `0`, `abstained=false`, `2` verified citations (`products/Carllm.md | Pricing`), `input_tokens=3089`, `output_tokens=381`, `cost=$0.000499`, `retrieval_ms=22.6`, `generation_ms=2647.2`.
+    - Cumulative spend recorded in `.rag/cost_ledger.jsonl`: `$0.001695 / $5.00`.
+  - Commit `5227fc0` (`T8`) has 474 added lines (202 in `service.py` + 272 in `test_generation_service.py`); all other 11 implementation commits are `<= 341` lines.
 
 ---
 

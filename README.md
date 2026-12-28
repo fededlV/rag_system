@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 2 (ingestion). The corpus is indexed in a local Qdrant, and every search requires a role. Questions and answers on the command line arrive in Phase 3.
+> **Status:** Phase 3 (walking skeleton). `rag ask` answers Spanish and English questions with role-filtered dense search, native Anthropic citations, fail-closed abstention, and a hard USD budget cap. `rag eval-retrieval` measures deterministic IR metrics at `$0` LLM cost.
 
 ## Goals
 
@@ -13,7 +13,7 @@ A bilingual (Spanish/English) retrieval-augmented generation system with role-ba
 
 ## Quickstart
 
-You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. No API key is needed yet. From the root of a clone:
+You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`; `rag doctor`, `rag ingest`, and `rag eval-retrieval` do not need an API key. From the root of a clone:
 
 ```bash
 make setup
@@ -35,11 +35,30 @@ uv run rag download-models
 uv run rag ingest
 ```
 
-`rag download-models` downloads the embedding model once (about 490 MB) to `.models/` and verifies its hashes. It is the only `rag` command that needs internet access.
+`rag download-models` downloads the embedding model once (about 490 MB) to `.models/` and verifies its hashes. Among the offline commands, it is the only one that contacts Hugging Face (`rag ask` contacts the Anthropic Messages API).
 
 `rag ingest` indexes the 76 documents. The first run takes about a minute and a half on a CPU with 4 cores. Later runs process only the documents that changed, and an interrupted run is completed by the next one. The report shows the counts, the collection, and the index version.
 
 The local Qdrant has no authentication, and the index contains the restricted documents. Keep its port on the loopback address.
+
+## Ask questions & measure retrieval
+
+Once indexed, ask a question in Spanish or English (defaults to least-privilege `--role viewer`):
+
+```bash
+uv run rag ask "¿Cuánto cuesta el plan básico de Carllm?"
+uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 2026-06-01
+```
+
+- **Role flag:** `--role` (`viewer`, `sales`, `hr`, `admin`) is a local operator demonstration flag, not authentication. The Phase 7 REST API will derive roles from verified server-side credentials.
+- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout.
+- **Retrieval evaluation (`$0` LLM cost):**
+
+```bash
+uv run rag eval-retrieval --split all --k 5
+```
+
+This evaluates `calibration` and `report` separately against `evals/dataset.jsonl` and exits non-zero if any RBAC leak occurs or the index is empty.
 
 ## Development
 
