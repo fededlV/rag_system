@@ -23,6 +23,7 @@ node_modules/
 
 # Local data
 .models/
+.rag/
 *.sqlite
 *.sqlite3
 *.db
