@@ -16,7 +16,7 @@ from rag_system.resilience.pricing import load_pricing
 from tests.fakes import make_chunk
 
 ROOT = Path(__file__).resolve().parents[2]
-API_KEY = "sk-ant-sentinel-key-999"
+TEST_CREDENTIAL = "sentinel-key-999"
 BODY_SENTINEL = "sentinel-body-secret-777"
 
 
@@ -37,7 +37,7 @@ def _make_client(
 ) -> tuple[AnthropicClient, CostGuard]:
     active_guard = guard or _make_guard(tmp_path)
     client = AnthropicClient(
-        api_key=API_KEY,
+        api_key=TEST_CREDENTIAL,
         model="claude-haiku-5-5",
         api_base_url="https://api.anthropic.com",
         api_version="2023-06-01",
@@ -58,7 +58,7 @@ def test_non_200_statuses_write_nothing_and_sanitize_errors(
     def handler(_req: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
-        return httpx.Response(status_code, text=f"{BODY_SENTINEL} {API_KEY}")
+        return httpx.Response(status_code, text=f"{BODY_SENTINEL} {TEST_CREDENTIAL}")
 
     client, guard = _make_client(tmp_path, handler)
     with pytest.raises(GenerationError) as caught:
@@ -66,7 +66,7 @@ def test_non_200_statuses_write_nothing_and_sanitize_errors(
 
     assert calls == 1
     assert str(status_code) in str(caught.value)
-    assert API_KEY not in str(caught.value)
+    assert TEST_CREDENTIAL not in str(caught.value)
     assert BODY_SENTINEL not in str(caught.value)
     assert not guard.ledger_path.exists()
 
@@ -79,14 +79,14 @@ def test_pre_send_errors_write_nothing_to_ledger(
     tmp_path: Path, exc_cls: type[httpx.HTTPError]
 ) -> None:
     def handler(_req: httpx.Request) -> httpx.Response:
-        raise exc_cls(f"{BODY_SENTINEL} {API_KEY}")
+        raise exc_cls(f"{BODY_SENTINEL} {TEST_CREDENTIAL}")
 
     client, guard = _make_client(tmp_path, handler)
     with pytest.raises(GenerationError) as caught:
         client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
 
     assert exc_cls.__name__ in str(caught.value)
-    assert API_KEY not in str(caught.value)
+    assert TEST_CREDENTIAL not in str(caught.value)
     assert BODY_SENTINEL not in str(caught.value)
     assert not guard.ledger_path.exists()
 
@@ -217,7 +217,7 @@ def test_proxy_environment_variables_are_ignored(
         for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
             monkeypatch.setenv(var, proxy_url)
         client = AnthropicClient(
-            api_key=API_KEY,
+            api_key=TEST_CREDENTIAL,
             model="claude-haiku-5-5",
             api_base_url=f"http://127.0.0.1:{target_port}",
             api_version="2023-06-01",
