@@ -127,7 +127,9 @@ class CostGuard:
                 0o600,
             )
             try:
-                os.write(fd, payload)
+                written = os.write(fd, payload)
+                if written != len(payload):
+                    raise CostLedgerError(f"{self._ledger_path}: partial write to cost ledger")
                 os.fsync(fd)
             finally:
                 os.close(fd)

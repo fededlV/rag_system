@@ -104,7 +104,10 @@ class AnthropicClient:
         try:
             payload = response.json()
             usage = _parse_usage(payload)
-        except (ValueError, GenerationError):
+        except KeyboardInterrupt:
+            self._record_estimated(estimated_input)
+            raise
+        except BaseException:
             self._record_estimated(estimated_input)
             raise GenerationError("Anthropic API returned malformed usage payload") from None
 
