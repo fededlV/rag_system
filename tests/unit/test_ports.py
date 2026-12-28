@@ -1,4 +1,4 @@
-"""Domain types and ports (S3.4, S5.2)."""
+"""Domain types and ports (S3.4, S5.2, S6.3)."""
 
 import ast
 import inspect
@@ -144,3 +144,23 @@ def test_indexed_text_is_a_context_line_and_the_unmodified_text(
 
     assert chunk.indexed_text == f"{context}\n{CHUNK.text}"
     assert context not in chunk.text
+
+
+def test_payload_has_the_exact_fields() -> None:
+    assert CHUNK.to_payload() == {
+        "chunk_id": "00000000-0000-0000-0000-000000000001",
+        "doc_id": "contracts/a.md",
+        "doc_type": "contract",
+        "entity": "TechDrive Insurance",
+        "product": "Carllm",
+        "contract_date": "2025-01-15",
+        "section": "Renewal",
+        "language": "en",
+        "access_level": "sales",
+        "content_hash": "hash",
+        "fingerprint": "fingerprint",
+        "chunk_index": 0,
+        "token_count": 9,
+        "embedding_model": "model@revision",
+        "text": "## Renewal\nThe term renews.",
+    }
