@@ -13,16 +13,27 @@ from uuid import UUID
 import pytest
 
 from rag_system.domain import ports
+from rag_system.domain.errors import (
+    BudgetExceededError,
+    CostLedgerError,
+    GenerationError,
+    PricingError,
+)
 from rag_system.domain.models import (
     AccessLevel,
+    AnswerResult,
     Chunk,
+    Citation,
     DocType,
     Document,
     DocumentMetadata,
+    GenerationResponse,
+    RawCitation,
     Role,
     ScoredChunk,
+    TokenUsage,
 )
-from rag_system.domain.ports import VectorStore
+from rag_system.domain.ports import LLMClient, Tokenizer, VectorStore
 
 SENTINEL = "sentinel-3f9a1c"
 
@@ -164,3 +175,60 @@ def test_payload_has_the_exact_fields() -> None:
         "embedding_model": "model@revision",
         "text": "## Renewal\nThe term renews.",
     }
+
+
+def test_generation_types_are_immutable_and_hide_text_in_repr() -> None:
+    usage = TokenUsage(input_tokens=100, output_tokens=20)
+    raw = RawCitation(
+        search_result_index=0,
+        source="employees/a.md",
+        title="employees/a.md | Compensation",
+        cited_text=SENTINEL,
+        start_block_index=0,
+        end_block_index=1,
+    )
+    citation = Citation(
+        chunk_id=UUID(int=1),
+        doc_id="employees/a.md",
+        section="Compensation",
+        cited_text=SENTINEL,
+    )
+    response = GenerationResponse(
+        text=SENTINEL,
+        raw_citations=(raw,),
+        usage=usage,
+        stop_reason="end_turn",
+        model="claude-haiku-5-5",
+        cost_usd=0.001,
+        budget_spent_usd=0.001,
+    )
+    result = AnswerResult(
+        answer=SENTINEL,
+        abstained=False,
+        citations=(citation,),
+        role=Role.HR,
+        model="claude-haiku-5-5",
+        usage=usage,
+        cost_usd=0.001,
+        budget_spent_usd=0.001,
+        budget_limit_usd=5.0,
+        retrieval_ms=12.5,
+        generation_ms=250.0,
+    )
+
+    for value in (raw, citation, response, result):
+        assert SENTINEL not in repr(value)
+    with pytest.raises(FrozenInstanceError):
+        result.answer = "other"  # type: ignore[misc]
+
+
+def test_llm_client_and_tokenizer_ports_expose_expected_signatures() -> None:
+    assert "count_query_input" in dir(Tokenizer)
+    assert list(inspect.signature(LLMClient.generate).parameters) == [
+        "self",
+        "question",
+        "chunks",
+        "as_of_date",
+    ]
+    for error_cls in (PricingError, BudgetExceededError, CostLedgerError, GenerationError):
+        assert issubclass(error_cls, Exception)

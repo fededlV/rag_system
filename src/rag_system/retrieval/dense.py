@@ -54,6 +54,9 @@ class E5Tokenizer:
     def count_passage_input(self, text: str) -> int:
         return len(self.encode(PASSAGE_PREFIX + text))
 
+    def count_query_input(self, text: str) -> int:
+        return len(self.encode(QUERY_PREFIX + text))
+
     def encode(self, text: str) -> list[int]:
         """Return the token IDs of a complete input, with the special tokens."""
         return self._encode(text, add_special_tokens=True)

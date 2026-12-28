@@ -253,3 +253,9 @@ def test_file_that_the_libraries_reject_names_the_command(
     monkeypatch.setattr(model_files, "FILES", {"tokenizer.json": digest(b"{}")})
     with pytest.raises(ModelFilesError, match="`rag download-models`"):
         E5Tokenizer(cache_dir)
+
+
+def test_count_query_input_includes_query_prefix_and_special_tokens(cache_dir: Path) -> None:
+    tokenizer = E5Tokenizer(cache_dir)
+
+    assert tokenizer.count_query_input("one two") == len(tokenizer.encode("query: one two"))

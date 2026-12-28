@@ -10,3 +10,19 @@ class CorpusError(Exception):
 
 class VectorStoreError(Exception):
     """The vector store failed, or its content is not the expected one."""
+
+
+class PricingError(Exception):
+    """The pricing table is invalid or does not define the requested model."""
+
+
+class BudgetExceededError(Exception):
+    """A paid API call would exceed the configured per-query or total budget."""
+
+
+class CostLedgerError(Exception):
+    """The cost ledger cannot be read, parsed, or written safely."""
+
+
+class GenerationError(Exception):
+    """The language model call failed or returned an unusable response."""

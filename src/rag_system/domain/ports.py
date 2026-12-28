@@ -1,10 +1,11 @@
 """Protocols that the application depends on, instead of on concrete SDKs."""
 
 from collections.abc import Collection, Mapping, Sequence
+from datetime import date
 from typing import Protocol
 from uuid import UUID
 
-from rag_system.domain.models import Chunk, Role, ScoredChunk
+from rag_system.domain.models import Chunk, GenerationResponse, Role, ScoredChunk
 
 type Vector = tuple[float, ...]
 
@@ -23,6 +24,10 @@ class Tokenizer(Protocol):
 
     def count_passage_input(self, text: str) -> int:
         """Count the complete input of a passage: prefix, text, and special tokens."""
+        ...
+
+    def count_query_input(self, text: str) -> int:
+        """Count the complete input of a query: prefix, text, and special tokens."""
         ...
 
 
@@ -73,3 +78,20 @@ class VectorStore(Protocol):
         A vector searches the dense vectors, and a text searches with BM25.
         """
         ...
+
+
+class LLMClient(Protocol):
+    """Generates grounded answers with native citations from retrieved chunks."""
+
+    @property
+    def model(self) -> str:
+        """The configured model identifier used for generation and pricing."""
+        ...
+
+    def generate(
+        self,
+        question: str,
+        chunks: Sequence[Chunk],
+        *,
+        as_of_date: date | None = None,
+    ) -> GenerationResponse: ...
