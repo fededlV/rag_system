@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.contract.conftest import RunMake
+from tests.contract.conftest import RunGit, RunMake
 
 UNUSED_IMPORT = '"""Defect."""\n\nimport os\n'
 TYPE_ERROR = '"""Defect."""\n\nVALUE: int = "text"\n'
@@ -73,6 +73,33 @@ def test_test_target_leaves_e2e_tests_out(project: Path, run_make: RunMake) -> N
     result = run_make("test")
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("target", ["test", "test-diff", "e2e"])
+def test_targets_deselect_the_tests_of_the_real_model(
+    project: Path, run_make: RunMake, run_git: RunGit, tmp_path: Path, target: str
+) -> None:
+    passing = "\n\n@pytest.mark.{}\ndef test_{}() -> None:\n    assert True\n"
+    failing = "\n\n{}def test_{}() -> None:\n    assert False\n"
+    folder = project / "tests/integration"
+    folder.mkdir()
+    (folder / "test_marked.py").write_text(
+        "import pytest\n"
+        + passing.format("e2e", "infrastructure")
+        + failing.format("@pytest.mark.model\n", "model")
+        + failing.format("@pytest.mark.e2e\n@pytest.mark.model\n", "both"),
+        encoding="utf-8",
+    )
+    docker = tmp_path / "bin/docker"
+    docker.parent.mkdir()
+    docker.write_text("#!/bin/sh\n", encoding="utf-8")
+    docker.chmod(0o755)
+
+    result = run_make(target, PATH=f"{docker.parent}{os.pathsep}{os.environ['PATH']}")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "deselected" in result.stdout
+    assert "skipped" not in result.stdout
 
 
 def test_fmt_fix_changes_only_the_misformatted_file(project: Path, run_make: RunMake) -> None:

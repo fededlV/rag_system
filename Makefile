@@ -26,7 +26,7 @@ fmt-fix:
 	$(RUN) ruff format $(PYTHON_PATHS)
 
 test:
-	$(RUN) pytest -m "not e2e"
+	$(RUN) pytest -m "not e2e and not model"
 
 # Compares with origin/main, or with main if that ref does not exist. Override: DIFF_BASE=<ref>.
 test-diff:
@@ -38,7 +38,7 @@ test-diff:
 	if ! git rev-parse --quiet --verify "$$base^{commit}" >/dev/null; then \
 	  echo "DIFF_BASE '$$base' is not a known commit" >&2; exit 1; \
 	fi; \
-	$(RUN) pytest -m "not e2e" --cov=src --cov-report=xml:build/coverage.xml; \
+	$(RUN) pytest -m "not e2e and not model" --cov=src --cov-report=xml:build/coverage.xml; \
 	$(RUN) diff-cover build/coverage.xml --compare-branch "$$base" --include-untracked \
 	  --include 'src/**' --show-uncovered --fail-under 90
 
@@ -48,10 +48,11 @@ build:
 scan:
 	@scripts/scan.sh
 
+# Tests marked `model` need the real model files: `uv run --no-sync pytest -m model`.
 # Leaves Qdrant running, for `make doctor` and for local work.
 e2e:
 	docker compose up -d --wait --wait-timeout 60
-	$(RUN) pytest -m e2e tests/integration
+	$(RUN) pytest -m "e2e and not model" tests/integration
 
 release: build
 	@echo "DRY_RUN: built $$(ls dist/*.whl); no tag, upload, or push was made"

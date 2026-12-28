@@ -88,10 +88,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/retrieval/__init__.py`, `src/rag_system/retrieval/model_files.py`, `src/rag_system/cli/main.py`, `tests/unit/test_model_files.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests against a fake HTTP transport fail for a wrong hash, an interruption, a damaged installation, a second run, each exit code, and any text on stderr in a successful run.
-  - [ ] GREEN: tests pass, and one real run stores both files.
+  - [x] RED: tests against a fake HTTP transport fail for a wrong hash, an interruption, a damaged installation, a second run, each exit code, and any text on stderr in a successful run.
+  - [x] GREEN: tests pass, and one real run stores both files.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Dense encoder
 - **Covers Spec IDs:** `S3.3`, `S3.5`, `S4.1`, `S4.5`, `S9.2`
@@ -100,12 +100,12 @@
 - **Risk Tier:** `high (retrieval/dense.py)`
 - **Target Modules / Files:** `src/rag_system/retrieval/dense.py`, `pyproject.toml`, `uv.lock`, `Makefile`, `tests/contract/test_make_targets.py`, `tests/unit/test_project_metadata.py`, `tests/unit/test_dense.py`, `tests/integration/test_real_model.py`
 - **Acceptance Criteria:**
-  - [ ] Adds `onnxruntime`, `tokenizers`, and `numpy`, and the `model` marker, which `make test`, `make test-diff`, and `make e2e` deselect. `test_project_metadata.py` checks the new dependencies and the marker.
-  - [ ] RED: a contract test fails if any of these targets runs a test marked `model`.
-  - [ ] RED: tests fail for the prefixes, pooling with padding, the norm, and the 512-token limit, with a fake session.
-  - [ ] GREEN: tests pass, and `pytest -m model` passes with the real files.
+  - [x] Adds `onnxruntime`, `tokenizers`, and `numpy`, and the `model` marker, which `make test`, `make test-diff`, and `make e2e` deselect. `test_project_metadata.py` checks the new dependencies and the marker.
+  - [x] RED: a contract test fails if any of these targets runs a test marked `model`.
+  - [x] RED: tests fail for the prefixes, pooling with padding, the norm, and the 512-token limit, with a fake session.
+  - [x] GREEN: tests pass, and `pytest -m model` passes with the real files.
 - **Verification Command:** `make setup && make lint && make fmt && make test && make test-diff && make scan && uv run --no-sync pytest -m model`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: Qdrant collection, writes, and state
 - **Covers Spec IDs:** `S5.2`, `S6`, `S8.4`, `S9.1`
