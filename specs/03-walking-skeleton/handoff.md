@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/03-walking-skeleton/spec.md`
 - **Tasks:** `specs/03-walking-skeleton/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-28`
 
