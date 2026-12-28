@@ -2,18 +2,20 @@
 
 import json
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from rag_system.cli import main as cli_main
-from rag_system.config import QdrantSettings, load_settings
-from rag_system.ingestion.pipeline import ingest
-from rag_system.retrieval.dense import E5Embedder, E5Tokenizer
+from rag_system.config import QdrantSettings
 from rag_system.retrieval.qdrant_store import QdrantStore
 from tests.fakes import FakeEmbedder, FakeTokenizer, make_chunk
 
+ROOT = Path(__file__).resolve().parents[2]
 RUNNER = CliRunner()
 
 
@@ -92,24 +94,32 @@ def test_eval_retrieval_calibration_matches_a3_baseline(
     qdrant_settings: QdrantSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ingest into an isolated collection and assert calibration IR@5 matches A3 (S9.2)."""
-    settings = load_settings()
-    tok = E5Tokenizer(settings.embedding.cache_dir)
-    emb = E5Embedder(settings.embedding.cache_dir, tok)
-    ingest(
-        settings.corpus_dir,
-        chunking=settings.chunking,
-        tokenizer=tok,
-        embedder=emb,
-        store=store,
-    )
-    monkeypatch.setenv("RAG_QDRANT__COLLECTION_PREFIX", qdrant_settings.collection_prefix)
+    """Ingest via subprocess into an isolated collection and assert calibration matches A3."""
+    _ = store  # ensures the fixture deletes this test's collection at teardown
+    rag_bin = Path(sys.executable).with_name("rag")
+    env = dict(os.environ)
+    env["RAG_QDRANT__COLLECTION_PREFIX"] = qdrant_settings.collection_prefix
 
-    res = RUNNER.invoke(
-        cli_main.app, ["eval-retrieval", "--split", "calibration", "--k", "5", "--json"]
+    ingested = subprocess.run(  # noqa: S603 - fixed CLI command
+        [rag_bin, "ingest"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert res.exit_code == 0, res.output
-    cal = json.loads(res.stdout)["splits"]["calibration"]
+    assert ingested.returncode == 0, ingested.stderr
+
+    evaluated = subprocess.run(  # noqa: S603 - fixed CLI command
+        [rag_bin, "eval-retrieval", "--split", "calibration", "--k", "5", "--json"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert evaluated.returncode == 0, evaluated.stderr
+    cal = json.loads(evaluated.stdout)["splits"]["calibration"]
     assert cal["rbac_leaks"] == 0
     assert cal["chunks_checked"] > 0
     overall = cal["overall"]

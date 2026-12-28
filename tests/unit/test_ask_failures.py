@@ -1,6 +1,9 @@
 """CLI command `rag ask` ordered checks, token limit, and 4-sentinel privacy matrix (S7.2, S8.2)."""
 
+import json
 import shutil
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -185,3 +188,107 @@ def test_four_sentinel_privacy_matrix_at_debug_on_success_and_abstention(
     assert K_SENTINEL not in res_abs.stdout
     for sentinel in (Q_SENTINEL, C_SENTINEL, A_SENTINEL, K_SENTINEL):
         assert sentinel not in res_abs.stderr
+
+
+@pytest.mark.parametrize("stage", ["create", "load", "count"])
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), RuntimeError(f"boom {C_SENTINEL}")])
+def test_step_6_interrupt_and_unexpected_errors_exit_1_redacted(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, stage: str, exc: BaseException
+) -> None:
+    _base_setup(workdir, monkeypatch)
+
+    class _BadTok(FakeTokenizer):
+        def count_query_input(self, text: str) -> int:
+            if stage == "count":
+                raise exc
+            return super().count_query_input(text)
+
+    class _BadEmb(FakeEmbedder):
+        def load(self) -> None:
+            if stage == "load":
+                raise exc
+
+    def make_enc(_cache_dir: Path) -> tuple[FakeTokenizer, FakeEmbedder]:
+        if stage == "create":
+            raise exc
+        return _BadTok(), _BadEmb()
+
+    monkeypatch.setattr(cli_main, "_create_encoder", make_enc)
+    res = RUNNER.invoke(cli_main.app, ["ask", f"Question {Q_SENTINEL}?"])
+    assert res.exit_code == 1
+    assert "Traceback" not in res.stderr
+    assert C_SENTINEL not in res.stderr
+    assert ("interrupted" if isinstance(exc, KeyboardInterrupt) else "RuntimeError") in res.stderr
+
+
+def test_real_anthropic_client_privacy_at_debug_checks_stderr_and_ledger(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _base_setup(workdir, monkeypatch)
+    monkeypatch.setenv("RAG_LOG_LEVEL", "DEBUG")
+    status_box = [200]
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            if status_box[0] != 200:
+                body = f"{Q_SENTINEL} {C_SENTINEL} {K_SENTINEL}".encode()
+                self.send_response(status_box[0])
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            reply = {
+                "stop_reason": "end_turn",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"Answer {A_SENTINEL}",
+                        "citations": [
+                            {
+                                "type": "search_result_location",
+                                "source": "employees/alex.md",
+                                "title": "employees/alex.md | Terms > Duration",
+                                "cited_text": f"Salary: {C_SENTINEL}",
+                                "search_result_index": 0,
+                                "start_block_index": 0,
+                                "end_block_index": 1,
+                            }
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 120, "output_tokens": 25},
+            }
+            raw = json.dumps(reply).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", f"http://127.0.0.1:{port}")
+        res_ok = RUNNER.invoke(cli_main.app, ["ask", f"What is {Q_SENTINEL}?", "--role", "hr"])
+        assert res_ok.exit_code == 0, res_ok.output
+        ledger_text = (workdir / ".rag/cost_ledger.jsonl").read_text(encoding="utf-8")
+        for sentinel in (Q_SENTINEL, C_SENTINEL, A_SENTINEL, K_SENTINEL):
+            assert sentinel not in res_ok.stderr
+            assert sentinel not in ledger_text
+        assert K_SENTINEL not in res_ok.stdout
+
+        status_box[0] = 500
+        res_err = RUNNER.invoke(cli_main.app, ["ask", f"What is {Q_SENTINEL}?", "--role", "hr"])
+        assert res_err.exit_code == 1
+        for sentinel in (Q_SENTINEL, C_SENTINEL, A_SENTINEL, K_SENTINEL):
+            assert sentinel not in res_err.stderr
+            assert sentinel not in res_err.stdout
+    finally:
+        server.shutdown()
+        server.server_close()

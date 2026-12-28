@@ -57,6 +57,9 @@ def test_generate_sends_exact_request_and_parses_real_wire_fixture(tmp_path: Pat
     assert set(captured["body"]) == {"model", "max_tokens", "system", "messages"}
     assert captured["body"]["model"] == "claude-haiku-5-5"
     assert captured["body"]["max_tokens"] == 1024
+    assert "search_result" in captured["body"]["system"]
+    assert captured["body"]["messages"][0]["role"] == "user"
+    assert captured["body"]["messages"][0]["content"][0]["type"] == "search_result"
     assert resp.model == "claude-haiku-5-5"
     assert resp.stop_reason == "end_turn"
     assert len(resp.raw_citations) == 2

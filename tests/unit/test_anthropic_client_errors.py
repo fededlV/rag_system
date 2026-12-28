@@ -73,7 +73,13 @@ def test_non_200_statuses_write_nothing_and_sanitize_errors(
 
 @pytest.mark.parametrize(
     "exc_cls",
-    [httpx.ConnectError, httpx.ConnectTimeout, httpx.LocalProtocolError, httpx.UnsupportedProtocol],
+    [
+        httpx.ConnectError,
+        httpx.ConnectTimeout,
+        httpx.LocalProtocolError,
+        httpx.UnsupportedProtocol,
+        httpx.ProxyError,
+    ],
 )
 def test_pre_send_errors_write_nothing_to_ledger(
     tmp_path: Path, exc_cls: type[httpx.HTTPError]
@@ -95,18 +101,30 @@ def test_pre_send_errors_write_nothing_to_ledger(
     "failure",
     [
         httpx.ReadTimeout(BODY_SENTINEL),
+        httpx.WriteTimeout(BODY_SENTINEL),
+        httpx.PoolTimeout(BODY_SENTINEL),
         httpx.RemoteProtocolError(BODY_SENTINEL),
+        httpx.ReadError(BODY_SENTINEL),
+        httpx.WriteError(BODY_SENTINEL),
         httpx.DecodingError(BODY_SENTINEL),
+        httpx.CloseError(BODY_SENTINEL),
         "malformed_json",
         "missing_usage",
+        "negative_usage",
     ],
 )
 def test_ambiguous_failures_record_estimated_cost(tmp_path: Path, failure: Exception | str) -> None:
-    def handler(_req: httpx.Request) -> httpx.Response:
+    sent_len = 0
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        nonlocal sent_len
+        sent_len = len(req.content)
         if isinstance(failure, Exception):
             raise failure
         if failure == "malformed_json":
             return httpx.Response(200, text=f"not-json {BODY_SENTINEL}")
+        if failure == "negative_usage":
+            return httpx.Response(200, json={"usage": {"input_tokens": -1, "output_tokens": 5}})
         return httpx.Response(200, json={"stop_reason": "end_turn", "content": []})
 
     client, guard = _make_client(tmp_path, handler)
@@ -117,7 +135,27 @@ def test_ambiguous_failures_record_estimated_cost(tmp_path: Path, failure: Excep
     entries = [json.loads(line) for line in guard.ledger_path.read_text().splitlines()]
     assert len(entries) == 1
     assert entries[0]["estimated"] is True
+    assert entries[0]["input_tokens"] == sent_len + 512
+    assert entries[0]["output_tokens"] == 1024
     assert entries[0]["cost_usd"] > 0
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), RecursionError("deep")])
+def test_exception_during_response_json_parsing_records_estimated_cost(
+    tmp_path: Path, exc: BaseException
+) -> None:
+    class _BadJsonResponse(httpx.Response):
+        def json(self, **_kw: object) -> object:
+            raise exc
+
+    client, guard = _make_client(tmp_path, lambda _req: _BadJsonResponse(200, content=b"{}"))
+    expected = KeyboardInterrupt if isinstance(exc, KeyboardInterrupt) else GenerationError
+    with pytest.raises(expected):
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    entries = [json.loads(line) for line in guard.ledger_path.read_text().splitlines()]
+    assert len(entries) == 1
+    assert entries[0]["estimated"] is True
 
 
 def test_keyboard_interrupt_during_send_records_estimated_cost_and_propagates(

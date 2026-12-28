@@ -147,3 +147,35 @@ def test_unwritable_ledger_fails_closed_before_and_after_call(
     monkeypatch.setattr("rag_system.resilience.cost_guard.os.access", lambda *_a, **_kw: False)
     with pytest.raises(CostLedgerError, match="writable"):
         guard2.check_budget(MODEL, estimated_input_tokens=100, max_output_tokens=100)
+
+
+def test_read_error_append_error_and_short_write_raise_cost_ledger_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = tmp_path / ".rag/cost_ledger.jsonl"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text('{"cost_usd": 0.01}\n', encoding="utf-8")
+    guard = make_guard(tmp_path, ledger_path=ledger)
+
+    # Read OSError.
+    def fail_read(*_a: object, **_kw: object) -> str:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_text", fail_read)
+    with pytest.raises(CostLedgerError, match="cannot read ledger"):
+        guard.total_spent()
+    monkeypatch.undo()
+
+    # Append OSError.
+    def fail_open(*_a: object, **_kw: object) -> int:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("rag_system.resilience.cost_guard.os.open", fail_open)
+    with pytest.raises(CostLedgerError, match="failed to append"):
+        guard.record_usage(MODEL, TokenUsage(input_tokens=10, output_tokens=5))
+    monkeypatch.undo()
+
+    # Partial write (short os.write).
+    monkeypatch.setattr("rag_system.resilience.cost_guard.os.write", lambda _fd, _data: 1)
+    with pytest.raises(CostLedgerError, match="partial write"):
+        guard.record_usage(MODEL, TokenUsage(input_tokens=10, output_tokens=5))

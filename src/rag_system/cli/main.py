@@ -291,31 +291,24 @@ def ask_question(
     if not api_key:
         _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
 
-    # Step 5: Cost ledger readability and writability check.
+    # Steps 5-7: Ledger check, model load, token guard, Qdrant search, and Anthropic call.
     cost_guard = CostGuard(
         pricing=pricing,
         ledger_path=settings.budget.ledger_path,
         max_budget_usd=settings.budget.max_budget_usd,
         max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
     )
+    client = None
     try:
         spent = cost_guard.total_spent()
         cost_guard.check_writable()
-    except CostLedgerError as error:
-        _fail(str(error))
 
-    # Step 6: Embedding model files and query token length guard.
-    try:
         tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
         embedder.load()
-    except ModelFilesError as error:
-        _fail(str(error))
-    if tokenizer.count_query_input(question) > tokenizer.max_input_tokens:
-        _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
+        if tokenizer.count_query_input(question) > tokenizer.max_input_tokens:
+            _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
 
-    # Step 7: Qdrant search, budget check, and Anthropic generation.
-    client = qdrant_store.create_client(settings.qdrant)
-    try:
+        client = qdrant_store.create_client(settings.qdrant)
         store = QdrantStore(client, settings.qdrant)
         llm = _create_llm_client(settings=settings, api_key=api_key, cost_guard=cost_guard)
         result = answer_question(
@@ -330,7 +323,15 @@ def ask_question(
             budget_limit_usd=settings.budget.max_budget_usd,
             as_of_date=as_of_date,
         )
-    except (VectorStoreError, BudgetExceededError, GenerationError, CostLedgerError) as error:
+    except typer.Exit:
+        raise
+    except (
+        ModelFilesError,
+        VectorStoreError,
+        BudgetExceededError,
+        GenerationError,
+        CostLedgerError,
+    ) as error:
         _fail(str(error))
     except KeyboardInterrupt:
         _fail("interrupted")
@@ -338,7 +339,8 @@ def ask_question(
         _LOGGER.exception("ask.failed")
         _fail(type(error).__name__)
     finally:
-        client.close()
+        if client is not None:
+            client.close()
 
     if json_output:
         typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
