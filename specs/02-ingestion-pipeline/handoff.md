@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/02-ingestion-pipeline/spec.md`
 - **Tasks:** `specs/02-ingestion-pipeline/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `claude`
 - **Created:** `2026-12-26`
 
@@ -53,6 +53,7 @@
   - `dense.py` now sets `ORT_DISABLE_TELEMETRY=1` before the import, the method that the package documents. `test_native_telemetry_is_off` failed 3 of 3 times without it.
   - `strace` over a full and an unchanged `rag ingest` with the real model showed 86 connections, all to `127.0.0.1:6333`.
   - Earlier runs on the development machine, since 2026-12-26, had the telemetry on. Whether events were delivered, and which, was not captured. According to the package, custom model metadata is not uploaded.
+- **Audit round 3 (gemini, 2026-12-27): `PASS`, 40 of 40 criteria met, on the final code.** Its only finding, a Minor, stays open for the next change of the adapter: with a `qdrant.url` without a port, the connection error says `host:None`.
 
 ---
 
@@ -67,6 +68,7 @@
 | challenge-r5 | gemini | gemini-4-carbon-high | 0e5a6322-7f83-4660-8090-bfc00c82d3f2 | - | 2026-12-27 |
 | audit-r1 | gemini | gemini-4-carbon-high | 4ebcbb3d-99f3-4945-961b-6f62ad936a1c | - | 2026-12-27 |
 | audit-r2 | gemini | gemini-4-carbon-high | 477958a4-ac7b-49ac-b7a9-73edb3382b97 | - | 2026-12-27 |
+| audit-r3 | gemini | gemini-4-carbon-high | 36c198a4-a911-45b8-b0b6-31d5f7393e0d | - | 2026-12-27 |
 
 ---
 
@@ -81,6 +83,7 @@
 | challenge-r5 | architect/spec-challenge@v4 | - | gemini-4-carbon-high | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | FAIL |
 | audit-r2 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v6 | - | gemini-4-carbon-high | - | PASS |
 
 ---
 
