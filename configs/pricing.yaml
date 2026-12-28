@@ -1,0 +1,15 @@
+# USD per 1,000,000 tokens. Source: docs/ARCHITECTURE.md section 5 and Anthropic Prompt Caching docs.
+models:
+  claude-haiku-5-5:
+    input_per_mtok: 0.10
+    output_per_mtok: 0.50
+    cache_write_per_mtok: 0.125
+    cache_read_per_mtok: 0.01
+    long_context_threshold_tokens: 100000
+    long_context_input_per_mtok: 0.50
+    long_context_output_per_mtok: 2.50
+  claude-sonnet-5-6:
+    input_per_mtok: 2.00
+    output_per_mtok: 10.00
+    cache_write_per_mtok: 2.50
+    cache_read_per_mtok: 0.20
