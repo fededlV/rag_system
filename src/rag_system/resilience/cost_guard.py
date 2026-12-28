@@ -40,11 +40,27 @@ class CostGuard:
     def max_budget_usd(self) -> float:
         return self._max_budget_usd
 
+    def _ledger_exists(self) -> bool:
+        try:
+            return self._ledger_path.exists()
+        except OSError as error:
+            raise CostLedgerError(
+                f"{self._ledger_path}: cannot access ledger ({type(error).__name__})"
+            ) from None
+
+    def _ledger_is_file(self) -> bool:
+        try:
+            return self._ledger_path.is_file()
+        except OSError as error:
+            raise CostLedgerError(
+                f"{self._ledger_path}: cannot access ledger ({type(error).__name__})"
+            ) from None
+
     def total_spent(self) -> float:
         """Return cumulative USD spent in the ledger, failing closed on any corruption."""
-        if not self._ledger_path.exists():
+        if not self._ledger_exists():
             return 0.0
-        if not self._ledger_path.is_file():
+        if not self._ledger_is_file():
             raise CostLedgerError(f"{self._ledger_path}: ledger path is not a regular file")
         try:
             raw = self._ledger_path.read_text(encoding="utf-8")
@@ -65,8 +81,8 @@ class CostGuard:
 
     def check_writable(self) -> None:
         """Verify that the ledger can be appended without creating the file early."""
-        if self._ledger_path.exists():
-            if not self._ledger_path.is_file() or not os.access(self._ledger_path, os.W_OK):
+        if self._ledger_exists():
+            if not self._ledger_is_file() or not os.access(self._ledger_path, os.W_OK):
                 raise CostLedgerError(f"{self._ledger_path}: ledger file is not writable")
             return
         parent = self._ledger_path.parent
@@ -145,7 +161,7 @@ class CostGuard:
     def _parse_line_cost(self, line: str, line_no: int) -> float:
         try:
             obj = json.loads(line)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             raise CostLedgerError(
                 f"{self._ledger_path}: line {line_no}: malformed JSON; {_REPAIR_HINT}"
             ) from None
@@ -154,13 +170,18 @@ class CostGuard:
                 f"{self._ledger_path}: line {line_no}: missing cost_usd; {_REPAIR_HINT}"
             )
         value = obj["cost_usd"]
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, int | float)
-            or not math.isfinite(value)
-            or value < 0.0
-        ):
+        if isinstance(value, bool) or not isinstance(value, int | float):
             raise CostLedgerError(
                 f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
             )
-        return float(value)
+        try:
+            numeric = float(value)
+        except OverflowError:
+            raise CostLedgerError(
+                f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
+            ) from None
+        if not math.isfinite(numeric) or numeric < 0.0:
+            raise CostLedgerError(
+                f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
+            )
+        return numeric

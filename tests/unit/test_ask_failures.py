@@ -63,6 +63,14 @@ def test_step_1_to_5_ordered_startup_checks(workdir: Path, monkeypatch: pytest.M
     monkeypatch.delenv("RAG_LOG_LEVEL")
 
     # Step 3: invalid pricing file or missing configured model -> exit 2.
+    bad_pricing = workdir / "bad_pricing.yaml"
+    bad_pricing.write_text("models: {}\n", encoding="utf-8")
+    monkeypatch.setenv("RAG_BUDGET__PRICING_FILE", str(bad_pricing))
+    res_bad_pricing = RUNNER.invoke(cli_main.app, ["ask", "Hi?"])
+    assert res_bad_pricing.exit_code == 2
+    assert "Pricing:" in res_bad_pricing.stderr
+    monkeypatch.delenv("RAG_BUDGET__PRICING_FILE")
+
     monkeypatch.setenv("RAG_GENERATION__MODEL", "claude-missing-9-9")
     res_missing = RUNNER.invoke(cli_main.app, ["ask", "Hi?"])
     assert res_missing.exit_code == 2

@@ -112,6 +112,10 @@ def test_total_budget_cap_blocks_when_spent_or_projected_exceeds_limit(tmp_path:
         ('{"cost_usd": -0.01}\n', "line 1"),
         ('{"cost_usd": true}\n', "line 1"),
         ('{"cost_usd": "0.01"}\n', "line 1"),
+        ('{"cost_usd": NaN}\n', "line 1"),
+        ('{"cost_usd": Infinity}\n', "line 1"),
+        (f'{{"cost_usd": {"9" * 400}}}\n', "line 1"),
+        ("[" * 2000 + "]" * 2000 + "\n", "line 1"),
         ('{"cost_usd": 0.01}', "newline"),
     ],
 )
@@ -179,3 +183,39 @@ def test_read_error_append_error_and_short_write_raise_cost_ledger_error(
     monkeypatch.setattr("rag_system.resilience.cost_guard.os.write", lambda _fd, _data: 1)
     with pytest.raises(CostLedgerError, match="partial write"):
         guard.record_usage(MODEL, TokenUsage(input_tokens=10, output_tokens=5))
+
+
+def test_unsearchable_parent_dir_and_readonly_file_raise_cost_ledger_error(
+    tmp_path: Path,
+) -> None:
+    # Real chmod 0o000 on parent dir -> Python 3.12 Path.exists() raises PermissionError.
+    locked_dir = tmp_path / "locked"
+    locked_dir.mkdir()
+    locked_ledger = locked_dir / "cost_ledger.jsonl"
+    locked_dir.chmod(0o000)
+    try:
+        guard = make_guard(tmp_path, ledger_path=locked_ledger)
+        with pytest.raises(CostLedgerError, match="cost_ledger.jsonl"):
+            guard.total_spent()
+        with pytest.raises(CostLedgerError, match="cost_ledger.jsonl"):
+            guard.check_writable()
+    finally:
+        locked_dir.chmod(0o700)
+
+    # Existing read-only ledger file -> check_writable raises CostLedgerError.
+    ro_ledger = tmp_path / "ro_ledger.jsonl"
+    ro_ledger.write_text('{"cost_usd": 0.01}\n', encoding="utf-8")
+    ro_ledger.chmod(0o400)
+    try:
+        ro_guard = make_guard(tmp_path, ledger_path=ro_ledger)
+        with pytest.raises(CostLedgerError, match="not writable"):
+            ro_guard.check_writable()
+    finally:
+        ro_ledger.chmod(0o600)
+
+    # Parent path blocked by a regular file -> mkdir fails with CostLedgerError.
+    blocker = tmp_path / "blocker_file"
+    blocker.write_text("x", encoding="utf-8")
+    bad_guard = make_guard(tmp_path, ledger_path=blocker / "cost_ledger.jsonl")
+    with pytest.raises(CostLedgerError, match="cannot prepare"):
+        bad_guard.check_writable()
