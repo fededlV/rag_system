@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,26 @@ from rag_system.retrieval.model_files import ModelFilesError
 
 VOCABULARY = ["<s>", "<pad>", "</s>", "<unk>", "passage", "query", ":", "one", "two", "three"]
 SPECIAL = ["<s>", "<pad>", "</s>", "<unk>"]
+
+
+@pytest.mark.parametrize("value", [None, "0"])
+def test_native_telemetry_is_off(tmp_path: Path, value: str | None) -> None:
+    # ONNX Runtime sends events from native code, which a patch of Python sockets cannot see. The
+    # folder with its device identifier appears only if its telemetry starts.
+    environment = {
+        "HOME": str(tmp_path),
+        "XDG_CACHE_HOME": str(tmp_path),
+        # A closed port, so that a failure of this test sends nothing either.
+        "https_proxy": "http://127.0.0.1:9",
+    }
+    if value is not None:
+        environment["ORT_DISABLE_TELEMETRY"] = value
+
+    subprocess.run(  # noqa: S603 - a fixed command
+        [sys.executable, "-B", "-c", "import rag_system.cli.main"], env=environment, check=True
+    )
+
+    assert list(tmp_path.rglob("*")) == []
 
 
 def digest(content: bytes) -> str:

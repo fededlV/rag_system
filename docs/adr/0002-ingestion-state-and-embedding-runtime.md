@@ -28,4 +28,4 @@ The embedding model must run on 4 CPU cores without a GPU, and CI installs the s
 ## Consequences
 
 - **Positive:** a change in access rules always reaches the index, an interrupted run is repaired by the next one, CI needs no model file, and BM25 is tested with the real implementation.
-- **Negative / Risks:** the cost of a run without changes grows with the corpus. Other embedding models need an ONNX file. A new Qdrant version can change BM25 terms, so a change of image must rebuild the collection. Tests with the real model run outside CI and need an explicit command.
+- **Negative / Risks:** the cost of a run without changes grows with the corpus. Other embedding models need an ONNX file. A new Qdrant version can change BM25 terms, so a change of image must rebuild the collection. Tests with the real model run outside CI and need an explicit command. The official `onnxruntime` packages send usage events to Microsoft by default, so the adapter disables them before it imports the library, and a test checks it after each update.

@@ -4,9 +4,14 @@ The adapter adds the prefix that the model expects for passages and for queries,
 truncates a text: one over the limit is an error.
 """
 
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
+
+# ONNX Runtime sends usage events to Microsoft by default. It reads this variable when it is
+# imported, and its API to disable the events acts only after the first one.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 import numpy as np
 import onnxruntime  # type: ignore[import-untyped]
