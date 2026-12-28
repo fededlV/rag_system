@@ -30,6 +30,16 @@ ALLOWED_FIELDS = frozenset(
         "attempt",
         "error_type",
         "qdrant_version",
+        "role",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "abstained",
+        "citation_count",
+        "retrieved_count",
+        "split",
+        "case_count",
     }
 )
 

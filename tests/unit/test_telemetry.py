@@ -284,3 +284,43 @@ def test_level_filters_and_reconfiguration_does_not_duplicate_lines(
     output = capsys.readouterr()
     assert output.out == ""
     assert [json.loads(line)["event"] for line in output.err.splitlines()] == ["shown"]
+
+
+def test_phase3_metadata_fields_are_allowed_and_content_fields_stay_redacted(lines: Lines) -> None:
+    get_logger("rag_system.test").info(
+        "ask.completed",
+        role="viewer",
+        model="claude-haiku-5-5",
+        input_tokens=100,
+        output_tokens=20,
+        cost_usd=0.0001,
+        abstained=False,
+        citation_count=2,
+        retrieved_count=5,
+        split="calibration",
+        case_count=16,
+        question=SENTINEL,
+        answer=SENTINEL,
+        cited_text=SENTINEL,
+        text=SENTINEL,
+        api_key=SENTINEL,
+    )
+
+    [line] = lines()
+    assert line["fields"] == {
+        "role": "viewer",
+        "model": "claude-haiku-5-5",
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "cost_usd": 0.0001,
+        "abstained": False,
+        "citation_count": 2,
+        "retrieved_count": 5,
+        "split": "calibration",
+        "case_count": 16,
+        "question": REDACTED,
+        "answer": REDACTED,
+        "cited_text": REDACTED,
+        "text": REDACTED,
+        "api_key": REDACTED,
+    }
