@@ -31,7 +31,9 @@ def allowed_levels(role: Role) -> frozenset[AccessLevel]:
 
 def role_filter(role: Role) -> models.Filter:
     """Return a filter that requires one of the access levels that the role can read."""
-    levels = [level.value for level in allowed_levels(role)]
+    if not isinstance(role, Role):
+        raise TypeError(f"expected a Role, not {type(role).__name__}")
+    levels = [level.value for level in _READABLE_LEVELS[role]]
     return models.Filter(
         must=[models.FieldCondition(key=ACCESS_LEVEL_KEY, match=models.MatchAny(any=levels))]
     )
