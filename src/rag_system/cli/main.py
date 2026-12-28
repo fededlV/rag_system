@@ -6,6 +6,7 @@ import platform
 import queue
 import re
 import threading
+from datetime import date
 from pathlib import Path
 from typing import Annotated, NoReturn, cast
 
@@ -13,8 +14,16 @@ import httpx
 import typer
 
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
-from rag_system.domain.errors import CorpusError, VectorStoreError
-from rag_system.domain.ports import Embedder, Tokenizer
+from rag_system.domain.errors import (
+    BudgetExceededError,
+    CorpusError,
+    CostLedgerError,
+    GenerationError,
+    PricingError,
+    VectorStoreError,
+)
+from rag_system.domain.models import AnswerResult, Role
+from rag_system.domain.ports import Embedder, LLMClient, Tokenizer
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
 from rag_system.evaluation.retrieval_runner import (
@@ -22,8 +31,12 @@ from rag_system.evaluation.retrieval_runner import (
     SplitSelection,
     evaluate_dense_retrieval,
 )
+from rag_system.generation.anthropic_client import AnthropicClient
+from rag_system.generation.service import answer_question
 from rag_system.ingestion.pipeline import ingest
 from rag_system.observability.telemetry import configure_logging, get_logger
+from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval import model_files, qdrant_store
 from rag_system.retrieval.dense import E5Embedder, E5Tokenizer
 from rag_system.retrieval.model_files import ModelFilesError
@@ -232,6 +245,166 @@ def _format_split_report(report: SplitRetrievalReport) -> str:
         )
     if ev.recall_gap is not None:
         lines.append(f"  recall_gap={ev.recall_gap:.4f}")
+    return "\n".join(lines)
+
+
+@app.command(name="ask")
+def ask_question(
+    question: Annotated[str, typer.Argument(help="Question in Spanish or English.")],
+    role: Annotated[
+        Role,
+        typer.Option("--role", help="Demo RBAC role (viewer, sales, hr, admin)."),
+    ] = Role.VIEWER,
+    as_of: Annotated[
+        str | None,
+        typer.Option("--as-of", help="Optional reference date (YYYY-MM-DD) for temporal queries."),
+    ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Print the response as a single JSON object."),
+    ] = False,
+) -> None:
+    """Answer a question with role-filtered dense search, native citations, and budget guard."""
+    # Step 1: CLI arguments.
+    if not question.strip():
+        _fail_invalid("question must not be blank")
+    as_of_date = _parse_as_of(as_of)
+
+    # Step 2: Configuration.
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+
+    # Step 3: Pricing table + configured model check.
+    try:
+        pricing = load_pricing(settings.budget.pricing_file)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+    if not pricing.has_model(settings.generation.model):
+        _fail_invalid(f"Pricing: generation.model is not defined in {settings.budget.pricing_file}")
+
+    # Step 4: API key fail-fast before any model load, Qdrant call, or HTTP call.
+    api_key = (
+        settings.anthropic_api_key.get_secret_value().strip()
+        if settings.anthropic_api_key is not None
+        else ""
+    )
+    if not api_key:
+        _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
+
+    # Step 5: Cost ledger readability and writability check.
+    cost_guard = CostGuard(
+        pricing=pricing,
+        ledger_path=settings.budget.ledger_path,
+        max_budget_usd=settings.budget.max_budget_usd,
+        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
+    )
+    try:
+        spent = cost_guard.total_spent()
+        cost_guard.check_writable()
+    except CostLedgerError as error:
+        _fail(str(error))
+
+    # Step 6: Embedding model files and query token length guard.
+    try:
+        tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
+        embedder.load()
+    except ModelFilesError as error:
+        _fail(str(error))
+    if tokenizer.count_query_input(question) > tokenizer.max_input_tokens:
+        _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
+
+    # Step 7: Qdrant search, budget check, and Anthropic generation.
+    client = qdrant_store.create_client(settings.qdrant)
+    try:
+        store = QdrantStore(client, settings.qdrant)
+        llm = _create_llm_client(settings=settings, api_key=api_key, cost_guard=cost_guard)
+        result = answer_question(
+            question,
+            role,
+            embedder=embedder,
+            store=store,
+            llm=llm,
+            top_k=settings.retrieval.top_k,
+            min_score=settings.retrieval.min_score,
+            budget_spent_usd=spent,
+            budget_limit_usd=settings.budget.max_budget_usd,
+            as_of_date=as_of_date,
+        )
+    except (VectorStoreError, BudgetExceededError, GenerationError, CostLedgerError) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted")
+    except Exception as error:
+        _LOGGER.exception("ask.failed")
+        _fail(type(error).__name__)
+    finally:
+        client.close()
+
+    if json_output:
+        typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
+    else:
+        typer.echo(_format_answer(result))
+
+
+def _parse_as_of(value: str | None) -> date | None:
+    if value is None:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        _fail_invalid("invalid --as-of date; expected YYYY-MM-DD")
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        _fail_invalid("invalid --as-of date; expected YYYY-MM-DD")
+
+
+def _create_llm_client(*, settings: Settings, api_key: str, cost_guard: CostGuard) -> LLMClient:
+    return AnthropicClient(
+        api_key=api_key,
+        model=settings.generation.model,
+        api_base_url=str(settings.generation.api_base_url),
+        api_version=settings.generation.api_version,
+        timeout_seconds=settings.generation.timeout_seconds,
+        max_output_tokens=settings.generation.max_output_tokens,
+        cost_guard=cost_guard,
+    )
+
+
+def _serialize_answer(result: AnswerResult) -> dict[str, object]:
+    return {
+        "answer": result.answer,
+        "abstained": result.abstained,
+        "citations": [
+            {
+                "chunk_id": str(c.chunk_id),
+                "doc_id": c.doc_id,
+                "section": c.section,
+                "cited_text": c.cited_text,
+            }
+            for c in result.citations
+        ],
+        "role": result.role.value,
+        "model": result.model,
+        "cost_usd": result.cost_usd,
+        "budget_spent_usd": result.budget_spent_usd,
+        "budget_limit_usd": result.budget_limit_usd,
+        "input_tokens": result.usage.input_tokens if result.usage is not None else None,
+        "output_tokens": result.usage.output_tokens if result.usage is not None else None,
+        "retrieval_ms": result.retrieval_ms,
+        "generation_ms": result.generation_ms,
+    }
+
+
+def _format_answer(result: AnswerResult) -> str:
+    lines = [result.answer]
+    for index, citation in enumerate(result.citations, start=1):
+        quote = " ".join(citation.cited_text.splitlines())
+        lines.append(f'[{index}] {citation.doc_id} ({citation.section}): "{quote}"')
+    abstained = "true" if result.abstained else "false"
+    lines.append(
+        f"role={result.role.value} model={result.model} abstained={abstained} "
+        f"cost=${result.cost_usd:.6f} "
+        f"budget=${result.budget_spent_usd:.6f}/${result.budget_limit_usd:.2f}"
+    )
     return "\n".join(lines)
 
 
