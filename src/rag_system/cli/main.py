@@ -1,12 +1,13 @@
 """The `rag` command."""
 
+import json
 import logging
 import platform
 import queue
 import re
 import threading
 from pathlib import Path
-from typing import NoReturn
+from typing import Annotated, NoReturn, cast
 
 import httpx
 import typer
@@ -14,6 +15,13 @@ import typer
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import CorpusError, VectorStoreError
 from rag_system.domain.ports import Embedder, Tokenizer
+from rag_system.evaluation.dataset import DatasetError, load_dataset
+from rag_system.evaluation.ir_metrics import MetricSummary
+from rag_system.evaluation.retrieval_runner import (
+    SplitRetrievalReport,
+    SplitSelection,
+    evaluate_dense_retrieval,
+)
 from rag_system.ingestion.pipeline import ingest
 from rag_system.observability.telemetry import configure_logging, get_logger
 from rag_system.retrieval import model_files, qdrant_store
@@ -121,6 +129,112 @@ def ingest_corpus() -> None:
     )
 
 
+@app.command(name="eval-retrieval")
+def eval_retrieval(
+    dataset: Annotated[
+        Path, typer.Option("--dataset", help="Path to the golden dataset JSONL file.")
+    ] = Path("evals/dataset.jsonl"),
+    split: Annotated[
+        str, typer.Option("--split", help="Dataset split: all, calibration, or report.")
+    ] = "all",
+    k: Annotated[int, typer.Option("--k", help="Top-k cutoff (1..50).")] = 5,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print results as a single JSON object.")
+    ] = False,
+) -> None:
+    """Measure dense retrieval IR metrics and verify zero RBAC leaks ($0 LLM cost)."""
+    if split not in ("all", "calibration", "report"):
+        _fail_invalid(f"invalid --split '{split}'; expected all, calibration, or report")
+    if not (1 <= k <= 50):
+        _fail_invalid(f"invalid --k {k}; expected an integer from 1 to 50")
+
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        cases = load_dataset(dataset)
+    except DatasetError as error:
+        _fail_invalid(f"Dataset:\n{error}")
+
+    client = qdrant_store.create_client(settings.qdrant)
+    try:
+        store = QdrantStore(client, settings.qdrant)
+        _tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
+        embedder.load()
+        reports = evaluate_dense_retrieval(
+            cases,
+            embedder=embedder,
+            store=store,
+            k=k,
+            split=cast(SplitSelection, split),
+        )
+    except DatasetError as error:
+        _fail_invalid(f"Dataset: {error}")
+    except (ModelFilesError, VectorStoreError) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted")
+    except Exception as error:
+        _LOGGER.exception("eval_retrieval.failed")
+        _fail(type(error).__name__)
+    finally:
+        client.close()
+
+    if json_output:
+        payload = {"k": k, "splits": {r.split: _serialize_split_report(r) for r in reports}}
+        typer.echo(json.dumps(payload, allow_nan=False))
+    else:
+        for report in reports:
+            typer.echo(_format_split_report(report))
+
+    for report in reports:
+        if report.chunks_checked == 0:
+            _fail(f"split '{report.split}' returned 0 chunks; run `rag ingest` first")
+        if report.rbac_leaks > 0:
+            _fail(f"RBAC leak detected in split '{report.split}': {report.rbac_leaks} chunks")
+
+
+def _serialize_summary(summary: MetricSummary) -> dict[str, object]:
+    return {
+        "count": summary.count,
+        "recall": summary.recall,
+        "precision": summary.precision,
+        "hit_rate": summary.hit_rate,
+        "mrr": summary.mrr,
+        "ndcg": summary.ndcg,
+    }
+
+
+def _serialize_split_report(report: SplitRetrievalReport) -> dict[str, object]:
+    ev = report.evaluation
+    return {
+        "case_count": report.case_count,
+        "chunks_checked": report.chunks_checked,
+        "rbac_leaks": report.rbac_leaks,
+        "overall": _serialize_summary(ev.overall),
+        "by_language": {lang: _serialize_summary(s) for lang, s in ev.by_language.items()},
+        "recall_gap": ev.recall_gap,
+    }
+
+
+def _format_split_report(report: SplitRetrievalReport) -> str:
+    ev = report.evaluation
+    o = ev.overall
+    lines = [
+        f"[{report.split}] cases={report.case_count} answer_cases={o.count} "
+        f"chunks_checked={report.chunks_checked} rbac_leaks={report.rbac_leaks}",
+        f"  Recall@{ev.k}={o.recall:.4f} Precision@{ev.k}={o.precision:.4f} "
+        f"HitRate@{ev.k}={o.hit_rate:.4f} MRR={o.mrr:.4f} nDCG@{ev.k}={o.ndcg:.4f}",
+    ]
+    for lang, summary in sorted(ev.by_language.items()):
+        lines.append(
+            f"  {lang}: Recall@{ev.k}={summary.recall:.4f} MRR={summary.mrr:.4f} "
+            f"nDCG@{ev.k}={summary.ndcg:.4f} (n={summary.count})"
+        )
+    if ev.recall_gap is not None:
+        lines.append(f"  recall_gap={ev.recall_gap:.4f}")
+    return "\n".join(lines)
+
+
 def _create_encoder(cache_dir: Path) -> tuple[Tokenizer, Embedder]:
     tokenizer = E5Tokenizer(cache_dir)
     return tokenizer, E5Embedder(cache_dir, tokenizer)
@@ -137,6 +251,11 @@ def _load_settings() -> Settings:
 def _fail(cause: str) -> NoReturn:
     typer.echo(f"FAIL {cause}", err=True)
     raise typer.Exit(EXIT_FAILED_CHECK) from None
+
+
+def _fail_invalid(cause: str) -> NoReturn:
+    typer.echo(f"FAIL {cause}", err=True)
+    raise typer.Exit(EXIT_INVALID_CONFIGURATION) from None
 
 
 def _configure_output(level: str) -> None:
