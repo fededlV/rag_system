@@ -31,6 +31,8 @@ DELIMITER = "__"
 DOTENV_FILE = ".env"
 
 _OVERLAP_ERROR = "overlap_not_lower"
+_QUERY_CAP_ERROR = "query_cap_exceeds_budget"
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 type Variables = Mapping[str, str | None]
 
@@ -50,6 +52,12 @@ def _reject_blank(value: object) -> object:
     return value
 
 
+def _reject_blank_str(value: object) -> object:
+    if isinstance(value, str) and not value.strip():
+        raise PydanticCustomError("blank_string", "Input should not be blank")
+    return value
+
+
 def _reject_boolean(value: object) -> object:
     # Pydantic would read the YAML value `true` as 1.
     if isinstance(value, bool):
@@ -58,6 +66,7 @@ def _reject_boolean(value: object) -> object:
 
 
 type _FilledPath = Annotated[Path, BeforeValidator(_reject_blank)]
+type _FilledStr = Annotated[str, BeforeValidator(_reject_blank_str)]
 type _Integer = Annotated[int, BeforeValidator(_reject_boolean)]
 
 
@@ -82,12 +91,55 @@ class QdrantSettings(_Model):
     collection_prefix: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
 
 
+class RetrievalSettings(_Model):
+    top_k: _Integer = Field(ge=1, le=50)
+    min_score: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+
+class GenerationSettings(_Model):
+    model: _FilledStr
+    api_base_url: HttpUrl
+    api_version: _FilledStr
+    timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
+    max_output_tokens: _Integer = Field(ge=1, le=8192)
+
+    @model_validator(mode="after")
+    def _check_api_base_url(self) -> Self:
+        url = self.api_base_url
+        if url.username is not None or url.password is not None:
+            raise PydanticCustomError("url_userinfo", "URL must not contain userinfo")
+        if url.query is not None or url.fragment is not None:
+            raise PydanticCustomError("url_extra", "URL must not contain a query or fragment")
+        host = (url.host or "").strip("[]").lower()
+        if url.scheme != "https" and host not in _LOOPBACK_HOSTS:
+            raise PydanticCustomError("url_https", "URL must use https unless host is loopback")
+        return self
+
+
+class BudgetSettings(_Model):
+    pricing_file: _FilledPath
+    ledger_path: _FilledPath
+    max_budget_usd: float = Field(gt=0, allow_inf_nan=False)
+    max_cost_per_query_usd: float = Field(gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_query_cap(self) -> Self:
+        if self.max_cost_per_query_usd > self.max_budget_usd:
+            raise PydanticCustomError(
+                _QUERY_CAP_ERROR, "Per-query cap should not exceed total budget"
+            )
+        return self
+
+
 class Settings(_Model):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     corpus_dir: _FilledPath
     chunking: ChunkingSettings
     embedding: EmbeddingSettings
     qdrant: QdrantSettings
+    retrieval: RetrievalSettings
+    generation: GenerationSettings
+    budget: BudgetSettings
     anthropic_api_key: SecretStr | None = None
 
 
@@ -127,6 +179,13 @@ def load_settings() -> Settings:
                 overlap = _describe((*location, "overlap_tokens"), origins, config_file)
                 maximum = _describe((*location, "max_tokens"), origins, config_file)
                 problems.append(f"{overlap}: Input should be lower than {maximum}")
+            elif item["type"] == _QUERY_CAP_ERROR:
+                per_query = _describe((*location, "max_cost_per_query_usd"), origins, config_file)
+                total = _describe((*location, "max_budget_usd"), origins, config_file)
+                problems.append(f"{per_query}: Input should be at most {total}")
+            elif item["type"] in {"url_userinfo", "url_extra", "url_https"}:
+                url_loc = (*location, "api_base_url")
+                problems.append(f"{_describe(url_loc, origins, config_file)}: {item['msg']}")
             else:
                 problems.append(f"{_describe(location, origins, config_file)}: {item['msg']}")
     # Raised outside the handler, so the error carries no reference to the rejected values.

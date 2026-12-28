@@ -17,6 +17,20 @@ qdrant:
   url: http://yaml.test:6333
   timeout_seconds: 5
   collection_prefix: insurellm
+retrieval:
+  top_k: 5
+  min_score: 0.80
+generation:
+  model: claude-haiku-5-5
+  api_base_url: https://api.anthropic.com
+  api_version: "2023-06-01"
+  timeout_seconds: 30
+  max_output_tokens: 1024
+budget:
+  pricing_file: configs/pricing.yaml
+  ledger_path: .rag/cost_ledger.jsonl
+  max_budget_usd: 5.0
+  max_cost_per_query_usd: 0.05
 """
 
 

@@ -105,6 +105,41 @@ def test_variables_without_the_prefix_are_ignored(
         ("RAG_QDRANT__COLLECTION_PREFIX", "", "qdrant.collection_prefix"),
         ("RAG_QDRANT__COLLECTION_PREFIX", f"A{SENTINEL}", "qdrant.collection_prefix"),
         ("RAG_QDRANT__COLLECTION_PREFIX", "1abc", "qdrant.collection_prefix"),
+        ("RAG_RETRIEVAL__TOP_K", "0", "retrieval.top_k"),
+        ("RAG_RETRIEVAL__TOP_K", "51", "retrieval.top_k"),
+        ("RAG_RETRIEVAL__MIN_SCORE", "-0.01", "retrieval.min_score"),
+        ("RAG_RETRIEVAL__MIN_SCORE", "1.01", "retrieval.min_score"),
+        ("RAG_RETRIEVAL__MIN_SCORE", "nan", "retrieval.min_score"),
+        ("RAG_GENERATION__MODEL", "   ", "generation.model"),
+        (
+            "RAG_GENERATION__API_BASE_URL",
+            f"http://{SENTINEL}.example.com",
+            "generation.api_base_url",
+        ),
+        (
+            "RAG_GENERATION__API_BASE_URL",
+            f"https://user:{SENTINEL}@api.anthropic.com",
+            "generation.api_base_url",
+        ),
+        (
+            "RAG_GENERATION__API_BASE_URL",
+            f"https://api.anthropic.com?q={SENTINEL}",
+            "generation.api_base_url",
+        ),
+        (
+            "RAG_GENERATION__API_BASE_URL",
+            f"https://api.anthropic.com#{SENTINEL}",
+            "generation.api_base_url",
+        ),
+        ("RAG_GENERATION__API_VERSION", "", "generation.api_version"),
+        ("RAG_GENERATION__TIMEOUT_SECONDS", "0", "generation.timeout_seconds"),
+        ("RAG_GENERATION__TIMEOUT_SECONDS", "inf", "generation.timeout_seconds"),
+        ("RAG_GENERATION__MAX_OUTPUT_TOKENS", "0", "generation.max_output_tokens"),
+        ("RAG_GENERATION__MAX_OUTPUT_TOKENS", "8193", "generation.max_output_tokens"),
+        ("RAG_BUDGET__PRICING_FILE", " ", "budget.pricing_file"),
+        ("RAG_BUDGET__LEDGER_PATH", "", "budget.ledger_path"),
+        ("RAG_BUDGET__MAX_BUDGET_USD", "0", "budget.max_budget_usd"),
+        ("RAG_BUDGET__MAX_COST_PER_QUERY_USD", "-0.01", "budget.max_cost_per_query_usd"),
     ],
 )
 def test_invalid_variable_is_named_with_its_source(
@@ -182,7 +217,9 @@ def test_variable_does_not_hide_yaml_with_the_wrong_structure(
 def test_variables_can_fill_an_empty_yaml_section(
     workdir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write_yaml(workdir, YAML.partition("qdrant:")[0] + "qdrant:\n")
+    prefix, _, rest = YAML.partition("qdrant:")
+    after_qdrant = rest.partition("retrieval:")[2]
+    write_yaml(workdir, prefix + "qdrant:\nretrieval:" + after_qdrant)
     monkeypatch.setenv("RAG_QDRANT__URL", "http://environment.test")
     monkeypatch.setenv("RAG_QDRANT__TIMEOUT_SECONDS", "2")
     monkeypatch.setenv("RAG_QDRANT__COLLECTION_PREFIX", "other")
@@ -200,7 +237,7 @@ def test_config_file_variable_is_unknown_in_dotenv(workdir: Path) -> None:
     ("text", "expected"),
     [
         (YAML + f"unknown: {SENTINEL}\n", "unknown"),
-        (YAML + f"  unknown: {SENTINEL}\n", "qdrant.unknown"),
+        (YAML + f"  unknown: {SENTINEL}\n", "budget.unknown"),
         (YAML + f"anthropic_api_key: {SENTINEL}\n", "anthropic_api_key"),
         (YAML + "anthropic_api_key: null\n", "anthropic_api_key"),
         (YAML + f"1: {SENTINEL}\n", "1"),
@@ -249,6 +286,8 @@ def test_missing_ingestion_setting_is_named(workdir: Path, line: str, key: str) 
         ("max_tokens: 400", "max_tokens: true", "chunking.max_tokens"),
         ("overlap_tokens: 40", "overlap_tokens: false", "chunking.overlap_tokens"),
         ("prefix: insurellm", 'prefix: "insurellm\\n"', "qdrant.collection_prefix"),
+        ("top_k: 5", "top_k: true", "retrieval.top_k"),
+        ("max_output_tokens: 1024", "max_output_tokens: false", "generation.max_output_tokens"),
     ],
 )
 def test_invalid_ingestion_setting_in_yaml_is_named(
@@ -355,10 +394,71 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.chunking.overlap_tokens == 40
     assert settings.embedding.cache_dir == Path(".models")
     assert settings.qdrant.collection_prefix == "insurellm"
+    assert settings.retrieval.top_k == 5
+    assert settings.retrieval.min_score == 0.80
+    assert settings.generation.model == "claude-haiku-5-5"
+    assert str(settings.generation.api_base_url).rstrip("/") == "https://api.anthropic.com"
+    assert settings.generation.api_version == "2023-06-01"
+    assert settings.generation.timeout_seconds == 30
+    assert settings.generation.max_output_tokens == 1024
+    assert settings.budget.pricing_file == Path("configs/pricing.yaml")
+    assert settings.budget.ledger_path == Path(".rag/cost_ledger.jsonl")
+    assert settings.budget.max_budget_usd == 5.0
+    assert settings.budget.max_cost_per_query_usd == 0.05
 
 
 @pytest.mark.parametrize(
-    ("name", "code"), [(".env", 0), (".models/model.onnx", 0), (".env.example", 1)]
+    "url",
+    [
+        "http://127.0.0.1:8080",
+        "http://localhost:8080",
+        "http://[::1]:8080",
+        "https://api.anthropic.com",
+    ],
+)
+def test_api_base_url_allows_https_and_loopback_http(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", url)
+
+    assert load_settings().generation.api_base_url is not None
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "query_origin", "budget_origin"),
+    [
+        (
+            "RAG_BUDGET__MAX_COST_PER_QUERY_USD",
+            "5.01",
+            "RAG_BUDGET__MAX_COST_PER_QUERY_USD in the environment",
+            "configs/settings.yaml",
+        ),
+        (
+            "RAG_BUDGET__MAX_BUDGET_USD",
+            "0.04",
+            "configs/settings.yaml",
+            "RAG_BUDGET__MAX_BUDGET_USD in the environment",
+        ),
+    ],
+)
+def test_per_query_cap_above_total_budget_names_both_keys_with_origins(
+    monkeypatch: pytest.MonkeyPatch,
+    variable: str,
+    value: str,
+    query_origin: str,
+    budget_origin: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    message = rejection()
+
+    assert f"budget.max_cost_per_query_usd ({query_origin})" in message
+    assert f"budget.max_budget_usd ({budget_origin})" in message
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [(".env", 0), (".models/model.onnx", 0), (".rag/cost_ledger.jsonl", 0), (".env.example", 1)],
 )
 def test_secrets_and_model_files_cannot_be_committed(workdir: Path, name: str, code: int) -> None:
     git = shutil.which("git")
