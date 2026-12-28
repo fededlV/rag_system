@@ -36,6 +36,7 @@ src/rag_system/ingestion/metadata.py
 src/rag_system/retrieval/dense.py
 src/rag_system/retrieval/sparse.py
 src/rag_system/retrieval/hybrid.py
+src/rag_system/retrieval/qdrant_store.py
 src/rag_system/domain/ports.py
 src/rag_system/generation/anthropic_client.py
 src/rag_system/resilience/cache.py

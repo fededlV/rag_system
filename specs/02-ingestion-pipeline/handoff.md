@@ -36,6 +36,14 @@
   - Parent probe with `qdrant-client` 1.21.0: `Bm25Config` accepts the four options of `S6.4`. With the proxy variables set and two local listeners, `trust_env=False` sent the request to the target and the default sent it to the proxy; with `check_compatibility=False`, construction sent no request. The effect of the explicit options on the real server has not been tested; `T9` covers it.
 - **Approval (2026-12-27):** the user approved the spec and three changes to the blueprint: the ingestion state in Qdrant, BM25 in the Qdrant server, and `reindex` in Phase 4.
 
+- **Build evidence (`claude`, inline: the user did not ask for subagents):**
+  - `T3`: `T4` was committed before it. Neither depends on the other.
+  - `T7`: one real download exited with `0`, wrote nothing to stderr, and a second run downloaded nothing. The digests are written as `sha256:<hex>`, because gitleaks reads a bare hash next to `tokenizer.json` as a key.
+  - `T8`: with the real tokenizer the corpus has 463 chunks, and the longest complete input has 433 tokens.
+  - `T9`: `qdrant-client` 1.21.0 sends `qdrant/bm25` with the explicit options to the server, without FastEmbed. Its version check runs in a background thread, so the test makes that thread synchronous.
+  - `T10`: the tests of `test_role_search.py` fail without the filter for dense queries only, without it for BM25 queries only, when a point without a level is accepted, and when `hr` can read `sales`.
+  - A test of Phase 0 failed once under load: the probe thread of `rag doctor` outlived its test and logged into the next one. The fixture now waits for it.
+
 ---
 
 ## 3. Delegation Sessions

@@ -114,12 +114,12 @@
 - **Risk Tier:** `high (RBAC: stores access levels)`
 - **Target Modules / Files:** `src/rag_system/retrieval/qdrant_store.py`, `AGENTS.md`, `tests/integration/conftest.py`, `tests/integration/test_qdrant_store.py`, `tests/unit/test_qdrant_store.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests against the real Qdrant fail for the schema, incompatible collections, a missing index, the exact payload, and the state; a unit test fails if a proxy variable diverts a request or if the client checks the server version on its own.
-  - [ ] GREEN: tests pass. `tests/integration/conftest.py` sets the empty model directory of `S9.1`.
-  - [ ] Unit tests with a fake client cover the adapter, because `make test-diff` requires 90 % coverage without the `e2e` tests. If the task exceeds the line limit, the collection is one commit, and the writes and state another.
-  - [ ] `AGENTS.md` lists the adapter as a high-risk surface in the same commit.
+  - [x] RED: tests against the real Qdrant fail for the schema, incompatible collections, a missing index, the exact payload, and the state; a unit test fails if a proxy variable diverts a request or if the client checks the server version on its own.
+  - [x] GREEN: tests pass. `tests/integration/conftest.py` sets the empty model directory of `S9.1`.
+  - [x] Unit tests with a fake client cover the adapter, because `make test-diff` requires 90 % coverage without the `e2e` tests. If the task exceeds the line limit, the collection is one commit, and the writes and state another.
+  - [x] `AGENTS.md` lists the adapter as a high-risk surface in the same commit.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10`: Search with the role filter
 - **Covers Spec IDs:** `S5.3`, `S5.4`, `S5.5`
@@ -128,10 +128,10 @@
 - **Risk Tier:** `high (RBAC: returns chunks)`
 - **Target Modules / Files:** `src/rag_system/retrieval/qdrant_store.py`, `tests/integration/test_role_search.py`, `tests/unit/test_qdrant_store.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests against the real Qdrant fail for the exact document sets of each role with both query types, the point without a level, and the filter before the limit. A unit test with a fake client fails if a query sends BM25 options that differ from those of the points.
-  - [ ] GREEN: tests pass. Removing the filter for either query type makes them fail; the parent records this check.
+  - [x] RED: tests against the real Qdrant fail for the exact document sets of each role with both query types, the point without a level, and the filter before the limit. A unit test with a fake client fails if a query sends BM25 options that differ from those of the points.
+  - [x] GREEN: tests pass. Removing the filter for either query type makes them fail; the parent records this check.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: Idempotent pipeline
 - **Covers Spec IDs:** `S3.5`, `S7`

@@ -32,6 +32,7 @@ class FakeQdrant(ThreadingHTTPServer):
         self.ready_status = 200
         self.body = json.dumps({"title": "qdrant", "version": "1.20.4"}).encode()
         self.before_answer: Callable[[Handler], None] = lambda handler: None
+        self.stopping = threading.Event()
 
     def handle_error(self, request: object, client_address: object) -> None:
         """Ignore clients that disconnect, instead of printing a traceback."""
@@ -58,7 +59,13 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeQdrant]:
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         monkeypatch.setenv("RAG_QDRANT__URL", f"http://127.0.0.1:{server.server_port}")
         yield server
+        server.stopping.set()
         server.shutdown()
+        # The probe can outlive the command, and its logs would reach the test that runs next.
+        for thread in threading.enumerate():
+            if thread.name.endswith("(run)"):
+                thread.join(timeout=10)
+                assert not thread.is_alive()
 
 
 def doctor() -> Result:
@@ -132,7 +139,8 @@ def drip(handler: Handler) -> None:
     handler.wfile.write(b"HTTP/1.0 200 OK\r\nX-Slow: ")
     for _ in range(40):
         handler.wfile.write(b"a")
-        time.sleep(TIMEOUT / 3)
+        if handler.server.stopping.wait(TIMEOUT / 3):
+            break
 
 
 @pytest.mark.parametrize("behavior", [hang, drip])
