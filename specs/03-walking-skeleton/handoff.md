@@ -1,0 +1,65 @@
+# Handoff Log: `03-walking-skeleton`
+
+- **Spec:** `specs/03-walking-skeleton/spec.md`
+- **Tasks:** `specs/03-walking-skeleton/tasks.md`
+- **Current Phase:** `Build`
+- **Author Agent:** `antigravity`
+- **Created:** `2026-12-28`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Approved`
+- **Completed Tasks:** `None`
+- **Pending Tasks:** `T1`-`T10`, `T11a`, `T11b`, `T12`
+
+---
+
+## 2. Spec-Challenge & Review Notes
+
+- Tier 3 requires a cross-vendor Spec-Challenge (`--reviewer claude`) before human approval.
+- **Parent evidence, run by the author (2026-12-28):**
+  - Branch `feat/03-walking-skeleton` starts at `origin/main` (`228015c`), which contains the merged Phase 2 (PR #8).
+  - User confirmed three design decisions before drafting: (1) direct `httpx` Anthropic adapter (`ADR-0003`), (2) local append-only JSONL cost ledger (`.rag/cost_ledger.jsonl`), (3) dedicated `rag eval-retrieval` CLI command.
+  - Local Qdrant `1.20.4` indexed the 76 documents into 463 chunks (`insurellm_multilingual_e5_small_384`, `index_version=5a74574e440c16583c6ddfac3f323eb894cafdc12c8bc22eebf9c079ba4ccd6d`).
+  - Dense retrieval probe on the 16 `calibration` cases (`evals/dataset.jsonl`) with real `intfloat/multilingual-e5-small`:
+    - 12 `answer` cases: top-1 cosine similarity `0.8497`–`0.9287`.
+    - 4 in-domain `abstain` cases (`rbac_denied` + `no_answer`): top-1 cosine similarity `0.8410`–`0.8684`, `0` unauthorized chunks returned.
+    - 3 off-topic queries: top-1 cosine similarity `0.7251`–`0.7800`.
+    - `calibration` IR@5: `Recall@5=0.8750` (`es=0.9333`, `en=0.8167`, `recall_gap=0.1167`), `Precision@5=0.5833`, `Hit Rate@5=1.0000`, `MRR=0.9028`, `nDCG@5=0.8467`.
+    - The `report` split was not inspected during spec authoring.
+- **Round 1 (claude): `NOT_READY`, all 2 Blocking, 14 Important, and 4 Minor findings accepted.**
+  - Fixed Blocking 1: record `usage` on `200 OK` before parsing content/citations; record conservative `estimated=True` entry on ambiguous failures (post-send timeout/disconnect, bad 200 without usage); write nothing only on certainly-unbilled failures (connect error / non-200); verify ledger writability before sending and raise `CostLedgerError` on post-call append failure.
+  - Fixed Blocking 2: shared `chunk_blocks(chunk)` function used by both prompt builder and citation verifier; validate `search_result_index`, `source == chunk.doc_id`, `0 <= start < end <= len(blocks)`, and normalized whitespace against cited blocks; build displayed quote from verified blocks.
+  - Fixed all Important & Minor findings: removed draft text in `S8.2` and defined exact startup check order; single deterministic long-context cache pricing rule with 100,000/100,001 worked examples; named `resilience/pricing.py` and reordered/split tasks into `T1`–`T12` (`<= 400` lines each); added `security/rbac.py` `allowed_levels(role)` accessor and checked all evaluated cases; defined deterministic `detect_language` tested on all 48 dataset cases; defined >512-token question exit `2` and `KeyboardInterrupt`/unexpected exception handling; added `stop_reason` (`max_tokens` -> `GenerationError`, `refusal` -> abstain) and fail-closed abstention on any rejected citation; listed all dataclass fields (`RawCitation` separate from `Citation`) and `repr=False`; enforced HTTPS for non-loopback `api_base_url` and exact `/v1/messages` join; documented per-worktree ledger and CLI `--role` trust model; added autouse integration test guard, isolated `S9.2` collection + `1e-4` tolerance, required human-authorized 1 ES + 1 EN smoke check (`S9.3`), and fixed `make scan` network scope.
+- **Round 2 (claude): `READY` (0 Blocking), all 6 Important and 8 Minor findings accepted.**
+  - Fixed all Important & Minor findings: exhaustive `S5.2` billing classification (including `KeyboardInterrupt` and all `httpx` errors); whitespace-stripped citation comparison in `S6.3`; explicit `POST /v1/messages` JSON body in `S5.1`; early 1-request human-authorized wire probe before `T5` with sanitized fixture `tests/fixtures/anthropic_search_result_response.json` and recording transport capture method; complete `answer_question` signature preserving real `budget_spent_usd` on gate abstention; fail-closed `stop_reason != "end_turn"` in `S6.4`; trailing newline check in `S3.4`; side-effect-free pre-call writability check in `S3.2`; pricing zero-base rejection and `null` cache token handling; empty-answer-split exit `2` in `S8.3`; `report` split measurement in `T12` and explicit `recall_gap` miss note in `A3`; split `T11` into `T11a`/`T11b` and updated `ADR-0003` with `estimated` field.
+- **Round 3 (claude, 2026-12-28): `READY`, cross-vendor, 0 Blocking, on the current text.** 2 Important and 9 Minor findings. `spec.md` was not edited again so the `READY` receipt stays valid; the builder applies these clarifications during Build:
+  - `S8.2` step 3 (`T11b`): verify `settings.generation.model` exists in `PricingTable` right after `load_pricing()`; if missing, exit `2` with `FAIL Pricing:` naming `generation.model` and the pricing file.
+  - `S5.1` (`T6`): `generation.timeout_seconds` is a per-operation `httpx` timeout (same convention as `qdrant.timeout_seconds`); document this limitation in `README.md` / `ADR-0003`.
+  - `S8.3` (`T9`/`T10`): if a split returns zero chunks across all evaluated cases (e.g., empty collection), exit `1` with a hint to run `rag ingest`, and print `chunks_checked=<n>` next to `rbac_leaks=<n>`.
+  - `S8.2` step 6 (`T11b`): call `embedder.load()` explicitly in step 6 (tested with present `tokenizer.json` + missing `model.onnx`).
+  - `S8.1` (`T11a`): each `--json` citation object has keys `chunk_id` (UUID string), `doc_id`, `section`, `cited_text`; `GenerationResponse.model` is the configured model ID used for pricing.
+  - `S9.3` (`T5`/`T12`): save the public chunk metadata/text alongside the sanitized response in `tests/fixtures/anthropic_search_result_response.json` so `T8` verifies the recorded citation via `S6.3`; seed `.rag/cost_ledger.jsonl` via `CostGuard.record_usage` (run `T5` after `T4`); in `T12`, compare billed `input_tokens` from the 2 `rag ask` ledger entries against offline-rebuilt `len(body_bytes) + 512` (so only 1 probe + 2 smoke calls = 3 tiny paid calls total, `< $0.01`).
+  - `T8` and `T12`: split into two `<= 400`-line commits each if needed (`T8a`/`T8b`, `T12a`/`T12b`).
+  - `S6.1` (`T5`): `detect_language` requires `¿`/`¡`/Spanish diacritics OR `>= 2` Spanish vocabulary hits (or 1 unambiguous domain word like `salario`/`contrato`/`precio`) to avoid misclassifying English queries containing `Los Angeles` or `son`; add negative English tests while keeping 48/48 golden dataset accuracy.
+  - `S9.4` (`T12`): update stale Phase 2 statements in `README.md` and `.env.example` (API key now required for `rag ask`, `rag ask` contacts Anthropic).
+
+---
+
+## 3. Delegation Sessions
+
+| Task | Agent | Model | Session ID | Worktree | Updated |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r2 | claude | opus | fc8960d6-174a-46b5-b186-6470150c60af | - | 2026-12-28 |
+| challenge-r3 | claude | opus | 3e7894af-8a42-4dff-ba00-631c665e7735 | - | 2026-12-28 |
+
+---
+
+## 4. Prompt Versions
+
+| Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r2 | architect/spec-challenge@v4 | - | opus | - | READY |
+| challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
