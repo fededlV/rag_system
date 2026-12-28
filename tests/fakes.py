@@ -11,10 +11,20 @@ from rag_system.domain.models import (
     Chunk,
     DocType,
     DocumentMetadata,
+    GenerationResponse,
+    RawCitation,
     Role,
     ScoredChunk,
+    TokenUsage,
 )
 from rag_system.domain.ports import Vector
+
+_ALLOWED: dict[Role, frozenset[AccessLevel]] = {
+    Role.VIEWER: frozenset({AccessLevel.PUBLIC}),
+    Role.SALES: frozenset({AccessLevel.PUBLIC, AccessLevel.SALES}),
+    Role.HR: frozenset({AccessLevel.PUBLIC, AccessLevel.HR_CONFIDENTIAL}),
+    Role.ADMIN: frozenset({AccessLevel.PUBLIC, AccessLevel.SALES, AccessLevel.HR_CONFIDENTIAL}),
+}
 
 
 class FakeTokenizer:
@@ -27,6 +37,10 @@ class FakeTokenizer:
 
     def count_passage_input(self, text: str) -> int:
         # As the real one: the `passage: ` prefix has two tokens, and there are two special ones.
+        return self.count(text) + 4
+
+    def count_query_input(self, text: str) -> int:
+        # As the real one: the `query: ` prefix has two tokens, and there are two special ones.
         return self.count(text) + 4
 
 
@@ -93,6 +107,8 @@ class MemoryStore:
         self.points: dict[UUID, Chunk] = {}
         self.operations: list[tuple[str, tuple[str, ...]]] = []
         self.writes_left: int | None = None
+        self.scores: dict[UUID, float] = {}
+        self.search_roles: list[Role] = []
 
     def point_ids(self) -> dict[str, frozenset[UUID]]:
         doc_ids = {chunk.doc_id for chunk in self.points.values()}
@@ -120,7 +136,17 @@ class MemoryStore:
             self._record("add", chunk.doc_id)
 
     def search(self, query: Vector | str, role: Role, limit: int) -> list[ScoredChunk]:
-        raise NotImplementedError
+        if limit < 1:
+            raise ValueError("limit must be at least 1")
+        self.search_roles.append(role)
+        allowed = _ALLOWED[role]
+        hits = [
+            ScoredChunk(chunk=chunk, score=self.scores.get(chunk.chunk_id, 0.9))
+            for chunk in self.points.values()
+            if chunk.metadata.access_level in allowed
+        ]
+        hits.sort(key=lambda item: (-item.score, item.chunk.doc_id, item.chunk.chunk_index))
+        return hits[:limit]
 
     def _record(self, name: str, *doc_ids: str) -> None:
         self.operations.append((name, doc_ids))
@@ -128,3 +154,52 @@ class MemoryStore:
             self.writes_left -= 1
             if self.writes_left == 0:
                 raise Interrupted
+
+
+class FakeLLMClient:
+    """In-memory `LLMClient` that records calls and returns a configured response."""
+
+    def __init__(
+        self,
+        response: GenerationResponse | None = None,
+        *,
+        model: str = "claude-haiku-5-5",
+        error: Exception | None = None,
+    ) -> None:
+        self.model = model
+        self._response = response
+        self._error = error
+        self.calls: list[tuple[str, tuple[Chunk, ...], date | None]] = []
+
+    def generate(
+        self,
+        question: str,
+        chunks: Sequence[Chunk],
+        *,
+        as_of_date: date | None = None,
+    ) -> GenerationResponse:
+        self.calls.append((question, tuple(chunks), as_of_date))
+        if self._error is not None:
+            raise self._error
+        if self._response is not None:
+            return self._response
+        first = chunks[0]
+        first_line = next(line.strip() for line in first.text.splitlines() if line.strip())
+        return GenerationResponse(
+            text="Grounded answer.",
+            raw_citations=(
+                RawCitation(
+                    search_result_index=0,
+                    source=first.doc_id,
+                    title=f"{first.doc_id} | {first.section}",
+                    cited_text=first_line,
+                    start_block_index=0,
+                    end_block_index=1,
+                ),
+            ),
+            usage=TokenUsage(input_tokens=100, output_tokens=20),
+            stop_reason="end_turn",
+            model=self.model,
+            cost_usd=0.00002,
+            budget_spent_usd=0.00002,
+        )

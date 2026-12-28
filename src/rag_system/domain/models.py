@@ -120,3 +120,65 @@ class ScoredChunk:
 
     chunk: Chunk
     score: float
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    """Token counts reported by a language model call."""
+
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class RawCitation:
+    """An unverified `search_result_location` citation returned by the LLM adapter."""
+
+    search_result_index: int
+    source: str
+    title: str
+    cited_text: str = field(repr=False)
+    start_block_index: int = 0
+    end_block_index: int = 0
+
+
+@dataclass(frozen=True)
+class Citation:
+    """A citation verified against a retrieved chunk."""
+
+    chunk_id: UUID
+    doc_id: str
+    section: str
+    cited_text: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class GenerationResponse:
+    """The parsed result of one `LLMClient.generate` call."""
+
+    text: str = field(repr=False)
+    raw_citations: tuple[RawCitation, ...]
+    usage: TokenUsage
+    stop_reason: str
+    model: str
+    cost_usd: float
+    budget_spent_usd: float
+
+
+@dataclass(frozen=True)
+class AnswerResult:
+    """The end-to-end answer or abstention returned by `answer_question`."""
+
+    answer: str = field(repr=False)
+    abstained: bool
+    citations: tuple[Citation, ...]
+    role: Role
+    model: str
+    usage: TokenUsage | None
+    cost_usd: float
+    budget_spent_usd: float
+    budget_limit_usd: float
+    retrieval_ms: float
+    generation_ms: float | None
