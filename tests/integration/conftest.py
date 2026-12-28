@@ -20,6 +20,14 @@ def hide_the_model_files(
         monkeypatch.setenv("RAG_EMBEDDING__CACHE_DIR", str(tmp_path / "no-model-files"))
 
 
+@pytest.fixture(autouse=True)
+def isolate_anthropic_and_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Block accidental live Anthropic calls and isolate the ledger in all integration tests."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-integration-dummy")
+    monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("RAG_BUDGET__LEDGER_PATH", str(tmp_path / "cost_ledger.jsonl"))
+
+
 @pytest.fixture
 def qdrant_settings() -> QdrantSettings:
     """The local Qdrant with a unique prefix for the name of the collection."""
