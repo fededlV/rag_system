@@ -191,3 +191,31 @@ def test_eval_retrieval_exits_1_on_missing_model_files(
     res = RUNNER.invoke(cli_main.app, ["eval-retrieval", "--dataset", str(dataset)])
     assert res.exit_code == 1
     assert "rag download-models" in res.stderr
+
+
+def test_eval_retrieval_handles_invalid_dataset_interrupt_and_unexpected_error(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad_ds = workdir / "bad.jsonl"
+    bad_ds.write_text("{malformed\n", encoding="utf-8")
+    res_bad = RUNNER.invoke(cli_main.app, ["eval-retrieval", "--dataset", str(bad_ds)])
+    assert res_bad.exit_code == 2
+    assert "Dataset:" in res_bad.stderr
+
+    dataset = _write_dataset(workdir / "ds.jsonl", _sample_cases())
+    store = MemoryStore()
+    store.prepare()
+    _patch_runtime(monkeypatch, store)
+
+    for exc, expected in [
+        (KeyboardInterrupt(), "interrupted"),
+        (RuntimeError("boom"), "RuntimeError"),
+    ]:
+
+        def fail_eval(*_a: object, _e: BaseException = exc, **_kw: object) -> object:
+            raise _e
+
+        monkeypatch.setattr(cli_main, "evaluate_dense_retrieval", fail_eval)
+        res = RUNNER.invoke(cli_main.app, ["eval-retrieval", "--dataset", str(dataset)])
+        assert res.exit_code == 1
+        assert expected in res.stderr

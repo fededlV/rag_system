@@ -173,12 +173,23 @@ def test_keyboard_interrupt_during_send_records_estimated_cost_and_propagates(
     assert entries[0]["estimated"] is True
 
 
-def test_billed_200_with_bad_content_records_exact_usage_first(tmp_path: Path) -> None:
-    payload = {
-        "stop_reason": "end_turn",
-        "content": "not-a-list",
-        "usage": {"input_tokens": 500, "output_tokens": 50},
-    }
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {
+            "stop_reason": "end_turn",
+            "content": "not-a-list",
+            "usage": {"input_tokens": 500, "output_tokens": 50},
+        },
+        {
+            "content": [{"type": "text", "text": "ok"}],
+            "usage": {"input_tokens": 500, "output_tokens": 50},
+        },
+    ],
+)
+def test_billed_200_with_bad_content_records_exact_usage_first(
+    tmp_path: Path, payload: dict[str, object]
+) -> None:
     client, guard = _make_client(tmp_path, lambda _req: httpx.Response(200, json=payload))
     with pytest.raises(GenerationError):
         client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])

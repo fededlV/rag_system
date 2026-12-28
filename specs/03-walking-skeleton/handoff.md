@@ -57,7 +57,12 @@
     - ES (`¿Cuánto cuesta el plan básico de Carllm?`): exit `0`, `abstained=false`, `2` verified citations (`products/Carllm.md | Pricing`), `input_tokens=2905` (`< est_input_tokens=5788`, `body_bytes=5276 + 512` rebuilt offline), `output_tokens=571`, `cost=$0.000576`, `retrieval_ms=24.0`, `generation_ms=3750.8`.
     - EN (`What is the price of the Carllm Basic Tier?`): exit `0`, `abstained=false`, `2` verified citations (`products/Carllm.md | Pricing`), `input_tokens=3089` (`< est_input_tokens=6396`, `body_bytes=5884 + 512` rebuilt offline), `output_tokens=381`, `cost=$0.000499`, `retrieval_ms=22.6`, `generation_ms=2647.2`.
     - Cumulative spend recorded in `.rag/cost_ledger.jsonl`: `$0.001695 / $5.00`.
-  - Commit `5227fc0` (`T8`) has 474 added lines (202 in `service.py` + 272 in `test_generation_service.py`); all other 11 implementation commits are `<= 341` lines.
+  - **Performance targets (section 4):**
+    - 115 Phase 3 unit tests: `3.07 s` (`<= 5 s` target).
+    - `rag eval-retrieval --split all --k 5` (all 48 cases, real E5 model on CPU): `5.12 s` (`<= 30 s` target).
+  - Commit `5227fc0` (`T8`) has 474 added lines (202 in `service.py` + 272 in `test_generation_service.py`); all other implementation commits are `<= 341` lines.
+- **Audit round 1 (claude): `FAIL` (4 Blocking, 4 NonBlocking).** Fixed in `91a1f93` & `6ed2b92`: `test_eval_retrieval_e2e.py` runs `rag ingest` in a subprocess so full `pytest -m model` passes (6/6); `rag ask` wraps steps 5–7 under one interrupt/exception handler; `AnthropicClient` covers `response.json()`/`_parse_usage()` with estimated billing; `cost_guard.py` checks short `os.write`; rebuilt offline smoke estimates (`ES: 2905 < 5788`, `EN: 3089 < 6396`); updated `ADR-0003` and `README.md` with Haiku 5.5 default `thinking` block behavior.
+- **Audit round 2 (claude): `FAIL` (1 Blocking, 5 NonBlocking; 23/25 criteria met).** Fixed `CostGuard` (`Path.exists()`/`is_file()` `OSError` -> `CostLedgerError`, `OverflowError`/`RecursionError` in `_parse_line_cost`), added real `chmod` + branch tests, and recorded section 4 timings above.
 
 ---
 
@@ -68,6 +73,7 @@
 | challenge-r2 | claude | opus | fc8960d6-174a-46b5-b186-6470150c60af | - | 2026-12-28 |
 | challenge-r3 | claude | opus | 3e7894af-8a42-4dff-ba00-631c665e7735 | - | 2026-12-28 |
 | audit-r1 | claude | opus | 1266ce2e-ac6f-4f6a-8e76-901820adbdb0 | - | 2026-12-28 |
+| audit-r2 | claude | opus | f7397278-0a21-4990-a1e8-a4683157e327 | - | 2026-12-28 |
 
 ---
 
@@ -78,3 +84,4 @@
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | READY |
 | challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
