@@ -1,4 +1,4 @@
-"""The project metadata declares and locks what Phase 0 depends on."""
+"""The project metadata declares and locks the dependencies."""
 
 import re
 import sys
@@ -12,7 +12,7 @@ import rag_system
 
 ROOT = Path(__file__).resolve().parents[2]
 
-RUNTIME = {"pydantic", "pydantic-settings", "pyyaml", "typer", "httpx"}
+RUNTIME = {"pydantic", "pydantic-settings", "pyyaml", "typer", "httpx", "qdrant-client"}
 DEVELOPMENT = {
     "pytest",
     "pytest-cov",
@@ -32,7 +32,7 @@ def names(requirements: list[str]) -> set[str]:
     return {re.split(r"[^A-Za-z0-9_.-]", item, maxsplit=1)[0].lower() for item in requirements}
 
 
-def test_phase_0_dependencies_are_declared_and_locked() -> None:
+def test_dependencies_are_declared_and_locked() -> None:
     project = load("pyproject.toml")
     locked = {package["name"] for package in load("uv.lock")["package"]}
 
