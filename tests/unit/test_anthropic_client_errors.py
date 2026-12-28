@@ -1,0 +1,234 @@
+"""AnthropicClient failure classes, ledger safety, and proxy bypass (S5.2, S5.3)."""
+
+import json
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import httpx
+import pytest
+
+from rag_system.domain.errors import CostLedgerError, GenerationError
+from rag_system.generation.anthropic_client import AnthropicClient
+from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.pricing import load_pricing
+from tests.fakes import make_chunk
+
+ROOT = Path(__file__).resolve().parents[2]
+API_KEY = "sk-ant-sentinel-key-999"
+BODY_SENTINEL = "sentinel-body-secret-777"
+
+
+def _make_guard(tmp_path: Path) -> CostGuard:
+    return CostGuard(
+        pricing=load_pricing(ROOT / "configs/pricing.yaml"),
+        ledger_path=tmp_path / ".rag/cost_ledger.jsonl",
+        max_budget_usd=5.0,
+        max_cost_per_query_usd=0.05,
+    )
+
+
+def _make_client(
+    tmp_path: Path,
+    handler: object,
+    *,
+    guard: CostGuard | None = None,
+) -> tuple[AnthropicClient, CostGuard]:
+    active_guard = guard or _make_guard(tmp_path)
+    client = AnthropicClient(
+        api_key=API_KEY,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=30.0,
+        max_output_tokens=1024,
+        cost_guard=active_guard,
+        transport=httpx.MockTransport(handler),  # type: ignore[arg-type]
+    )
+    return client, active_guard
+
+
+@pytest.mark.parametrize("status_code", [302, 400, 401, 403, 404, 413, 429, 500, 529])
+def test_non_200_statuses_write_nothing_and_sanitize_errors(
+    tmp_path: Path, status_code: int
+) -> None:
+    calls = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(status_code, text=f"{BODY_SENTINEL} {API_KEY}")
+
+    client, guard = _make_client(tmp_path, handler)
+    with pytest.raises(GenerationError) as caught:
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    assert calls == 1
+    assert str(status_code) in str(caught.value)
+    assert API_KEY not in str(caught.value)
+    assert BODY_SENTINEL not in str(caught.value)
+    assert not guard.ledger_path.exists()
+
+
+@pytest.mark.parametrize(
+    "exc_cls",
+    [httpx.ConnectError, httpx.ConnectTimeout, httpx.LocalProtocolError, httpx.UnsupportedProtocol],
+)
+def test_pre_send_errors_write_nothing_to_ledger(
+    tmp_path: Path, exc_cls: type[httpx.HTTPError]
+) -> None:
+    def handler(_req: httpx.Request) -> httpx.Response:
+        raise exc_cls(f"{BODY_SENTINEL} {API_KEY}")
+
+    client, guard = _make_client(tmp_path, handler)
+    with pytest.raises(GenerationError) as caught:
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    assert exc_cls.__name__ in str(caught.value)
+    assert API_KEY not in str(caught.value)
+    assert BODY_SENTINEL not in str(caught.value)
+    assert not guard.ledger_path.exists()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ReadTimeout(BODY_SENTINEL),
+        httpx.RemoteProtocolError(BODY_SENTINEL),
+        httpx.DecodingError(BODY_SENTINEL),
+        "malformed_json",
+        "missing_usage",
+    ],
+)
+def test_ambiguous_failures_record_estimated_cost(tmp_path: Path, failure: Exception | str) -> None:
+    def handler(_req: httpx.Request) -> httpx.Response:
+        if isinstance(failure, Exception):
+            raise failure
+        if failure == "malformed_json":
+            return httpx.Response(200, text=f"not-json {BODY_SENTINEL}")
+        return httpx.Response(200, json={"stop_reason": "end_turn", "content": []})
+
+    client, guard = _make_client(tmp_path, handler)
+    with pytest.raises(GenerationError) as caught:
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    assert BODY_SENTINEL not in str(caught.value)
+    entries = [json.loads(line) for line in guard.ledger_path.read_text().splitlines()]
+    assert len(entries) == 1
+    assert entries[0]["estimated"] is True
+    assert entries[0]["cost_usd"] > 0
+
+
+def test_keyboard_interrupt_during_send_records_estimated_cost_and_propagates(
+    tmp_path: Path,
+) -> None:
+    def handler(_req: httpx.Request) -> httpx.Response:
+        raise KeyboardInterrupt()
+
+    client, guard = _make_client(tmp_path, handler)
+    with pytest.raises(KeyboardInterrupt):
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    entries = [json.loads(line) for line in guard.ledger_path.read_text().splitlines()]
+    assert len(entries) == 1
+    assert entries[0]["estimated"] is True
+
+
+def test_billed_200_with_bad_content_records_exact_usage_first(tmp_path: Path) -> None:
+    payload = {
+        "stop_reason": "end_turn",
+        "content": "not-a-list",
+        "usage": {"input_tokens": 500, "output_tokens": 50},
+    }
+    client, guard = _make_client(tmp_path, lambda _req: httpx.Response(200, json=payload))
+    with pytest.raises(GenerationError):
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    entries = [json.loads(line) for line in guard.ledger_path.read_text().splitlines()]
+    assert len(entries) == 1
+    assert entries[0]["estimated"] is False
+    assert entries[0]["input_tokens"] == 500
+
+
+def test_ledger_write_failure_after_200_raises_cost_ledger_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {
+        "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": "ok"}],
+        "usage": {"input_tokens": 100, "output_tokens": 10},
+    }
+    guard = _make_guard(tmp_path)
+
+    def fail_record(*_a: object, **_kw: object) -> tuple[float, float]:
+        raise CostLedgerError("disk full")
+
+    monkeypatch.setattr(guard, "record_usage", fail_record)
+    client, _ = _make_client(tmp_path, lambda _req: httpx.Response(200, json=payload), guard=guard)
+    with pytest.raises(CostLedgerError, match="disk full"):
+        client.generate("Price?", [make_chunk("products/Carllm.md", text="Basic")])
+
+
+def test_proxy_environment_variables_are_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy_sock = socket.socket()
+    proxy_sock.bind(("127.0.0.1", 0))
+    proxy_sock.listen(1)
+    proxy_port = proxy_sock.getsockname()[1]
+    proxy_hits: list[bool] = []
+
+    def accept_proxy() -> None:
+        proxy_sock.settimeout(2.0)
+        try:
+            conn, _ = proxy_sock.accept()
+            proxy_hits.append(True)
+            conn.close()
+        except OSError:
+            pass
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            body = json.dumps(
+                {
+                    "stop_reason": "end_turn",
+                    "content": [{"type": "text", "text": "ok"}],
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    target_port = server.server_address[1]
+    threading.Thread(target=accept_proxy, daemon=True).start()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        proxy_url = f"http://127.0.0.1:{proxy_port}"
+        for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+            monkeypatch.setenv(var, proxy_url)
+        client = AnthropicClient(
+            api_key=API_KEY,
+            model="claude-haiku-5-5",
+            api_base_url=f"http://127.0.0.1:{target_port}",
+            api_version="2023-06-01",
+            timeout_seconds=5.0,
+            max_output_tokens=1024,
+            cost_guard=_make_guard(tmp_path),
+        )
+        resp = client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+        assert resp.text == "ok"
+        assert proxy_hits == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        proxy_sock.close()
