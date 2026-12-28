@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from rag_system.domain.models import Role
-from rag_system.security.rbac import role_filter
+from rag_system.security.rbac import allowed_levels, role_filter
 
 # The literal matrix of the spec (A5). It is never imported from application code.
 MATRIX = {
@@ -44,3 +44,16 @@ def test_filters_are_independent() -> None:
     role_filter(Role.VIEWER).must = None
 
     assert role_filter(Role.VIEWER).must is not None
+
+
+@pytest.mark.parametrize("role", Role)
+def test_allowed_levels_matches_the_literal_matrix(role: Role) -> None:
+    levels = allowed_levels(role)
+    assert isinstance(levels, frozenset)
+    assert {level.value for level in levels} == MATRIX[role.value]
+
+
+@pytest.mark.parametrize("value", ["admin", None, 1])
+def test_allowed_levels_rejects_non_role(value: Any) -> None:
+    with pytest.raises(TypeError):
+        allowed_levels(value)
