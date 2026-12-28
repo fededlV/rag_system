@@ -1,0 +1,149 @@
+"""Append-only cost ledger and hard budget guard (S3.2, S3.3, S3.4)."""
+
+import json
+import logging
+import math
+from pathlib import Path
+
+import pytest
+
+from rag_system.domain.errors import BudgetExceededError, CostLedgerError
+from rag_system.domain.models import TokenUsage
+from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.pricing import load_pricing
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = "claude-haiku-5-5"
+
+
+def make_guard(
+    tmp_path: Path,
+    *,
+    max_budget_usd: float = 5.0,
+    max_cost_per_query_usd: float = 0.05,
+    ledger_path: Path | None = None,
+) -> CostGuard:
+    pricing = load_pricing(ROOT / "configs/pricing.yaml")
+    return CostGuard(
+        pricing=pricing,
+        ledger_path=ledger_path or (tmp_path / ".rag/cost_ledger.jsonl"),
+        max_budget_usd=max_budget_usd,
+        max_cost_per_query_usd=max_cost_per_query_usd,
+    )
+
+
+def test_check_budget_does_not_create_file_and_record_usage_logs_creation(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    guard = make_guard(tmp_path)
+    assert not guard.ledger_path.exists()
+    assert guard.total_spent() == 0.0
+
+    with caplog.at_level(logging.INFO):
+        guard.check_budget(MODEL, estimated_input_tokens=1_000, max_output_tokens=1_024)
+        assert not guard.ledger_path.exists()
+
+        cost, total = guard.record_usage(
+            MODEL, TokenUsage(input_tokens=1_000, output_tokens=200), estimated=False
+        )
+
+    assert guard.ledger_path.exists()
+    assert any(rec.msg == "cost_ledger.created" for rec in caplog.records)
+    expected = (1_000 * 0.10 + 200 * 0.50) / 1_000_000
+    assert math.isclose(cost, expected, abs_tol=1e-12)
+    assert math.isclose(total, expected, abs_tol=1e-12)
+    assert math.isclose(guard.total_spent(), expected, abs_tol=1e-12)
+
+    raw_lines = guard.ledger_path.read_text(encoding="utf-8").splitlines()
+    assert len(raw_lines) == 1
+    entry = json.loads(raw_lines[0])
+    assert set(entry) == {
+        "timestamp",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "cost_usd",
+        "estimated",
+    }
+    assert entry["estimated"] is False
+
+
+def test_record_usage_appends_estimated_entries_and_accumulates(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path)
+    c1, t1 = guard.record_usage(
+        MODEL, TokenUsage(input_tokens=10_000, output_tokens=1_000), estimated=False
+    )
+    c2, t2 = guard.record_usage(
+        MODEL, TokenUsage(input_tokens=5_000, output_tokens=1_024), estimated=True
+    )
+
+    assert math.isclose(t2, c1 + c2, abs_tol=1e-12)
+    assert math.isclose(guard.total_spent(), t2, abs_tol=1e-12)
+    entries = [
+        json.loads(line) for line in guard.ledger_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert [e["estimated"] for e in entries] == [False, True]
+    assert t1 < t2
+
+
+def test_per_query_cap_blocks_before_call(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path, max_budget_usd=5.0, max_cost_per_query_usd=0.001)
+
+    with pytest.raises(BudgetExceededError, match="per-query"):
+        guard.check_budget(MODEL, estimated_input_tokens=20_000, max_output_tokens=1_024)
+
+
+def test_total_budget_cap_blocks_when_spent_or_projected_exceeds_limit(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path, max_budget_usd=0.002, max_cost_per_query_usd=0.002)
+    guard.record_usage(MODEL, TokenUsage(input_tokens=10_000, output_tokens=1_000))
+
+    with pytest.raises(BudgetExceededError, match="total budget"):
+        guard.check_budget(MODEL, estimated_input_tokens=5_000, max_output_tokens=1_024)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("not json\n", "line 1"),
+        ('{"cost_usd": 0.01}\n{bad}\n', "line 2"),
+        ('{"model": "claude-haiku-5-5"}\n', "line 1"),
+        ('{"cost_usd": -0.01}\n', "line 1"),
+        ('{"cost_usd": true}\n', "line 1"),
+        ('{"cost_usd": "0.01"}\n', "line 1"),
+        ('{"cost_usd": 0.01}', "newline"),
+    ],
+)
+def test_corrupt_ledger_fails_closed_with_repair_hint(
+    tmp_path: Path, content: str, expected: str
+) -> None:
+    ledger = tmp_path / ".rag/cost_ledger.jsonl"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(content, encoding="utf-8")
+    guard = make_guard(tmp_path, ledger_path=ledger)
+
+    with pytest.raises(CostLedgerError) as caught:
+        guard.total_spent()
+
+    msg = str(caught.value)
+    assert expected in msg
+    assert "repair" in msg.lower()
+
+
+def test_unwritable_ledger_fails_closed_before_and_after_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A directory where the ledger file is expected cannot be read or written as a file.
+    bad_path = tmp_path / "is_a_dir"
+    bad_path.mkdir()
+    guard = make_guard(tmp_path, ledger_path=bad_path)
+
+    with pytest.raises(CostLedgerError):
+        guard.total_spent()
+
+    ledger = tmp_path / ".rag/cost_ledger.jsonl"
+    guard2 = make_guard(tmp_path, ledger_path=ledger)
+    monkeypatch.setattr("rag_system.resilience.cost_guard.os.access", lambda *_a, **_kw: False)
+    with pytest.raises(CostLedgerError, match="writable"):
+        guard2.check_budget(MODEL, estimated_input_tokens=100, max_output_tokens=100)
