@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 import platform
 import queue
 import re
@@ -25,6 +26,7 @@ from rag_system.domain.errors import (
 )
 from rag_system.domain.models import AnswerResult, RetrievalMode, Role
 from rag_system.domain.ports import Embedder, LLMClient, Reranker, Tokenizer
+from rag_system.evaluation.abstention import SplitAbstentionReport, evaluate_abstention
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
 from rag_system.evaluation.retrieval_runner import (
@@ -393,6 +395,221 @@ def _format_split_report(report: SplitRetrievalReport) -> str:
     if report.degraded_count > 0:
         lines.append(f"  WARNING degraded_count={report.degraded_count}")
     return "\n".join(lines)
+
+
+@app.command(name="eval-abstention")
+def eval_abstention_cmd(
+    dataset: Annotated[
+        Path, typer.Option("--dataset", help="Path to the golden dataset JSONL file.")
+    ] = Path("evals/dataset.jsonl"),
+    split: Annotated[
+        str, typer.Option("--split", help="Dataset split: all, calibration, or report.")
+    ] = "all",
+    k: Annotated[int, typer.Option("--k", help="Top-k cutoff (1..50).")] = 5,
+    threshold: Annotated[
+        float | None,
+        typer.Option("--threshold", help="Override evidence-gate threshold (0.0..1.0)."),
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print results as a single JSON object.")
+    ] = False,
+) -> None:
+    """Measure deterministic evidence-gate abstention accuracy and RBAC leaks ($0 LLM cost)."""
+    if split not in ("all", "calibration", "report"):
+        _fail_invalid(f"invalid --split '{split}'; expected all, calibration, or report")
+    if not (1 <= k <= 50):
+        _fail_invalid(f"invalid --k {k}; expected an integer from 1 to 50")
+    if threshold is not None and (not math.isfinite(threshold) or not (0.0 <= threshold <= 1.0)):
+        _fail_invalid("invalid --threshold; expected a finite float in [0.0, 1.0]")
+
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+
+    try:
+        cases = load_dataset(dataset)
+    except DatasetError as error:
+        _fail_invalid(f"Dataset:\n{error}")
+
+    embedder_key = settings.embedding.model
+    eff_threshold = (
+        settings.retrieval.dense_min_score(embedder_key) if threshold is None else threshold
+    )
+    eff_reranker_threshold = (
+        settings.retrieval.reranker.min_score if threshold is None else threshold
+    )
+    eff_rerank = settings.retrieval.reranker.enabled
+    eff_candidates = max(settings.retrieval.reranker.candidates, k)
+    eff_prefetch = max(settings.retrieval.prefetch_limit, eff_candidates if eff_rerank else k)
+
+    client = qdrant_store.create_client(settings.qdrant)
+    try:
+        _tokenizer, embedder_obj = _create_encoder(settings.embedding.cache_dir, embedder_key)
+        embedder_obj.load()
+        store = QdrantStore(
+            client,
+            settings.qdrant,
+            dimension=embedder_obj.dimension,
+            collection_slug=embedder_obj.collection_slug,
+        )
+        reranker_obj: Reranker | None = None
+        if eff_rerank:
+            reranker_obj = _create_reranker(
+                settings.embedding.cache_dir, settings.retrieval.reranker.model
+            )
+            reranker_obj.load()
+
+        retriever = HybridRetriever(
+            embedder_obj,
+            store,
+            mode=settings.retrieval.mode,
+            rrf_k=settings.retrieval.rrf_k,
+            prefetch_limit=eff_prefetch,
+            reranker=reranker_obj,
+            reranker_candidates=eff_candidates,
+            reranker_timeout_seconds=settings.retrieval.reranker.timeout_seconds,
+        )
+        reports = evaluate_abstention(
+            cases,
+            retriever=retriever,
+            top_k=k,
+            threshold=eff_threshold,
+            reranker_min_score=eff_reranker_threshold,
+            split=cast(SplitSelection, split),
+        )
+    except DatasetError as error:
+        _fail_invalid(f"Dataset: {error}")
+    except (ModelFilesError, VectorStoreError, RerankerError) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted")
+    except Exception as error:
+        _LOGGER.exception("eval_abstention.failed")
+        _fail(type(error).__name__)
+    finally:
+        client.close()
+
+    if json_output:
+        payload = {
+            "mode": settings.retrieval.mode,
+            "embedder": embedder_key,
+            "k": k,
+            "threshold": eff_threshold,
+            "splits": {r.split: _serialize_abstention_report(r) for r in reports},
+        }
+        typer.echo(json.dumps(payload, allow_nan=False))
+    else:
+        typer.echo(
+            f"mode={settings.retrieval.mode} embedder={embedder_key} threshold={eff_threshold:.2f}"
+        )
+        for report in reports:
+            typer.echo(_format_abstention_report(report))
+
+    for report in reports:
+        if report.chunks_checked == 0:
+            _fail(
+                f"split '{report.split}' returned 0 chunks;"
+                f" run `rag ingest` or `rag reindex --embedder {embedder_key}` first"
+            )
+        if report.rbac_leaks > 0:
+            _fail(f"RBAC leak detected in split '{report.split}': {report.rbac_leaks} chunks")
+
+
+def _serialize_abstention_report(report: SplitAbstentionReport) -> dict[str, object]:
+    return {
+        "case_count": report.case_count,
+        "expected_abstain_count": report.expected_abstain_count,
+        "expected_answer_count": report.expected_answer_count,
+        "true_abstentions": report.true_abstentions,
+        "false_abstentions": report.false_abstentions,
+        "true_answers": report.true_answers,
+        "false_answers": report.false_answers,
+        "abstention_accuracy": report.abstention_accuracy,
+        "false_abstention_rate": report.false_abstention_rate,
+        "overall_gate_accuracy": report.overall_gate_accuracy,
+        "chunks_checked": report.chunks_checked,
+        "rbac_leaks": report.rbac_leaks,
+        "degraded_count": report.degraded_count,
+        "answerable_min": report.answerable_min,
+        "answerable_max": report.answerable_max,
+        "abstain_min": report.abstain_min,
+        "abstain_max": report.abstain_max,
+    }
+
+
+def _format_abstention_report(report: SplitAbstentionReport) -> str:
+    abs_acc = (
+        f"{report.abstention_accuracy:.4f}" if report.abstention_accuracy is not None else "n/a"
+    )
+    false_rate = (
+        f"{report.false_abstention_rate:.4f}" if report.false_abstention_rate is not None else "n/a"
+    )
+    lines = [
+        f"[{report.split}] cases={report.case_count} "
+        f"chunks_checked={report.chunks_checked} rbac_leaks={report.rbac_leaks} "
+        f"degraded_count={report.degraded_count}",
+        f"  abstention_accuracy={abs_acc} "
+        f"({report.true_abstentions}/{report.expected_abstain_count}) "
+        f"false_abstentions={report.false_abstentions}/{report.expected_answer_count} "
+        f"false_abstention_rate={false_rate} "
+        f"overall_gate_accuracy={report.overall_gate_accuracy:.4f}",
+    ]
+    if report.answerable_min is not None and report.answerable_max is not None:
+        lines.append(
+            f"  answerable_scores=[{report.answerable_min:.4f}, {report.answerable_max:.4f}]"
+        )
+    if report.abstain_min is not None and report.abstain_max is not None:
+        lines.append(f"  abstain_scores=[{report.abstain_min:.4f}, {report.abstain_max:.4f}]")
+    return "\n".join(lines)
+
+
+@app.command(name="budget")
+def budget_status(
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print budget summary as a single JSON object.")
+    ] = False,
+) -> None:
+    """Show cumulative spend, remaining budget, and warning status from the cost ledger."""
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        pricing = load_pricing(settings.budget.pricing_file)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+
+    cost_guard = CostGuard(
+        pricing=pricing,
+        ledger_path=settings.budget.ledger_path,
+        max_budget_usd=settings.budget.max_budget_usd,
+        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
+        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
+    )
+    try:
+        summary = cost_guard.budget_summary()
+    except CostLedgerError as error:
+        _fail(str(error))
+
+    if json_output:
+        payload = {
+            "spent_usd": summary.spent_usd,
+            "remaining_usd": summary.remaining_usd,
+            "max_budget_usd": summary.max_budget_usd,
+            "max_cost_per_query_usd": summary.max_cost_per_query_usd,
+            "warn_threshold_ratio": summary.warn_threshold_ratio,
+            "warning": summary.warning,
+            "call_count": summary.call_count,
+            "estimated_call_count": summary.estimated_call_count,
+        }
+        typer.echo(json.dumps(payload, allow_nan=False))
+    else:
+        warning_str = "true" if summary.warning else "false"
+        typer.echo(
+            f"spent=${summary.spent_usd:.6f} remaining=${summary.remaining_usd:.6f} "
+            f"limit=${summary.max_budget_usd:.2f} "
+            f"per_query_cap=${summary.max_cost_per_query_usd:.2f} "
+            f"warn_at={int(round(summary.warn_threshold_ratio * 100))}% "
+            f"warning={warning_str} calls={summary.call_count} "
+            f"estimated_calls={summary.estimated_call_count}"
+        )
 
 
 @app.command(name="ask")

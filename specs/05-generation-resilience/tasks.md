@@ -146,10 +146,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/cli/main.py`, `tests/unit/test_eval_abstention_command.py`, `tests/unit/test_budget_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `rag eval-abstention` (text + `--json`, `false_abstentions`/`false_abstention_rate`, `--threshold`, exit codes `0`/`1`/`2`) and `rag budget` (works without `ANTHROPIC_API_KEY`, text + `--json`, corrupt ledger exit `1`).
-  - [ ] GREEN: both commands pass all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `rag eval-abstention` (text + `--json`, `false_abstentions`/`false_abstention_rate`, `--threshold`, exit codes `0`/`1`/`2`) and `rag budget` (works without `ANTHROPIC_API_KEY`, text + `--json`, corrupt ledger exit `1`).
+  - [x] GREEN: both commands pass all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9c`: CLI `rag ask` hardening & integration cache isolation
 - **Covers Spec IDs:** `S7.4`
