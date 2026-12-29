@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/05-generation-resilience/spec.md`
 - **Tasks:** `specs/05-generation-resilience/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-29`
 
@@ -62,6 +62,7 @@
   - Fixed Blocking 1 (`S6.2`): added `test_sqlite_cache_get_deletes_expired_row_without_intervening_set` exercising `cache.get()` expiry deletion directly at `clock() == expires_at` with no intervening `set()`, verified via direct SQLite `COUNT(*) == 0`.
   - Fixed Blocking 2 (`S7.3`): added `test_budget_command_exits_2_on_invalid_pricing_or_config` covering `RAG_BUDGET__PRICING_FILE` and `RAG_LOG_LEVEL=INVALID` exit `2` paths.
   - Fixed all 6 NonBlocking findings: added spy-breaker parametrized test across `502`/`ReadTimeout`/`malformed_200`/`LocalProtocolError`/`ProxyError`/`pre_ledger_err`/`post_ledger_err` in `test_anthropic_client_errors.py`; added `degraded_count` and `reranker_min_score` tests in `test_abstention.py`; updated `docs/ARCHITECTURE.md` line 164 cache-key description (Spanish, linking `ADR-0005`); noted Phase 7 API wiring for `security.rate_limit.*` in `README.md`; committed all fixes BEFORE running final `make scan` + `tests/unit` timing + full verification.
+- **Audit round 3 (claude, 2026-12-29): `PASS`, cross-vendor, 20/20 criteria met.** Final post-commit verification on `5cdee4e`: `make lint` (`ruff` + `mypy --strict`, 108 files), `make fmt`, `make test-diff` (`942` unit+contract, `97%` diff coverage), `pytest tests/unit` (`852` passed in `19.84 s`), `make scan` (`gitleaks` 191 commits + `ruff` security + `pip-audit`), `make e2e` (`33/33`), and `pytest -m model tests/integration/test_resilience_e2e.py` (`1/1` in `7.45 s`). Four NonBlocking follow-ups noted for future phases (`tests/unit` 19.84 s vs 10 s target, possessive determiners in `instruction_override`, extra direct tests for `busy_timeout_seconds`/pre-send `KeyboardInterrupt`/cache-hit `budget_warning`, and `GLOSSARY.md` entries).
 
 ---
 
@@ -72,6 +73,7 @@
 | challenge-r2 | claude | opus | cf2db10c-bde4-4bc9-a277-560d291757b9 | - | 2026-12-29 |
 | audit-r1 | claude | opus | ea7dd89f-0ebf-435a-ac4d-639f1c83afb6 | - | 2026-12-29 |
 | audit-r2 | claude | opus | 229a01ed-16d4-4a8c-afe5-ab17020d44f7 | - | 2026-12-29 |
+| audit-r3 | claude | opus | 75f53efb-7cd8-4108-b67e-1948c6c0ea97 | - | 2026-12-29 |
 
 ---
 
@@ -82,3 +84,4 @@
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
 | audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r3 | reviewer/adversarial-diff-review@v6 | - | opus | - | PASS |
