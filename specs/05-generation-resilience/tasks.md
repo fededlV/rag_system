@@ -134,10 +134,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/evaluation/abstention.py`, `tests/unit/test_abstention.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `evaluate_abstention` across `calibration`, `report`, and `all` splits, exact gate parity with `answer_question`, confusion counts, `abstention_accuracy`, `false_abstention_rate`, `overall_gate_accuracy`, `rbac_leaks`, and min/max score ranges.
-  - [ ] GREEN: `evaluation/abstention.py` passes all unit tests.
+  - [x] RED: tests fail for `evaluate_abstention` across `calibration`, `report`, and `all` splits, exact gate parity with `answer_question`, confusion counts, `abstention_accuracy`, `false_abstention_rate`, `overall_gate_accuracy`, `rbac_leaks`, and min/max score ranges.
+  - [x] GREEN: `evaluation/abstention.py` passes all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9b`: CLI `rag eval-abstention` & `rag budget`
 - **Covers Spec IDs:** `S7.2`, `S7.3`
