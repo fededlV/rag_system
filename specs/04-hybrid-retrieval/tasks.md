@@ -38,10 +38,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/retrieval/model_files.py`, `tests/unit/test_model_files.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for pinned `ModelSpec` registry (`e5-small`, `bge-m3`, `mmarco-minilm`), preserved backward-compatible aliases (`REVISION`, `MODEL`, `FILES`), unknown model `ValueError`, atomic download/hash verification per model, `e5-small` default backward compatibility, and `ModelFilesError` messages naming `rag download-models --model <key>`.
-  - [ ] GREEN: `model_files.py` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for pinned `ModelSpec` registry (`e5-small`, `bge-m3`, `mmarco-minilm`), preserved backward-compatible aliases (`REVISION`, `MODEL`, `FILES`), unknown model `ValueError`, atomic download/hash verification per model, `e5-small` default backward compatibility, and `ModelFilesError` messages naming `rag download-models --model <key>`.
+  - [x] GREEN: `model_files.py` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3b`: Multi-model dense encoder (`dense.py`) and `Embedder` protocol extension
 - **Covers Spec IDs:** `S2.1`, `S3.2`
