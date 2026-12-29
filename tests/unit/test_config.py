@@ -257,7 +257,7 @@ def test_config_file_variable_is_unknown_in_dotenv(workdir: Path) -> None:
     ("text", "expected"),
     [
         (YAML + f"unknown: {SENTINEL}\n", "unknown"),
-        (YAML + f"  unknown: {SENTINEL}\n", "budget.unknown"),
+        (YAML + f"  unknown: {SENTINEL}\n", "security.unknown"),
         (YAML + f"anthropic_api_key: {SENTINEL}\n", "anthropic_api_key"),
         (YAML + "anthropic_api_key: null\n", "anthropic_api_key"),
         (YAML + f"1: {SENTINEL}\n", "1"),
@@ -288,7 +288,25 @@ def test_invalid_yaml_names_the_key_and_the_file(workdir: Path, text: str, expec
         ("  model: e5-small\n", "embedding.model"),
         ("  collection_prefix: insurellm\n", "qdrant.collection_prefix"),
         ("  mode: hybrid\n", "retrieval.mode"),
-        ("  bge_m3_min_score: 0.50\n", "retrieval.bge_m3_min_score"),
+        ("  bge_m3_min_score: 0.66\n", "retrieval.bge_m3_min_score"),
+        ("  prompt_version: v1\n", "generation.prompt_version"),
+        ("  warn_threshold_ratio: 0.80\n", "budget.warn_threshold_ratio"),
+        ("    max_attempts: 3\n", "resilience.retry.max_attempts"),
+        ("    base_delay_seconds: 0.5\n", "resilience.retry.base_delay_seconds"),
+        ("    max_delay_seconds: 8.0\n", "resilience.retry.max_delay_seconds"),
+        ("    jitter_ratio: 0.25\n", "resilience.retry.jitter_ratio"),
+        ("    failure_threshold: 3\n", "resilience.circuit_breaker.failure_threshold"),
+        (
+            "    recovery_timeout_seconds: 30.0\n",
+            "resilience.circuit_breaker.recovery_timeout_seconds",
+        ),
+        ("    half_open_max_calls: 1\n", "resilience.circuit_breaker.half_open_max_calls"),
+        ("    path: .rag/response_cache.sqlite3\n", "resilience.cache.path"),
+        ("    ttl_seconds: 86400\n", "resilience.cache.ttl_seconds"),
+        ("    max_entries: 1000\n", "resilience.cache.max_entries"),
+        ("  max_query_chars: 2000\n", "security.max_query_chars"),
+        ("    max_requests: 30\n", "security.rate_limit.max_requests"),
+        ("    window_seconds: 60.0\n", "security.rate_limit.window_seconds"),
         ("  rrf_k: 60\n", "retrieval.rrf_k"),
         ("  prefetch_limit: 20\n", "retrieval.prefetch_limit"),
         ("    enabled: false\n", "retrieval.reranker.enabled"),
@@ -429,7 +447,7 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.retrieval.mode == "hybrid"
     assert settings.retrieval.top_k == 5
     assert settings.retrieval.min_score == 0.80
-    assert settings.retrieval.bge_m3_min_score == 0.50
+    assert settings.retrieval.bge_m3_min_score == 0.66
     assert settings.retrieval.rrf_k == 60
     assert settings.retrieval.prefetch_limit == 20
     assert settings.retrieval.reranker.enabled is False
@@ -438,8 +456,9 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.retrieval.reranker.timeout_seconds == 2.0
     assert settings.retrieval.reranker.min_score == 0.50
     assert settings.retrieval.dense_min_score("e5-small") == 0.80
-    assert settings.retrieval.dense_min_score("bge-m3") == 0.50
+    assert settings.retrieval.dense_min_score("bge-m3") == 0.66
     assert settings.generation.model == "claude-haiku-5-5"
+    assert settings.generation.prompt_version == "v1"
     assert str(settings.generation.api_base_url).rstrip("/") == "https://api.anthropic.com"
     assert settings.generation.api_version == "2023-06-01"
     assert settings.generation.timeout_seconds == 30
@@ -448,6 +467,22 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.budget.ledger_path == Path(".rag/cost_ledger.jsonl")
     assert settings.budget.max_budget_usd == 5.0
     assert settings.budget.max_cost_per_query_usd == 0.05
+    assert settings.budget.warn_threshold_ratio == 0.80
+    assert settings.resilience.retry.max_attempts == 3
+    assert settings.resilience.retry.base_delay_seconds == 0.5
+    assert settings.resilience.retry.max_delay_seconds == 8.0
+    assert settings.resilience.retry.jitter_ratio == 0.25
+    assert settings.resilience.circuit_breaker.failure_threshold == 3
+    assert settings.resilience.circuit_breaker.recovery_timeout_seconds == 30.0
+    assert settings.resilience.circuit_breaker.half_open_max_calls == 1
+    assert settings.resilience.cache.enabled is True
+    assert settings.resilience.cache.path == Path(".rag/response_cache.sqlite3")
+    assert settings.resilience.cache.ttl_seconds == 86400
+    assert settings.resilience.cache.max_entries == 1000
+    assert settings.security.max_query_chars == 2000
+    assert settings.security.rate_limit.enabled is True
+    assert settings.security.rate_limit.max_requests == 30
+    assert settings.security.rate_limit.window_seconds == 60.0
 
 
 @pytest.mark.parametrize(
@@ -565,3 +600,84 @@ def test_reranker_candidates_cross_field_rules_when_enabled(
         in message
     )
     assert "retrieval.prefetch_limit (configs/settings.yaml)" in message
+
+
+@pytest.mark.parametrize(
+    ("var", "value", "key"),
+    [
+        ("RAG_GENERATION__PROMPT_VERSION", "v99", "generation.prompt_version"),
+        ("RAG_BUDGET__WARN_THRESHOLD_RATIO", "0.0", "budget.warn_threshold_ratio"),
+        ("RAG_BUDGET__WARN_THRESHOLD_RATIO", "1.01", "budget.warn_threshold_ratio"),
+        ("RAG_BUDGET__WARN_THRESHOLD_RATIO", "nan", "budget.warn_threshold_ratio"),
+        ("RAG_RESILIENCE__RETRY__MAX_ATTEMPTS", "0", "resilience.retry.max_attempts"),
+        ("RAG_RESILIENCE__RETRY__MAX_ATTEMPTS", "11", "resilience.retry.max_attempts"),
+        ("RAG_RESILIENCE__RETRY__BASE_DELAY_SECONDS", "0", "resilience.retry.base_delay_seconds"),
+        ("RAG_RESILIENCE__RETRY__MAX_DELAY_SECONDS", "inf", "resilience.retry.max_delay_seconds"),
+        ("RAG_RESILIENCE__RETRY__JITTER_RATIO", "1.5", "resilience.retry.jitter_ratio"),
+        (
+            "RAG_RESILIENCE__CIRCUIT_BREAKER__FAILURE_THRESHOLD",
+            "0",
+            "resilience.circuit_breaker.failure_threshold",
+        ),
+        (
+            "RAG_RESILIENCE__CIRCUIT_BREAKER__RECOVERY_TIMEOUT_SECONDS",
+            "-1",
+            "resilience.circuit_breaker.recovery_timeout_seconds",
+        ),
+        (
+            "RAG_RESILIENCE__CIRCUIT_BREAKER__HALF_OPEN_MAX_CALLS",
+            "0",
+            "resilience.circuit_breaker.half_open_max_calls",
+        ),
+        ("RAG_RESILIENCE__CACHE__ENABLED", "1", "resilience.cache.enabled"),
+        ("RAG_RESILIENCE__CACHE__ENABLED", "yes", "resilience.cache.enabled"),
+        ("RAG_RESILIENCE__CACHE__PATH", "   ", "resilience.cache.path"),
+        ("RAG_RESILIENCE__CACHE__TTL_SECONDS", "0", "resilience.cache.ttl_seconds"),
+        ("RAG_RESILIENCE__CACHE__MAX_ENTRIES", "0", "resilience.cache.max_entries"),
+        ("RAG_SECURITY__MAX_QUERY_CHARS", "0", "security.max_query_chars"),
+        ("RAG_SECURITY__RATE_LIMIT__ENABLED", "0", "security.rate_limit.enabled"),
+        ("RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS", "0", "security.rate_limit.max_requests"),
+        ("RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS", "0", "security.rate_limit.window_seconds"),
+    ],
+)
+def test_phase5_invalid_env_values_rejected_without_leaking(
+    monkeypatch: pytest.MonkeyPatch, var: str, value: str, key: str
+) -> None:
+    monkeypatch.setenv(var, value)
+    message = rejection()
+    assert f"{key} ({var} in the environment)" in message
+
+
+def test_phase5_boolean_rejected_for_floats_and_ints_in_yaml(workdir: Path) -> None:
+    for old, new, key in (
+        ("warn_threshold_ratio: 0.80", "warn_threshold_ratio: true", "budget.warn_threshold_ratio"),
+        ("max_attempts: 3", "max_attempts: true", "resilience.retry.max_attempts"),
+        (
+            "base_delay_seconds: 0.5",
+            "base_delay_seconds: true",
+            "resilience.retry.base_delay_seconds",
+        ),
+        ("jitter_ratio: 0.25", "jitter_ratio: false", "resilience.retry.jitter_ratio"),
+        ("ttl_seconds: 86400", "ttl_seconds: true", "resilience.cache.ttl_seconds"),
+        ("max_query_chars: 2000", "max_query_chars: true", "security.max_query_chars"),
+    ):
+        write_yaml(workdir, YAML.replace(old, new))
+        assert f"{key} (configs/settings.yaml)" in rejection()
+
+
+def test_phase5_retry_delay_cross_field_names_both_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAG_RESILIENCE__RETRY__BASE_DELAY_SECONDS", "10.0")
+    message = rejection()
+    assert "resilience.retry.max_delay_seconds (configs/settings.yaml)" in message
+    assert (
+        "resilience.retry.base_delay_seconds "
+        "(RAG_RESILIENCE__RETRY__BASE_DELAY_SECONDS in the environment)" in message
+    )
+
+
+def test_phase5_strict_bool_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAG_RESILIENCE__CACHE__ENABLED", "FALSE")
+    monkeypatch.setenv("RAG_SECURITY__RATE_LIMIT__ENABLED", "false")
+    settings = load_settings()
+    assert settings.resilience.cache.enabled is False
+    assert settings.security.rate_limit.enabled is False

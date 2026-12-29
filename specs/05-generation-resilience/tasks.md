@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (shared configuration schema)`
 - **Target Modules / Files:** `src/rag_system/config.py`, `configs/settings.yaml`, `tests/unit/conftest.py`, `tests/unit/test_config.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for every new/updated setting in `S1.1` (`retrieval.bge_m3_min_score=0.66`, `generation.prompt_version`, `budget.warn_threshold_ratio`, `resilience.retry.*`, `resilience.circuit_breaker.*`, `resilience.cache.*`, `security.max_query_chars`, `security.rate_limit.*`), missing keys, boolean rejection on ints/floats, strict bool parsing for `cache.enabled`/`rate_limit.enabled`, non-finite float rejection, and cross-field `max_delay_seconds >= base_delay_seconds` naming both keys and origins without leaking rejected values.
-  - [ ] GREEN: `load_settings()` passes all unit tests; `tests/unit/conftest.py` updated with all new defaults.
+  - [x] RED: tests fail for every new/updated setting in `S1.1` (`retrieval.bge_m3_min_score=0.66`, `generation.prompt_version`, `budget.warn_threshold_ratio`, `resilience.retry.*`, `resilience.circuit_breaker.*`, `resilience.cache.*`, `security.max_query_chars`, `security.rate_limit.*`), missing keys, boolean rejection on ints/floats, strict bool parsing for `cache.enabled`/`rate_limit.enabled`, non-finite float rejection, and cross-field `max_delay_seconds >= base_delay_seconds` naming both keys and origins without leaking rejected values.
+  - [x] GREEN: `load_settings()` passes all unit tests; `tests/unit/conftest.py` updated with all new defaults.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Domain errors, `CachedAnswer`, `AnswerResult` fields, & `ResponseCache` protocol
 - **Covers Spec IDs:** `S2.1`

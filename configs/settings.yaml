@@ -18,7 +18,7 @@ retrieval:
   mode: hybrid
   top_k: 5
   min_score: 0.80
-  bge_m3_min_score: 0.50
+  bge_m3_min_score: 0.66
   rrf_k: 60
   prefetch_limit: 20
   reranker:
@@ -29,6 +29,7 @@ retrieval:
     min_score: 0.50
 generation:
   model: claude-haiku-5-5
+  prompt_version: v1
   api_base_url: https://api.anthropic.com
   api_version: "2023-06-01"
   timeout_seconds: 30
@@ -38,3 +39,25 @@ budget:
   ledger_path: .rag/cost_ledger.jsonl
   max_budget_usd: 5.0
   max_cost_per_query_usd: 0.05
+  warn_threshold_ratio: 0.80
+resilience:
+  retry:
+    max_attempts: 3
+    base_delay_seconds: 0.5
+    max_delay_seconds: 8.0
+    jitter_ratio: 0.25
+  circuit_breaker:
+    failure_threshold: 3
+    recovery_timeout_seconds: 30.0
+    half_open_max_calls: 1
+  cache:
+    enabled: true
+    path: .rag/response_cache.sqlite3
+    ttl_seconds: 86400
+    max_entries: 1000
+security:
+  max_query_chars: 2000
+  rate_limit:
+    enabled: true
+    max_requests: 30
+    window_seconds: 60.0
