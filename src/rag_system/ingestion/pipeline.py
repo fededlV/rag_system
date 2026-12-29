@@ -50,20 +50,27 @@ def ingest(
     tokenizer: Tokenizer,
     embedder: Embedder,
     store: VectorStore,
+    recreate: bool = False,
 ) -> IngestionReport:
     """Index the corpus. Everything that can be checked is checked before the first write."""
     corpus = _split_corpus(corpus_dir, chunking, tokenizer, embedder, store)
-    stored = store.point_ids()
-    removed = sorted(stored.keys() - corpus.keys())
-    changed = [
-        doc_id
-        for doc_id, chunks in corpus.items()
-        if stored.get(doc_id) != frozenset(chunk.chunk_id for chunk in chunks)
-    ]
-
-    if changed:
+    if recreate:
         embedder.load()
-    store.prepare()
+        store.recreate()
+        stored: Mapping[str, frozenset[object]] = {}
+        removed: list[str] = []
+        changed = list(corpus.keys())
+    else:
+        stored = store.point_ids()
+        removed = sorted(stored.keys() - corpus.keys())
+        changed = [
+            doc_id
+            for doc_id, chunks in corpus.items()
+            if stored.get(doc_id) != frozenset(chunk.chunk_id for chunk in chunks)
+        ]
+        if changed:
+            embedder.load()
+        store.prepare()
     if removed:
         store.delete(removed)
     for doc_id in changed:

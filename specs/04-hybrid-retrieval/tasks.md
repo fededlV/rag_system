@@ -84,12 +84,12 @@
 - **Dependencies:** `T5a`
 - **Route:** `worker`
 - **Risk Tier:** `high (ingestion/pipeline.py)`
-- **Target Modules / Files:** `src/rag_system/ingestion/pipeline.py`, `tests/unit/test_ingestion_pipeline.py`
+- **Target Modules / Files:** `src/rag_system/ingestion/pipeline.py`, `tests/unit/test_pipeline.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `ingest(..., recreate=True)` validating corpus and calling `embedder.load()` unconditionally BEFORE `store.recreate()`, asserting zero deletions on `CorpusError` or `ModelFilesError`, running `ingest()` followed by `ingest(recreate=True)` on an unchanged corpus and asserting `store.point_ids()` equals the full expected ID set with `added == len(corpus)`, `unchanged == 0`, `embedded == chunks`, and verifying incremental repair after an interrupted recreate.
-  - [ ] GREEN: `ingest(..., recreate=False)` passes all unit tests.
+  - [x] RED: tests fail for `ingest(..., recreate=True)` validating corpus and calling `embedder.load()` unconditionally BEFORE `store.recreate()`, asserting zero deletions on `CorpusError` or `ModelFilesError`, running `ingest()` followed by `ingest(recreate=True)` on an unchanged corpus and asserting `store.point_ids()` equals the full expected ID set with `added == len(corpus)`, `unchanged == 0`, `embedded == chunks`, and verifying incremental repair after an interrupted recreate.
+  - [x] GREEN: `ingest(..., recreate=False)` passes all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Decoupled ONNX cross-encoder reranker (`reranker.py`)
 - **Covers Spec IDs:** `S6.1`
