@@ -90,12 +90,54 @@ Measured on a 2-core / 4-thread Intel i3-10110U CPU against local Qdrant `1.20.4
 | `retrieval.rrf_k` | `60` | `RAG_RETRIEVAL__RRF_K` |
 | `retrieval.prefetch_limit` | `20` | `RAG_RETRIEVAL__PREFETCH_LIMIT` |
 | `retrieval.min_score` | `0.80` | `RAG_RETRIEVAL__MIN_SCORE` (`e5-small` dense gate) |
-| `retrieval.bge_m3_min_score` | `0.50` | `RAG_RETRIEVAL__BGE_M3_MIN_SCORE` (`bge-m3` dense gate) |
+| `retrieval.bge_m3_min_score` | `0.66` | `RAG_RETRIEVAL__BGE_M3_MIN_SCORE` (`bge-m3` calibrated dense gate) |
 | `retrieval.reranker.enabled` | `false` | `RAG_RETRIEVAL__RERANKER__ENABLED` (`true` \| `false`) |
 | `retrieval.reranker.model` | `mmarco-minilm` | `RAG_RETRIEVAL__RERANKER__MODEL` |
 | `retrieval.reranker.candidates` | `15` | `RAG_RETRIEVAL__RERANKER__CANDIDATES` |
 | `retrieval.reranker.timeout_seconds` | `2.0` | `RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS` |
 | `retrieval.reranker.min_score` | `0.50` | `RAG_RETRIEVAL__RERANKER__MIN_SCORE` |
+
+### Phase 5 Resilience, Guardrails, Response Cache, & Calibrated Abstention
+
+Phase 5 hardens generation and operations ([ADR-0005](docs/adr/0005-resilience-cache-guardrails-and-prompt-versioning.md)):
+
+- **Commands:**
+  - `uv run rag eval-abstention [--split all|calibration|report] [--threshold FLOAT] [--json]` — offline (`$0`) evidence-gate abstention accuracy, false-abstention rate, score ranges, and RBAC leak verification.
+  - `uv run rag budget [--json]` — inspect cumulative spend, remaining budget, warning threshold (`80%` default), and call counts without requiring `ANTHROPIC_API_KEY`.
+  - `uv run rag ask "<question>" [--no-cache]` — runs query sanitization (`security.max_query_chars=2000` default) and ES/EN prompt-injection blocking before Qdrant/LLM calls, looks up the SQLite cache before loading ONNX weights on hits, and shows `cached=true` / `WARNING budget>=80%` when applicable.
+- **Retry & Circuit Breaker Policy:** retries with exponential backoff + jitter (respecting `Retry-After`) only on `429`, `500`, `503`, `529`, `ConnectError`, and `ConnectTimeout`. Ambiguous gateway/post-send faults (`502`, `504`, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) are never retried and record `estimated: true` in the cost ledger. An in-process thread-safe `CircuitBreaker` fails fast when open and releases half-open slots on neutral/local errors.
+- **Role-Partitioned SQLite Cache (`.rag/response_cache.sqlite3`, `0o600`):** keyed by SHA-256 across 17 dimensions (`role`, NFC `query_hash`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, retrieval/reranker settings, `as_of_date`). Raw queries are never stored. **Responses backed by `hr_confidential` chunks, `degraded=true` results, and post-LLM abstentions are never persisted to disk.** Cache I/O errors fail open with `degraded=true`.
+
+#### Phase 5 Measured Evidence-Gate Abstention (`bge-m3` hybrid, `threshold=0.66`, `$0` LLM cost)
+
+| Split | Cases | `abstention_accuracy` | `false_abstentions` | `false_abstention_rate` | `overall_gate_accuracy` | `rbac_leaks` | Answerable Scores | Abstain Scores |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| `calibration` | 16 | `1.0000` (4/4) | `0/12` | `0.0000` | `1.0000` | `0` | `[0.6897, 0.7543]` | `[0.5952, 0.6386]` |
+| `report` | 32 | `1.0000` (10/10) | `2/22` | `0.0909` | `0.9375` | `0` | `[0.6087, 0.7713]` | `[0.3601, 0.6227]` |
+
+All 3 literal off-topic `admin` queries are also rejected by the `0.66` gate (`model`-marked integration test).
+
+#### Phase 5 Settings (`configs/settings.yaml`)
+
+| Key | Default | Env Override |
+| :--- | :--- | :--- |
+| `generation.prompt_version` | `v1` | `RAG_GENERATION__PROMPT_VERSION` |
+| `budget.warn_threshold_ratio` | `0.80` | `RAG_BUDGET__WARN_THRESHOLD_RATIO` |
+| `resilience.retry.max_attempts` | `3` | `RAG_RESILIENCE__RETRY__MAX_ATTEMPTS` |
+| `resilience.retry.base_delay_seconds` | `0.5` | `RAG_RESILIENCE__RETRY__BASE_DELAY_SECONDS` |
+| `resilience.retry.max_delay_seconds` | `8.0` | `RAG_RESILIENCE__RETRY__MAX_DELAY_SECONDS` |
+| `resilience.retry.jitter_ratio` | `0.25` | `RAG_RESILIENCE__RETRY__JITTER_RATIO` |
+| `resilience.circuit_breaker.failure_threshold` | `3` | `RAG_RESILIENCE__CIRCUIT_BREAKER__FAILURE_THRESHOLD` |
+| `resilience.circuit_breaker.recovery_timeout_seconds` | `30.0` | `RAG_RESILIENCE__CIRCUIT_BREAKER__RECOVERY_TIMEOUT_SECONDS` |
+| `resilience.circuit_breaker.half_open_max_calls` | `1` | `RAG_RESILIENCE__CIRCUIT_BREAKER__HALF_OPEN_MAX_CALLS` |
+| `resilience.cache.enabled` | `true` | `RAG_RESILIENCE__CACHE__ENABLED` |
+| `resilience.cache.path` | `.rag/response_cache.sqlite3` | `RAG_RESILIENCE__CACHE__PATH` |
+| `resilience.cache.ttl_seconds` | `86400` | `RAG_RESILIENCE__CACHE__TTL_SECONDS` |
+| `resilience.cache.max_entries` | `1000` | `RAG_RESILIENCE__CACHE__MAX_ENTRIES` |
+| `security.max_query_chars` | `2000` | `RAG_SECURITY__MAX_QUERY_CHARS` |
+| `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` |
+| `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` |
+| `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` |
 
 ## Development
 

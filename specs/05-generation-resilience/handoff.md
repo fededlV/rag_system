@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5`, `T6a`, `T6b`, `T7`, `T8`, `T9a`, `T9b`, `T9c`, `T10`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5`, `T6a`, `T6b`, `T7`, `T8`, `T9a`, `T9b`, `T9c`, `T10`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -45,6 +45,13 @@
   - `S6.1` (`T3`/`T7`): include a cache schema/format version constant (`CACHE_SCHEMA_VERSION`) in `build_cache_key` and pin `build_user_content` output in a golden unit test so layout changes cannot silently serve stale cached answers.
   - `S7.1` / `S7.2` (`T9a`/`T9b`): return `None` (`null` in JSON) for `abstention_accuracy` / `false_abstention_rate` when a split denominator is `0` (avoiding `ZeroDivisionError`), apply `--threshold` to override the active evidence gate threshold (both dense and reranker when reranker is enabled), and reuse `retrieval_runner.py`'s exact `rbac_leaks` definition (access-level violations + gold docs leaked on `rbac_denied` cases).
   - `tasks.md`: pre-authorize splitting `T5` (`T5a` protocol/prompt_version, `T5b` retry/breaker), `T9b` (`eval-abstention` vs `budget`), and `T9c` (`rag ask` reorder/cache vs output/errors) if any slice approaches 400 authored lines.
+- **Approval (2026-12-29):** Human approved `05-generation-resilience` (`$0` LLM cost).
+- **Build evidence (`antigravity`, 2026-12-29, `$0.00` Anthropic API cost):**
+  - Completed `T1`–`T10` in reviewable TDD vertical slices applying all 12 Round 2 clarifications (`dense.get_encoder_config` + `model_files.get_spec`, `RAG_EMBEDDING__MODEL=e5-small` in `test_ask_e2e.py`, exhaustive `try/finally` breaker table, `502`/`504` `estimated=True` on default constructor, shared `build_cached_answer_result` + `cache_degraded`, 4 enumerated ES/EN injection rule families with `0` hits across all 76 `knowledge-base/` docs and `0` false positives across all 48 `evals/dataset.jsonl` cases, generation-aware `CircuitBreaker`, `RAG_SECURITY__MAX_QUERY_CHARS=20000` in 512-token boundary test, `check_writable()` preserved in step 5, `CACHE_SCHEMA_VERSION` + golden `build_user_content` test, zero-denominator `None` in abstention evaluator).
+  - **Offline evidence-gate calibration & single `report` run (`bge-m3` hybrid, `threshold=0.66`, `$0` LLM cost):**
+    - `calibration` (`16` cases): `abstention_accuracy=1.0000 (4/4)`, `false_abstentions=0/12 (0.0000)`, `overall_gate_accuracy=1.0000`, `rbac_leaks=0`, `answerable=[0.6897, 0.7543]`, `abstain=[0.5952, 0.6386]`.
+    - `model`-marked integration test (`tests/integration/test_resilience_e2e.py`): `2/2` passed in `9.13 s` (including `3/3` off-topic `admin` rejections and `16/16` calibration gate).
+    - `report` (`32` cases, single run after freezing `0.66`): `abstention_accuracy=1.0000 (10/10 >= 0.90)`, `false_abstentions=2/22 (0.0909 <= 0.10)`, `overall_gate_accuracy=0.9375`, `rbac_leaks=0`, `answerable=[0.6087, 0.7713]`, `abstain=[0.3601, 0.6227]`. All pre-registered targets met -> `ADR-0005` marked `Accepted`.
 
 ---
 
