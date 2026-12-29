@@ -289,3 +289,59 @@ def test_eval_retrieval_supports_high_k_rejects_dense_rerank_and_exits_1_on_rera
     )
     assert failed.exit_code == 1
     assert "missing reranker" in failed.stderr
+
+    # Verify --embedder routing, header, WARNING degraded_count, and successful --rerank --json.
+    from rag_system.domain.errors import RerankerError
+
+    seen_models: list[str] = []
+
+    def tracking_encoder(
+        _c: Path, model_key: str = "e5-small"
+    ) -> tuple[FakeTokenizer, FakeEmbedder]:
+        seen_models.append(model_key)
+        return FakeTokenizer(), FakeEmbedder()
+
+    monkeypatch.setattr(cli_main, "_create_encoder", tracking_encoder)
+    monkeypatch.setattr(
+        cli_main,
+        "_create_reranker",
+        lambda _c, _m: FakeReranker(rerank_error=RerankerError("reranker timed out")),
+    )
+    degraded = RUNNER.invoke(
+        cli_main.app,
+        [
+            "eval-retrieval",
+            "--dataset",
+            str(dataset),
+            "--split",
+            "calibration",
+            "--embedder",
+            "bge-m3",
+            "--rerank",
+        ],
+    )
+    assert degraded.exit_code == 0, degraded.stderr
+    assert seen_models == ["bge-m3"]
+    assert "mode=hybrid embedder=bge-m3 rerank=true" in degraded.stdout
+    assert "WARNING degraded_count=3" in degraded.stdout
+
+    monkeypatch.setattr(cli_main, "_create_reranker", lambda _c, _m: FakeReranker())
+    ok_rerank = RUNNER.invoke(
+        cli_main.app,
+        [
+            "eval-retrieval",
+            "--dataset",
+            str(dataset),
+            "--split",
+            "calibration",
+            "--embedder",
+            "bge-m3",
+            "--rerank",
+            "--json",
+        ],
+    )
+    assert ok_rerank.exit_code == 0, ok_rerank.stderr
+    payload = json.loads(ok_rerank.stdout)
+    assert payload["embedder"] == "bge-m3"
+    assert payload["rerank"] is True
+    assert payload["splits"]["calibration"]["degraded_count"] == 0

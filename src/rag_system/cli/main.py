@@ -411,7 +411,7 @@ def ask_question(
         typer.Option("--json", help="Print the response as a single JSON object."),
     ] = False,
 ) -> None:
-    """Answer a question with role-filtered dense search, native citations, and budget guard."""
+    """Answer a question with role-filtered retrieval, native citations, and budget guard."""
     # Step 1: CLI arguments.
     if not question.strip():
         _fail_invalid("question must not be blank")

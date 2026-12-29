@@ -193,7 +193,7 @@ All were checked on 2026-12-28 against `main` (`e614d90`) and local Qdrant `1.20
     - Resolves `embedder_key = embedder or settings.embedding.model`, builds `(tokenizer, embedder)` and `QdrantStore(client, settings.qdrant, dimension=embedder.dimension, collection_slug=embedder.collection_slug)`, and calls `ingest(..., recreate=recreate)` so corpus validation and `embedder.load()` complete BEFORE any deletion (`S5.1`).
     - Prints counts, contract coverage, `collection=...`, `embedding_model=...`, and `index_version=...`.
     - On `KeyboardInterrupt` or unexpected `Exception`, `rag reindex` prints a recovery message naming `rag reindex --embedder <key>` (without `--recreate`), never `rag ingest`.
-    - `rag ingest` respects `settings.embedding.model` (default `e5-small`). Invalid `--embedder` exits `2`; `CorpusError`/`ModelFilesError`/`VectorStoreError` exits `1` (with zero deletions on corpus/model failure).
+    - `rag ingest` respects `settings.embedding.model` (default `bge-m3` per `S1.1`). Invalid `--embedder` exits `2`; `CorpusError`/`ModelFilesError`/`VectorStoreError` exits `1` (with zero deletions on corpus/model failure).
 - **`S8.3` (`rag eval-retrieval` multi-mode, latency, & reranker load):**
   - **Given:** `rag eval-retrieval [--dataset ...] [--split all|calibration|report] [--k 5] [--mode dense|hybrid] [--embedder e5-small|bge-m3] [--rerank/--no-rerank] [--json]`.
   - **When:** invoked (`$0` LLM calls; does not require `ANTHROPIC_API_KEY`).
