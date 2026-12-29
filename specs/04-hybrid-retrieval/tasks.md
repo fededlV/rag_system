@@ -170,11 +170,11 @@
 - **Risk Tier:** `high (shared configuration schema, real-model verification)`
 - **Target Modules / Files:** `configs/settings.yaml`, `README.md`, `specs/04-hybrid-retrieval/handoff.md`, `docs/adr/0004-hybrid-retrieval-multi-model-and-reranker.md`
 - **Acceptance Criteria:**
-  - [ ] Run `rag reindex --embedder bge-m3`, evaluate all 4 configurations on `calibration` first (`$0` LLM cost, including a `TIMEOUT_SECONDS=15.0` quality-only reranker run if `2.0 s` degrades), and measure top-1 `calibration` scores (12 answerable, 4 in-domain abstain, 3 off-topic) for `bge-m3` dense and `mmarco-minilm` reranker sigmoid.
-  - [ ] Apply the `S9.2` selection rules strictly on `calibration`: if `e5-small` hybrid misses its gate, revert `retrieval.mode` to `dense`, record numbers, and stop for human decision; update `configs/settings.yaml` only if a candidate meets every `S9.2` criterion (including evidence-gate separation).
-  - [ ] Freeze defaults, run `--split report` once across configurations, record exact tables in `handoff.md` and `README.md`, and mark `ADR-0004` `Accepted`.
+  - [x] Run `rag reindex --embedder bge-m3`, evaluate all 4 configurations on `calibration` first (`$0` LLM cost, including a `TIMEOUT_SECONDS=15.0` quality-only reranker run if `2.0 s` degrades), and measure top-1 `calibration` scores (12 answerable, 4 in-domain abstain, 3 off-topic) for `bge-m3` dense and `mmarco-minilm` reranker sigmoid.
+  - [x] Apply the `S9.2` selection rules strictly on `calibration`: if `e5-small` hybrid misses its gate, revert `retrieval.mode` to `dense`, record numbers, and stop for human decision; update `configs/settings.yaml` only if a candidate meets every `S9.2` criterion (including evidence-gate separation).
+  - [x] Freeze defaults, run `--split report` once across configurations, record exact tables in `handoff.md` and `README.md`, and mark `ADR-0004` `Accepted`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11b`: Hybrid, reindex, and evidence-gate integration tests (Qdrant + `model`-marked)
 - **Covers Spec IDs:** `S9.1`, `S9.2`

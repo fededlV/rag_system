@@ -413,7 +413,7 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.corpus_dir == Path("knowledge-base")
     assert settings.chunking.max_tokens == 400
     assert settings.chunking.overlap_tokens == 40
-    assert settings.embedding.model == "e5-small"
+    assert settings.embedding.model == "bge-m3"
     assert settings.embedding.cache_dir == Path(".models")
     assert settings.qdrant.collection_prefix == "insurellm"
     assert settings.retrieval.mode == "hybrid"

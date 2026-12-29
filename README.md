@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 3 (walking skeleton). `rag ask` answers Spanish and English questions with role-filtered dense search, native Anthropic citations, fail-closed abstention, and a hard USD budget cap. `rag eval-retrieval` measures deterministic IR metrics at `$0` LLM cost.
+> **Status:** Phase 4 (hybrid retrieval). `rag ask` answers Spanish and English questions using bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, optional decoupled reranker (`mmarco-minilm`, disabled by default), native Anthropic citations, fail-closed abstention, and a hard USD budget cap. `rag reindex` and `rag eval-retrieval` support side-by-side multi-model indexing and offline `$0` IR + latency benchmarks.
 
 ## Goals
 
@@ -22,7 +22,7 @@ docker compose up -d --wait
 make doctor
 ```
 
-`make doctor` prints one `OK` line each for Python, the configuration, and Qdrant. If port `6333` is in use, change both `QDRANT_HOST_PORT` and `RAG_QDRANT__URL` in `.env`.
+`make doctor` prints one `OK` line each for Python (`3.12`), the configuration, and Qdrant (`>= 1.16.0`, required for configurable RRF `k`). If port `6333` is in use, change both `QDRANT_HOST_PORT` and `RAG_QDRANT__URL` in `.env`.
 
 `docker compose down` stops Qdrant and keeps its data.
 
@@ -31,13 +31,13 @@ make doctor
 After the quickstart:
 
 ```bash
-uv run rag download-models
-uv run rag ingest
+uv run rag download-models --model all
+uv run rag reindex --embedder bge-m3
 ```
 
-`rag download-models` downloads the embedding model once (about 490 MB) to `.models/` and verifies its hashes. Among the offline commands, it is the only one that contacts Hugging Face (`rag ask` contacts the Anthropic Messages API).
+`rag download-models` downloads pinned ONNX weights to `.models/<revision>/` and verifies their SHA-256 digests (`--model e5-small|bge-m3|mmarco-minilm|all`; without `--model`, it downloads `embedding.model`, plus `retrieval.reranker.model` when `retrieval.reranker.enabled` is `true`). Among the offline commands, it is the only one that contacts Hugging Face (`rag ask` contacts the Anthropic Messages API).
 
-`rag ingest` indexes the 76 documents. The first run takes about a minute and a half on a CPU with 4 cores. Later runs process only the documents that changed, and an interrupted run is completed by the next one. The report shows the counts, the collection, and the index version.
+`rag ingest` indexes the 76 documents into the collection for `embedding.model` (`insurellm_bge_m3_1024` by default, or `insurellm_multilingual_e5_small_384` for `e5-small`). Use `rag reindex --embedder <e5-small|bge-m3> [--recreate]` to index a specific model's collection side-by-side without overwriting others (`--recreate` validates the corpus and loads the model before deleting). Later runs process only changed documents, and an interrupted run is completed by re-running `rag reindex --embedder <key>` without `--recreate`.
 
 The local Qdrant has no authentication, and the index contains the restricted documents. Keep its port on the loopback address.
 
@@ -56,9 +56,28 @@ uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 20
 
 ```bash
 uv run rag eval-retrieval --split all --k 5
+uv run rag eval-retrieval --split calibration --k 5 --mode dense --embedder e5-small --no-rerank
+uv run rag eval-retrieval --split calibration --k 5 --mode hybrid --embedder bge-m3 --no-rerank
 ```
 
-This evaluates `calibration` and `report` separately against `evals/dataset.jsonl` and exits non-zero if any RBAC leak occurs or the index is empty.
+This evaluates `calibration` and `report` separately against `evals/dataset.jsonl`, reports `p50_ms`/`p95_ms`/`degraded_count`, and exits non-zero if any RBAC leak occurs or the index is empty.
+
+### Phase 4 Measured Retrieval Comparison (`k=5`, `0` RBAC leaks across all runs)
+
+Measured on a 2-core / 4-thread Intel i3-10110U CPU against local Qdrant `1.20.4` (`$0` LLM cost):
+
+| Configuration | Split | Recall@5 | EN | ES | `recall_gap` | MRR | nDCG@5 | p50 ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `e5-small` dense (Phase 3) | `calibration` | `0.8750` | `0.8167` | `0.9333` | `0.1167` | `0.9028` | `0.8467` | `25.1` | `34.6` |
+| `e5-small` hybrid (BM25 + RRF `k=60`) | `calibration` | `0.9000` | `0.9000` | `0.9000` | `0.0000` | `0.9583` | `0.8724` | `34.3` | `43.9` |
+| **`bge-m3` hybrid (default)** | `calibration` | `0.8833` | `0.8667` | `0.9000` | `0.0333` | `0.9167` | `0.8595` | `138.5` | `183.8` |
+| `e5-small` hybrid + `mmarco-minilm` (15s quality-only) | `calibration` | `0.9167` | `0.9333` | `0.9000` | `0.0333` | `0.9028` | `0.8651` | `4729.0` | `6209.6` |
+| `e5-small` dense (Phase 3) | `report` | `0.9545` | `0.9545` | `0.9545` | `0.0000` | `0.9432` | `0.9319` | `22.6` | `32.1` |
+| `e5-small` hybrid (BM25 + RRF `k=60`) | `report` | `0.9318` | `1.0000` | `0.8636` | `0.1364` | `0.9318` | `0.9110` | `35.9` | `58.9` |
+| **`bge-m3` hybrid (default)** | `report` | **`1.0000`** | `1.0000` | `1.0000` | **`0.0000`** | **`0.9773`** | **`0.9628`** | `145.4` | `202.9` |
+| `e5-small` hybrid + `mmarco-minilm` (15s quality-only) | `report` | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `1.0000` | `0.9927` | `4296.3` | `5394.5` |
+
+`bge-m3` INT8 hybrid is the default (`configs/settings.yaml`): it meets every retrieval and evidence-gate criterion on both splits with `p95 ~ 200 ms`, while the cross-encoder reranker (`mmarco-minilm`) stays disabled by default because its CPU latency (`4.3–6.2 s`) exceeds the `2.0 s` interactive timeout.
 
 ## Development
 

@@ -8,7 +8,7 @@ chunking:
   overlap_tokens: 40
 # `rag download-models` stores the model files here.
 embedding:
-  model: e5-small
+  model: bge-m3
   cache_dir: .models
 qdrant:
   url: http://127.0.0.1:6333

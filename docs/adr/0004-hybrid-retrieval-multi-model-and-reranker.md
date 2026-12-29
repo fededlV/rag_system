@@ -1,6 +1,6 @@
 # ADR-0004: Hybrid Retrieval (BM25 + RRF), Offline ES→EN Query Expansion, Multi-Model ONNX Registry, and Optional Cross-Encoder Reranker
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Related Spec:** `specs/04-hybrid-retrieval/spec.md`
 
@@ -24,7 +24,7 @@ Phase 4 must add hybrid retrieval (Dense + BM25 + explicit RRF), bilingual ES→
 
 1. **LLM-based ES→EN query translation (Haiku 5.5):** Higher linguistic flexibility, but adds network latency and API cost on every Spanish query and breaks `$0` offline reproducibility for `rag eval-retrieval`. Rejected for Phase 4.
 2. **Separate dense and sparse RPCs fused in Python:** Avoids Qdrant's Query API, but doubles network round-trips and risks reading inconsistent snapshots across calls. Rejected in favor of Qdrant's native `Prefetch` + `RrfQuery`.
-3. **Unquantized FP32 `bge-m3` (~2.27 GB) and `bge-reranker-v2-m3` (~2.27 GB):** Prohibitively heavy in RAM and CPU latency on a 4-core laptop without GPU. INT8/QUINT8 ONNX variants reduce disk/memory footprint by ~4x while keeping zero new Python dependencies.
+3. **Unquantized FP32 `bge-m3` (~2.27 GB) and `bge-reranker-v2-m3` (~2.27 GB):** Prohibitively heavy in RAM and CPU latency on a 2-core / 4-thread laptop without GPU. INT8/QUINT8 ONNX variants reduce disk/memory footprint by ~4x while keeping zero new Python dependencies.
 4. **Enabling the reranker by default:** Violates `docs/ARCHITECTURE.md` section 3 ("activado solo si demuestra mejora medible"). Keeping it opt-in with graceful degradation ensures safe defaults.
 
 ## Consequences
