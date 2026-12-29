@@ -58,6 +58,10 @@
   - Fixed Blocking 1 (`S6.2`): validated `UUID(_require_str(item["chunk_id"]))` in `cache.py:_deserialize`, caught `RecursionError` in `SqliteResponseCache.get`, closed SQLite connection on schema-creation failure in `_connect`, and added unit tests for non-string `chunk_id`, missing field, and wrong field type.
   - Fixed Blocking 2 (`S6.3`, `S7.1`, `S7.2`): added `set_error` (`sqlite3.OperationalError` + `OSError`) fail-open tests on both answer and pre-LLM abstention paths, malicious-chunk injection scan + `ask.cache_hit` log assertions in `test_generation_service.py`, leaky-store RBAC leak detection test in `test_abstention.py`, and CLI RBAC leak / runtime error / invalid dataset exit-code tests in `test_eval_abstention_command.py`.
   - Fixed all 6 NonBlocking findings: added parametrized `500`/`529`/`ConnectError` retry + `resilience.retry` log + mid-retry budget exhaustion tests in `test_anthropic_client_errors.py`; added unwritable cache dir + malformed cache row CLI tests in `test_ask_command.py`; added `CircuitBreaker` open/half-open/closed recovery E2E test in `test_resilience_e2e.py`; added numeric `RateLimitError.retry_after` attribute; updated `README.md` status banner + zero-API-key command list + unlisted-`5xx` documentation across `README.md`/`docs/ARCHITECTURE.md`/`ADR-0005`; fixed `1/1` model test count and captured exact `rag eval-abstention` output in `handoff.md`.
+- **Audit round 2 (claude): `FAIL` (2 Blocking, 6 NonBlocking; 18/20 criteria met, 0 functional defects) — all 8 findings fixed:**
+  - Fixed Blocking 1 (`S6.2`): added `test_sqlite_cache_get_deletes_expired_row_without_intervening_set` exercising `cache.get()` expiry deletion directly at `clock() == expires_at` with no intervening `set()`, verified via direct SQLite `COUNT(*) == 0`.
+  - Fixed Blocking 2 (`S7.3`): added `test_budget_command_exits_2_on_invalid_pricing_or_config` covering `RAG_BUDGET__PRICING_FILE` and `RAG_LOG_LEVEL=INVALID` exit `2` paths.
+  - Fixed all 6 NonBlocking findings: added spy-breaker parametrized test across `502`/`ReadTimeout`/`malformed_200`/`LocalProtocolError`/`ProxyError`/`pre_ledger_err`/`post_ledger_err` in `test_anthropic_client_errors.py`; added `degraded_count` and `reranker_min_score` tests in `test_abstention.py`; updated `docs/ARCHITECTURE.md` line 164 cache-key description (Spanish, linking `ADR-0005`); noted Phase 7 API wiring for `security.rate_limit.*` in `README.md`; committed all fixes BEFORE running final `make scan` + `tests/unit` timing + full verification.
 
 ---
 
@@ -67,6 +71,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | claude | opus | cf2db10c-bde4-4bc9-a277-560d291757b9 | - | 2026-12-29 |
 | audit-r1 | claude | opus | ea7dd89f-0ebf-435a-ac4d-639f1c83afb6 | - | 2026-12-29 |
+| audit-r2 | claude | opus | 229a01ed-16d4-4a8c-afe5-ab17020d44f7 | - | 2026-12-29 |
 
 ---
 
@@ -76,3 +81,4 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |

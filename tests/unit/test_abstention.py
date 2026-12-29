@@ -132,3 +132,42 @@ def test_evaluate_abstention_detects_access_level_and_rbac_denied_gold_leaks() -
         [denied_case], retriever=retriever, top_k=5, threshold=0.66, split="calibration"
     )
     assert report.rbac_leaks == 2
+
+
+def test_evaluate_abstention_tracks_degraded_reranker_and_reranker_min_score() -> None:
+    from rag_system.domain.errors import RerankerError
+    from tests.fakes import FakeReranker
+
+    store = MemoryStore()
+    c_pub = make_chunk("products/Carllm.md", text="Pricing", access_level="public")
+    emb = FakeEmbedder()
+    store.add([c_pub], emb.embed_passages([c_pub.indexed_text]))
+    case = _case("a1", role=Role.VIEWER, expected_behavior="answer")
+
+    # Failing reranker increments degraded_count.
+    deg_ret = HybridRetriever(
+        emb, store, mode="hybrid", reranker=FakeReranker(rerank_error=RerankerError("timeout"))
+    )
+    [deg_rep] = evaluate_abstention(
+        [case],
+        retriever=deg_ret,
+        top_k=5,
+        threshold=0.0,
+        reranker_min_score=0.50,
+        split="calibration",
+    )
+    assert deg_rep.degraded_count == 1
+    assert deg_rep.true_answers == 1
+
+    # Working reranker uses reranker_min_score (0.95 > fake score 0.85 -> false abstention).
+    ok_ret = HybridRetriever(emb, store, mode="hybrid", reranker=FakeReranker())
+    [rr_rep] = evaluate_abstention(
+        [case],
+        retriever=ok_ret,
+        top_k=5,
+        threshold=0.0,
+        reranker_min_score=0.95,
+        split="calibration",
+    )
+    assert rr_rep.degraded_count == 0
+    assert rr_rep.false_abstentions == 1
