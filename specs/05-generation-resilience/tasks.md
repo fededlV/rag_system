@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (generation/anthropic_client.py, domain/ports.py, cost control)`
 - **Target Modules / Files:** `src/rag_system/domain/ports.py`, `src/rag_system/generation/anthropic_client.py`, `tests/fakes.py`, `tests/unit/test_ports.py`, `tests/unit/test_anthropic_client.py`, `tests/unit/test_anthropic_client_errors.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `LLMClient.prompt_version` on `AnthropicClient` and `FakeLLMClient`; single `allow_request()` per attempt; retry on `429`/`500`/`503`/`529`/`ConnectError`/`ConnectTimeout` with `Retry-After` and zero estimated ledger entries; no retry + `estimated: true` on `502`/`504`/`ReadTimeout`/`WriteTimeout`/`ReadError`/`RemoteProtocolError`/malformed `200 OK`; budget re-check before each retry; circuit breaker open rejection (`CircuitOpenError`, zero HTTP calls), half-open recovery, and **half-open `release()` on `BudgetExceededError`, `400`, `401`, and `KeyboardInterrupt` admitting the next call**.
-  - [ ] GREEN: `AnthropicClient` and `LLMClient` protocol pass all unit and contract tests with `$0` paid calls (`<= 400` authored lines).
+  - [x] RED: tests fail for `LLMClient.prompt_version` on `AnthropicClient` and `FakeLLMClient`; single `allow_request()` per attempt; retry on `429`/`500`/`503`/`529`/`ConnectError`/`ConnectTimeout` with `Retry-After` and zero estimated ledger entries; no retry + `estimated: true` on `502`/`504`/`ReadTimeout`/`WriteTimeout`/`ReadError`/`RemoteProtocolError`/malformed `200 OK`; budget re-check before each retry; circuit breaker open rejection (`CircuitOpenError`, zero HTTP calls), half-open recovery, and **half-open `release()` on `BudgetExceededError`, `400`, `401`, and `KeyboardInterrupt` admitting the next call**.
+  - [x] GREEN: `AnthropicClient` and `LLMClient` protocol pass all unit and contract tests with `$0` paid calls (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6a`: Input/chunk guardrails, PII redaction, & query hashing (`security/guardrails.py`)
 - **Covers Spec IDs:** `S5.1`, `S5.2`

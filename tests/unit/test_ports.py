@@ -241,6 +241,7 @@ def test_generation_types_are_immutable_and_hide_text_in_repr() -> None:
 
 def test_llm_client_and_tokenizer_ports_expose_expected_signatures() -> None:
     assert "count_query_input" in dir(Tokenizer)
+    assert "prompt_version" in dir(LLMClient)
     assert list(inspect.signature(LLMClient.generate).parameters) == [
         "self",
         "question",

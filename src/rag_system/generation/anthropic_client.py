@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import random
+import time
+from collections.abc import Callable, Sequence
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
 from rag_system.domain.errors import CostLedgerError, GenerationError
 from rag_system.domain.models import Chunk, GenerationResponse, RawCitation, TokenUsage
-from rag_system.generation.prompts import build_system_prompt, build_user_content
+from rag_system.generation.prompts import (
+    DEFAULT_PROMPT_VERSION,
+    build_system_prompt,
+    build_user_content,
+    get_prompt,
+)
+from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.policies import CircuitBreaker, RetryPolicy, parse_retry_after
 
+_LOGGER = get_logger("rag_system.generation.anthropic_client")
 _INPUT_ESTIMATE_ALLOWANCE = 512
-_PRE_SEND_ERRORS = (
-    httpx.ConnectError,
-    httpx.ConnectTimeout,
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 503, 529})
+_RETRY_AFTER_STATUS_CODES = frozenset({429, 503})
+_RETRYABLE_PRE_SEND_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
+_NEUTRAL_PRE_SEND_ERRORS = (
     httpx.LocalProtocolError,
     httpx.UnsupportedProtocol,
     httpx.ProxyError,
@@ -25,7 +36,7 @@ _PRE_SEND_ERRORS = (
 
 
 class AnthropicClient:
-    """`LLMClient` implementation over `POST /v1/messages` using `httpx` (`ADR-0003`)."""
+    """`LLMClient` over `POST /v1/messages` using `httpx` (`ADR-0003`, `ADR-0005`)."""
 
     def __init__(
         self,
@@ -37,20 +48,35 @@ class AnthropicClient:
         timeout_seconds: float,
         max_output_tokens: int,
         cost_guard: CostGuard,
+        prompt_version: str = DEFAULT_PROMPT_VERSION,
+        retry_policy: RetryPolicy | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        rng: Callable[[], float] = random.random,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        get_prompt(prompt_version)
         self._api_key = api_key
         self._model = model
+        self._prompt_version = prompt_version
         self._endpoint = f"{api_base_url.rstrip('/')}/v1/messages"
         self._api_version = api_version
         self._timeout_seconds = timeout_seconds
         self._max_output_tokens = max_output_tokens
         self._cost_guard = cost_guard
+        self._retry_policy = retry_policy
+        self._circuit_breaker = circuit_breaker
+        self._sleep = sleep
+        self._rng = rng
         self._transport = transport
 
     @property
     def model(self) -> str:
         return self._model
+
+    @property
+    def prompt_version(self) -> str:
+        return self._prompt_version
 
     def generate(
         self,
@@ -62,7 +88,7 @@ class AnthropicClient:
         body = {
             "model": self._model,
             "max_tokens": self._max_output_tokens,
-            "system": build_system_prompt(),
+            "system": build_system_prompt(self._prompt_version),
             "messages": [
                 {
                     "role": "user",
@@ -72,58 +98,130 @@ class AnthropicClient:
         }
         body_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
         estimated_input = len(body_bytes) + _INPUT_ESTIMATE_ALLOWANCE
-        self._cost_guard.check_budget(self._model, estimated_input, self._max_output_tokens)
-
         headers = {
             "x-api-key": self._api_key,
             "anthropic-version": self._api_version,
             "content-type": "application/json",
         }
-        try:
-            with httpx.Client(
-                timeout=self._timeout_seconds,
-                trust_env=False,
-                follow_redirects=False,
-                transport=self._transport,
-            ) as client:
-                response = client.post(self._endpoint, content=body_bytes, headers=headers)
-        except _PRE_SEND_ERRORS as error:
-            raise GenerationError(f"Anthropic request failed ({type(error).__name__})") from None
-        except KeyboardInterrupt:
-            self._record_estimated(estimated_input)
-            raise
-        except BaseException as error:
-            self._record_estimated(estimated_input)
-            raise GenerationError(
-                f"Anthropic request interrupted ({type(error).__name__})"
-            ) from None
+        max_attempts = self._retry_policy.max_attempts if self._retry_policy is not None else 1
 
-        if response.status_code != httpx.codes.OK:
-            raise GenerationError(f"Anthropic API returned HTTP {response.status_code}")
+        for attempt in range(1, max_attempts + 1):
+            retry_delay: float | None = None
+            generation_token = (
+                self._circuit_breaker.allow_request() if self._circuit_breaker is not None else None
+            )
+            outcome: Literal["success", "failure", "release"] = "release"
+            try:
+                self._cost_guard.check_budget(self._model, estimated_input, self._max_output_tokens)
+                try:
+                    with httpx.Client(
+                        timeout=self._timeout_seconds,
+                        trust_env=False,
+                        follow_redirects=False,
+                        transport=self._transport,
+                    ) as client:
+                        response = client.post(self._endpoint, content=body_bytes, headers=headers)
+                except _RETRYABLE_PRE_SEND_ERRORS as error:
+                    outcome = "failure"
+                    if attempt < max_attempts and self._retry_policy is not None:
+                        retry_delay = self._retry_policy.delay_seconds(attempt, rng=self._rng)
+                        _LOGGER.warning(
+                            "resilience.retry",
+                            component="anthropic",
+                            attempt=attempt,
+                            error_type=type(error).__name__,
+                            duration_ms=retry_delay * 1000.0,
+                        )
+                    else:
+                        raise GenerationError(
+                            f"Anthropic request failed ({type(error).__name__})"
+                        ) from None
+                except _NEUTRAL_PRE_SEND_ERRORS as error:
+                    outcome = "release"
+                    raise GenerationError(
+                        f"Anthropic request failed ({type(error).__name__})"
+                    ) from None
+                except KeyboardInterrupt:
+                    outcome = "release"
+                    self._record_estimated(estimated_input)
+                    raise
+                except BaseException as error:
+                    outcome = "failure"
+                    self._record_estimated(estimated_input)
+                    raise GenerationError(
+                        f"Anthropic request interrupted ({type(error).__name__})"
+                    ) from None
+                else:
+                    status = response.status_code
+                    if status in _RETRYABLE_STATUS_CODES:
+                        outcome = "failure"
+                        if attempt < max_attempts and self._retry_policy is not None:
+                            retry_after = (
+                                parse_retry_after(response.headers.get("retry-after"))
+                                if status in _RETRY_AFTER_STATUS_CODES
+                                else None
+                            )
+                            retry_delay = self._retry_policy.delay_seconds(
+                                attempt, retry_after=retry_after, rng=self._rng
+                            )
+                            _LOGGER.warning(
+                                "resilience.retry",
+                                component="anthropic",
+                                attempt=attempt,
+                                status_code=status,
+                                duration_ms=retry_delay * 1000.0,
+                            )
+                        else:
+                            raise GenerationError(f"Anthropic API returned HTTP {status}")
+                    elif 500 <= status <= 599:
+                        outcome = "failure"
+                        self._record_estimated(estimated_input)
+                        raise GenerationError(f"Anthropic API returned HTTP {status}")
+                    elif status != httpx.codes.OK:
+                        outcome = "release"
+                        raise GenerationError(f"Anthropic API returned HTTP {status}")
+                    else:
+                        try:
+                            payload = response.json()
+                            usage = _parse_usage(payload)
+                        except KeyboardInterrupt:
+                            outcome = "release"
+                            self._record_estimated(estimated_input)
+                            raise
+                        except BaseException:
+                            outcome = "failure"
+                            self._record_estimated(estimated_input)
+                            raise GenerationError(
+                                "Anthropic API returned malformed usage payload"
+                            ) from None
 
-        try:
-            payload = response.json()
-            usage = _parse_usage(payload)
-        except KeyboardInterrupt:
-            self._record_estimated(estimated_input)
-            raise
-        except BaseException:
-            self._record_estimated(estimated_input)
-            raise GenerationError("Anthropic API returned malformed usage payload") from None
+                        outcome = "success"
+                        cost_usd, budget_spent_usd = self._cost_guard.record_usage(
+                            self._model, usage, estimated=False
+                        )
+                        stop_reason, text, raw_citations = _parse_response_body(payload)
+                        return GenerationResponse(
+                            text=text,
+                            raw_citations=raw_citations,
+                            usage=usage,
+                            stop_reason=stop_reason,
+                            model=self._model,
+                            cost_usd=cost_usd,
+                            budget_spent_usd=budget_spent_usd,
+                        )
+            finally:
+                if self._circuit_breaker is not None:
+                    if outcome == "success":
+                        self._circuit_breaker.record_success(generation_token)
+                    elif outcome == "failure":
+                        self._circuit_breaker.record_failure(generation_token)
+                    else:
+                        self._circuit_breaker.release(generation_token)
 
-        cost_usd, budget_spent_usd = self._cost_guard.record_usage(
-            self._model, usage, estimated=False
-        )
-        stop_reason, text, raw_citations = _parse_response_body(payload)
-        return GenerationResponse(
-            text=text,
-            raw_citations=raw_citations,
-            usage=usage,
-            stop_reason=stop_reason,
-            model=self._model,
-            cost_usd=cost_usd,
-            budget_spent_usd=budget_spent_usd,
-        )
+            if retry_delay is not None:
+                self._sleep(retry_delay)
+
+        raise GenerationError("Anthropic request exhausted retry attempts")
 
     def _record_estimated(self, estimated_input: int) -> None:
         estimated_usage = TokenUsage(
