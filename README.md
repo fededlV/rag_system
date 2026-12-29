@@ -135,9 +135,9 @@ All 3 literal off-topic `admin` queries are also rejected by the `0.66` gate (`m
 | `resilience.cache.ttl_seconds` | `86400` | `RAG_RESILIENCE__CACHE__TTL_SECONDS` |
 | `resilience.cache.max_entries` | `1000` | `RAG_RESILIENCE__CACHE__MAX_ENTRIES` |
 | `security.max_query_chars` | `2000` | `RAG_SECURITY__MAX_QUERY_CHARS` |
-| `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` |
-| `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` |
-| `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` |
+| `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` *(enforced by Phase 7 API)* |
+| `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` *(Phase 7 API)* |
+| `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` *(Phase 7 API)* |
 
 ## Development
 

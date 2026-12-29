@@ -161,7 +161,7 @@ flowchart TD
 
 ### Controles técnicos de costo (*Cost Guard*)
 
-- **Caché de respuestas/evaluaciones** por `(query_hash, role, model_id, prompt_version, index_version)` para no pagar dos veces la misma corrida.
+- **Caché de respuestas/evaluaciones** particionado por rol sobre 17 dimensiones (`query_hash` NFC, `role`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, configuración de retrieval/reranker y `as_of_date`), excluyendo respuestas respaldadas por `hr_confidential` ([ADR-0005](adr/0005-resilience-cache-guardrails-and-prompt-versioning.md)).
 - **Límite duro configurable** (`MAX_BUDGET_USD`, `MAX_COST_PER_QUERY_USD`) que alerta o bloquea llamadas si se acerca al tope.
 - **Cálculo en tiempo real** de costo por llamada a partir de `input_tokens`, `output_tokens` y tabla de precios en `configs/pricing.yaml`.
 

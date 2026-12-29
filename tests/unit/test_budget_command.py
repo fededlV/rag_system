@@ -45,3 +45,20 @@ def test_budget_command_works_without_api_key_text_json_and_corrupt_ledger(
     ledger.write_text("{corrupt\n", encoding="utf-8")
     res_bad = RUNNER.invoke(cli_main.app, ["budget"])
     assert res_bad.exit_code == 1
+
+
+def test_budget_command_exits_2_on_invalid_pricing_or_config(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Invalid / missing pricing file -> exit 2.
+    monkeypatch.setenv("RAG_BUDGET__PRICING_FILE", str(workdir / "missing_pricing.yaml"))
+    res_pricing = RUNNER.invoke(cli_main.app, ["budget"])
+    assert res_pricing.exit_code == 2
+    assert "Pricing:" in res_pricing.stderr
+
+    # Invalid configuration -> exit 2.
+    monkeypatch.delenv("RAG_BUDGET__PRICING_FILE")
+    monkeypatch.setenv("RAG_LOG_LEVEL", "INVALID")
+    res_cfg = RUNNER.invoke(cli_main.app, ["budget"])
+    assert res_cfg.exit_code == 2
+    assert "Configuration:" in res_cfg.stderr

@@ -226,3 +226,23 @@ def test_sqlite_cache_self_heals_corrupt_row(
     assert cache.get("wrong_type") is None
     assert "cache.corrupt_entry" in buf.getvalue()
     assert cache.get("good") is not None
+
+
+def test_sqlite_cache_get_deletes_expired_row_without_intervening_set(tmp_path: Path) -> None:
+    db_path = tmp_path / "expiry.sqlite3"
+    now = [100.0]
+    cache = SqliteResponseCache(db_path, clock=lambda: now[0])
+    cache.set("k_exp", _sample_answer("a1"), ttl_seconds=10)
+
+    # Just before expiry -> hit.
+    now[0] = 109.9
+    assert cache.get("k_exp") is not None
+
+    # Exactly at expires_at (110.0) with no intervening set() -> miss and row deleted.
+    now[0] = 110.0
+    assert cache.get("k_exp") is None
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM response_cache WHERE cache_key = 'k_exp'"
+        ).fetchone()
+    assert row == (0,)

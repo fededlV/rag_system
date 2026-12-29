@@ -563,3 +563,80 @@ def test_budget_recheck_stops_retry_when_budget_exhausted_between_attempts(tmp_p
     with pytest.raises(BudgetExceededError):
         client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
     assert calls == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_terminal", "expected_exc"),
+    [
+        ("502", "failure", GenerationError),
+        ("read_timeout", "failure", GenerationError),
+        ("malformed_200", "failure", GenerationError),
+        ("local_protocol", "release", GenerationError),
+        ("proxy_error", "release", GenerationError),
+        ("pre_ledger_err", "release", CostLedgerError),
+        ("post_ledger_err", "success", CostLedgerError),
+    ],
+)
+def test_spy_breaker_exact_terminal_action_across_outcome_table(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    expected_terminal: str,
+    expected_exc: type[Exception],
+) -> None:
+    events: list[str] = []
+
+    class _SpyBreaker(CircuitBreaker):
+        def allow_request(self) -> int:
+            events.append("allow")
+            return super().allow_request()
+
+        def record_success(self, generation: int | None = None) -> None:
+            events.append("success")
+            super().record_success(generation)
+
+        def record_failure(self, generation: int | None = None) -> None:
+            events.append("failure")
+            super().record_failure(generation)
+
+        def release(self, generation: int | None = None) -> None:
+            events.append("release")
+            super().release(generation)
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        if case == "502":
+            return httpx.Response(502)
+        if case == "read_timeout":
+            raise httpx.ReadTimeout("slow")
+        if case == "malformed_200":
+            return httpx.Response(200, text="{bad")
+        if case == "local_protocol":
+            raise httpx.LocalProtocolError("bad")
+        if case == "proxy_error":
+            raise httpx.ProxyError("proxy")
+        return _ok_response()
+
+    guard = _make_guard(tmp_path)
+    if case == "pre_ledger_err":
+        monkeypatch.setattr(
+            guard, "check_budget", lambda *_a, **_kw: (_ for _ in ()).throw(CostLedgerError("ro"))
+        )
+    elif case == "post_ledger_err":
+        monkeypatch.setattr(
+            guard, "record_usage", lambda *_a, **_kw: (_ for _ in ()).throw(CostLedgerError("disk"))
+        )
+
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        circuit_breaker=_SpyBreaker(component="anthropic"),
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(expected_exc):
+        client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+    assert events == ["allow", expected_terminal]
