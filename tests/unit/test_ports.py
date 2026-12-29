@@ -15,14 +15,18 @@ import pytest
 from rag_system.domain import ports
 from rag_system.domain.errors import (
     BudgetExceededError,
+    CircuitOpenError,
     CostLedgerError,
     GenerationError,
+    GuardrailError,
     PricingError,
+    RateLimitError,
     RerankerError,
 )
 from rag_system.domain.models import (
     AccessLevel,
     AnswerResult,
+    CachedAnswer,
     Chunk,
     Citation,
     DocType,
@@ -36,8 +40,8 @@ from rag_system.domain.models import (
     ScoredChunk,
     TokenUsage,
 )
-from rag_system.domain.ports import LLMClient, Reranker, Tokenizer, VectorStore
-from tests.fakes import FakeReranker
+from rag_system.domain.ports import LLMClient, Reranker, ResponseCache, Tokenizer, VectorStore
+from tests.fakes import FakeReranker, FakeResponseCache
 
 SENTINEL = "sentinel-3f9a1c"
 
@@ -300,3 +304,45 @@ def test_hybrid_domain_types_and_reranker_port() -> None:
     reranked = reranker.rerank("q", [CHUNK], top_k=1, timeout_seconds=1.0)
     assert len(reranked) == 1
     assert reranked[0].chunk == CHUNK
+
+
+def test_phase5_domain_errors_cached_answer_and_cache_port() -> None:
+    assert issubclass(CircuitOpenError, GenerationError)
+    assert issubclass(GuardrailError, Exception)
+    assert issubclass(RateLimitError, Exception)
+
+    cached = CachedAnswer(
+        answer=SENTINEL,
+        abstained=False,
+        citations=(),
+        model="claude-haiku-5-5",
+        prompt_version="v1",
+        degraded=False,
+    )
+    assert SENTINEL not in repr(cached)
+    with pytest.raises(FrozenInstanceError):
+        cached.answer = "other"  # type: ignore[misc]
+
+    result = AnswerResult(
+        answer="ok",
+        abstained=False,
+        citations=(),
+        role=Role.VIEWER,
+        model="claude-haiku-5-5",
+        usage=None,
+        cost_usd=0.0,
+        budget_spent_usd=0.0,
+        budget_limit_usd=5.0,
+        retrieval_ms=1.0,
+        generation_ms=None,
+    )
+    assert result.prompt_version == "v1"
+    assert result.cached is False
+    assert result.budget_warning is False
+
+    cache: ResponseCache = FakeResponseCache()
+    assert cache.get("k1") is None
+    cache.set("k1", cached, ttl_seconds=60)
+    assert cache.get("k1") == cached
+    assert cache.clear() == 1
+    assert cache.get("k1") is None

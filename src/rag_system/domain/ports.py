@@ -5,7 +5,7 @@ from datetime import date
 from typing import Protocol
 from uuid import UUID
 
-from rag_system.domain.models import Chunk, GenerationResponse, Role, ScoredChunk
+from rag_system.domain.models import CachedAnswer, Chunk, GenerationResponse, Role, ScoredChunk
 
 type Vector = tuple[float, ...]
 
@@ -144,3 +144,13 @@ class Reranker(Protocol):
         top_k: int,
         timeout_seconds: float,
     ) -> Sequence[ScoredChunk]: ...
+
+
+class ResponseCache(Protocol):
+    """Role-partitioned cache for verified non-confidential answers and gate abstentions."""
+
+    def get(self, key: str) -> CachedAnswer | None: ...
+
+    def set(self, key: str, value: CachedAnswer, *, ttl_seconds: int) -> None: ...
+
+    def clear(self) -> int: ...

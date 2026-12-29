@@ -26,10 +26,10 @@
 - **Risk Tier:** `high (domain/ports.py)`
 - **Target Modules / Files:** `src/rag_system/domain/errors.py`, `src/rag_system/domain/models.py`, `src/rag_system/domain/ports.py`, `src/rag_system/domain/__init__.py`, `tests/fakes.py`, `tests/unit/test_ports.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `CircuitOpenError(GenerationError)`, `GuardrailError`, `RateLimitError`, `CachedAnswer` (`answer` `repr=False`), `AnswerResult` defaults (`prompt_version="v1"`, `cached=False`, `budget_warning=False`), `ResponseCache` protocol + `FakeResponseCache`, and zero third-party imports in `domain/`. (`LLMClient.prompt_version` is added in `T5` alongside `AnthropicClient` and `FakeLLMClient`.)
-  - [ ] GREEN: domain types, protocol, and fakes pass all tests and `mypy --strict`.
+  - [x] RED: tests fail for `CircuitOpenError(GenerationError)`, `GuardrailError`, `RateLimitError`, `CachedAnswer` (`answer` `repr=False`), `AnswerResult` defaults (`prompt_version="v1"`, `cached=False`, `budget_warning=False`), `ResponseCache` protocol + `FakeResponseCache`, and zero third-party imports in `domain/`. (`LLMClient.prompt_version` is added in `T5` alongside `AnthropicClient` and `FakeLLMClient`.)
+  - [x] GREEN: domain types, protocol, and fakes pass all tests and `mypy --strict`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Versioned prompt registry (`generation/prompts.py`)
 - **Covers Spec IDs:** `S3.1`

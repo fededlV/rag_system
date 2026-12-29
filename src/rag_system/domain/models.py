@@ -186,6 +186,18 @@ class GenerationResponse:
 
 
 @dataclass(frozen=True)
+class CachedAnswer:
+    """A cacheable grounded answer or pre-LLM abstention (never `hr_confidential`)."""
+
+    answer: str = field(repr=False)
+    abstained: bool
+    citations: tuple[Citation, ...]
+    model: str
+    prompt_version: str
+    degraded: bool
+
+
+@dataclass(frozen=True)
 class AnswerResult:
     """The end-to-end answer or abstention returned by `answer_question`."""
 
@@ -201,3 +213,6 @@ class AnswerResult:
     retrieval_ms: float
     generation_ms: float | None
     degraded: bool = False
+    prompt_version: str = "v1"
+    cached: bool = False
+    budget_warning: bool = False
