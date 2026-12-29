@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (resilience/cache.py, RBAC, PII)`
 - **Target Modules / Files:** `src/rag_system/resilience/cache.py`, `tests/unit/test_cache.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `compute_index_state_hash`, `build_cache_key` sensitivity to every one of the 17 fields (`query_hash`, `role`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, `retrieval_mode`, `embedder_model`, `top_k`, `min_score`, `rrf_k`, `prefetch_limit`, `reranker_enabled`, `reranker_model`, `reranker_candidates`, `reranker_min_score`, `as_of_date`), lazy initialization (no disk touch in `__init__`), atomic `0o600` creation + widening permission tightening, `busy_timeout_seconds`, cross-instance persistence, global expired-row purge on `set()`, LRU `max_entries` eviction, malformed row self-healing (`cache.corrupt_entry` -> miss), `clear()`, and asserting raw query text is absent from the SQLite file.
-  - [ ] GREEN: `cache.py` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `compute_index_state_hash`, `build_cache_key` sensitivity to every one of the 17 fields (`query_hash`, `role`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, `retrieval_mode`, `embedder_model`, `top_k`, `min_score`, `rrf_k`, `prefetch_limit`, `reranker_enabled`, `reranker_model`, `reranker_candidates`, `reranker_min_score`, `as_of_date`), lazy initialization (no disk touch in `__init__`), atomic `0o600` creation + widening permission tightening, `busy_timeout_seconds`, cross-instance persistence, global expired-row purge on `set()`, LRU `max_entries` eviction, malformed row self-healing (`cache.corrupt_entry` -> miss), `clear()`, and asserting raw query text is absent from the SQLite file.
+  - [x] GREEN: `cache.py` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: `answer_question` guardrail, cache, `prompt_version`, & post-call `budget_warning`
 - **Covers Spec IDs:** `S6.3`
