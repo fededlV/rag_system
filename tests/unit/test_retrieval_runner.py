@@ -108,3 +108,40 @@ def test_split_without_answer_cases_raises_dataset_error() -> None:
         evaluate_dense_retrieval(
             cases, embedder=FakeEmbedder(), store=store, k=5, split="calibration"
         )
+
+
+def test_evaluate_retrieval_pipeline_tracks_latency_percentiles_and_degraded_count() -> None:
+    from rag_system.domain.errors import RerankerError
+    from rag_system.evaluation.retrieval_runner import (
+        evaluate_retrieval_pipeline,
+        linear_percentile,
+    )
+    from rag_system.retrieval.hybrid import HybridRetriever
+    from tests.fakes import FakeReranker
+
+    assert linear_percentile([], 50.0) == 0.0
+    assert linear_percentile([10.0, 20.0, 30.0, 40.0], 50.0) == pytest.approx(25.0)
+    assert linear_percentile([10.0, 20.0, 30.0, 40.0], 95.0) == pytest.approx(38.5)
+
+    store = MemoryStore()
+    store.prepare()
+    emb = FakeEmbedder()
+    pub = make_chunk("products/Carllm.md", text="Carllm pricing", access_level="public")
+    store.add([pub], emb.embed_passages([pub.indexed_text]))
+
+    retriever = HybridRetriever(
+        emb,
+        store,
+        mode="hybrid",
+        reranker=FakeReranker(rerank_error=RerankerError("timeout")),
+    )
+    cases = [
+        _case("cal-1-en", split="calibration", language="en", doc_id="products/Carllm.md"),
+        _case("cal-1-es", split="calibration", language="es", doc_id="products/Carllm.md"),
+    ]
+    [report] = evaluate_retrieval_pipeline(cases, retriever=retriever, k=5, split="calibration")
+    assert report.degraded_count == 2
+    assert report.rbac_leaks == 0
+    assert report.p50_ms >= 0.0
+    assert report.p95_ms >= report.p50_ms
+    assert report.mean_ms >= 0.0
