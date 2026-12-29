@@ -134,10 +134,10 @@
 - **Risk Tier:** `high (RBAC)`
 - **Target Modules / Files:** `src/rag_system/evaluation/retrieval_runner.py`, `tests/unit/test_retrieval_runner.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `evaluate_retrieval_pipeline` (and backward-compatible `evaluate_dense_retrieval`) running `HybridRetriever`, computing linear-interpolated `p50_ms`, `p95_ms`, `mean_ms` strictly over `retriever.retrieve()`, counting `degraded_count`, and checking `rbac_leaks` across every case in every mode.
-  - [ ] GREEN: `retrieval_runner.py` passes all unit tests.
+  - [x] RED: tests fail for `evaluate_retrieval_pipeline` (and backward-compatible `evaluate_dense_retrieval`) running `HybridRetriever`, computing linear-interpolated `p50_ms`, `p95_ms`, `mean_ms` strictly over `retriever.retrieve()`, counting `degraded_count`, and checking `rbac_leaks` across every case in every mode.
+  - [x] GREEN: `retrieval_runner.py` passes all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10a`: CLI `doctor` (`>= 1.16.0`), `download-models`, `ingest`, and `reindex`
 - **Covers Spec IDs:** `S8.1`, `S8.2`
