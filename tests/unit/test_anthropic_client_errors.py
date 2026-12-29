@@ -496,3 +496,70 @@ def test_circuit_breaker_opens_fails_fast_and_releases_half_open_on_neutral_outc
     assert resp.text == "ok"
     final_state: str = cb.state
     assert final_state == "closed"
+
+
+@pytest.mark.parametrize("fault", [500, 529, "connect_error"])
+def test_retries_500_529_and_connect_error_and_logs_retry_event(
+    tmp_path: Path, fault: int | str, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    attempts = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            if fault == "connect_error":
+                raise httpx.ConnectError("refused")
+            assert isinstance(fault, int)
+            return httpx.Response(fault)
+        return _ok_response()
+
+    guard = _make_guard(tmp_path)
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        retry_policy=RetryPolicy(max_attempts=2, base_delay_seconds=0.1, max_delay_seconds=1.0),
+        sleep=lambda _s: None,
+        transport=httpx.MockTransport(handler),
+    )
+    with caplog.at_level(logging.WARNING):
+        resp = client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+    assert resp.text == "ok"
+    assert attempts == 2
+    assert any(rec.msg == "resilience.retry" for rec in caplog.records)
+
+
+def test_budget_recheck_stops_retry_when_budget_exhausted_between_attempts(tmp_path: Path) -> None:
+    guard = _make_guard(tmp_path)
+    calls = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        # Simulate external spend exhausting budget before attempt 2.
+        guard.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        guard.ledger_path.write_text('{"cost_usd": 5.0}\n', encoding="utf-8")
+        return httpx.Response(503)
+
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        retry_policy=RetryPolicy(max_attempts=3, base_delay_seconds=0.1, max_delay_seconds=1.0),
+        sleep=lambda _s: None,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(BudgetExceededError):
+        client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+    assert calls == 1

@@ -169,6 +169,62 @@ def test_resilience_e2e_retry_recovery_cache_isolation_and_hr_exclusion(
         server.server_close()
 
 
+def test_resilience_e2e_circuit_breaker_open_and_half_open_recovery(tmp_path: Path) -> None:
+    from rag_system.domain.errors import CircuitOpenError, GenerationError
+    from rag_system.generation.anthropic_client import AnthropicClient
+    from rag_system.resilience.cost_guard import CostGuard
+    from rag_system.resilience.policies import CircuitBreaker
+    from rag_system.resilience.pricing import load_pricing
+
+    server, received = _start_flaky_anthropic([503, 503])
+    try:
+        port = server.server_address[1]
+        now = [0.0]
+        cb = CircuitBreaker(
+            component="anthropic",
+            failure_threshold=2,
+            recovery_timeout_seconds=10.0,
+            half_open_max_calls=1,
+            clock=lambda: now[0],
+        )
+        guard = CostGuard(
+            pricing=load_pricing(ROOT / "configs/pricing.yaml"),
+            ledger_path=tmp_path / "ledger.jsonl",
+            max_budget_usd=5.0,
+            max_cost_per_query_usd=0.05,
+        )
+        client = AnthropicClient(
+            api_key="sk-ant-test",
+            model="claude-haiku-5-5",
+            api_base_url=f"http://127.0.0.1:{port}",
+            api_version="2023-06-01",
+            timeout_seconds=5.0,
+            max_output_tokens=256,
+            cost_guard=guard,
+            circuit_breaker=cb,
+        )
+        chunk = make_chunk("products/Carllm.md", text="Basic tier: $1,000/mo")
+
+        for _ in range(2):
+            with pytest.raises(GenerationError, match="503"):
+                client.generate("Price?", [chunk])
+        assert len(received) == 2
+
+        with pytest.raises(CircuitOpenError):
+            client.generate("Price?", [chunk])
+        assert len(received) == 2
+
+        now[0] += 10.0
+        resp = client.generate("Price?", [chunk])
+        assert resp.text == "Verified answer after retry."
+        assert len(received) == 3
+        state: str = cb.state
+        assert state == "closed"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.mark.model
 def test_bge_m3_calibration_abstention_gate_and_off_topic_admin_rejections() -> None:
     settings = load_settings()

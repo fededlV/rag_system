@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/05-generation-resilience/spec.md`
 - **Tasks:** `specs/05-generation-resilience/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-29`
 
@@ -49,9 +49,15 @@
 - **Build evidence (`antigravity`, 2026-12-29, `$0.00` Anthropic API cost):**
   - Completed `T1`–`T10` in reviewable TDD vertical slices applying all 12 Round 2 clarifications (`dense.get_encoder_config` + `model_files.get_spec`, `RAG_EMBEDDING__MODEL=e5-small` in `test_ask_e2e.py`, exhaustive `try/finally` breaker table, `502`/`504` `estimated=True` on default constructor, shared `build_cached_answer_result` + `cache_degraded`, 4 enumerated ES/EN injection rule families with `0` hits across all 76 `knowledge-base/` docs and `0` false positives across all 48 `evals/dataset.jsonl` cases, generation-aware `CircuitBreaker`, `RAG_SECURITY__MAX_QUERY_CHARS=20000` in 512-token boundary test, `check_writable()` preserved in step 5, `CACHE_SCHEMA_VERSION` + golden `build_user_content` test, zero-denominator `None` in abstention evaluator).
   - **Offline evidence-gate calibration & single `report` run (`bge-m3` hybrid, `threshold=0.66`, `$0` LLM cost):**
-    - `calibration` (`16` cases): `abstention_accuracy=1.0000 (4/4)`, `false_abstentions=0/12 (0.0000)`, `overall_gate_accuracy=1.0000`, `rbac_leaks=0`, `answerable=[0.6897, 0.7543]`, `abstain=[0.5952, 0.6386]`.
-    - `model`-marked integration test (`tests/integration/test_resilience_e2e.py`): `2/2` passed in `9.13 s` (including `3/3` off-topic `admin` rejections and `16/16` calibration gate).
-    - `report` (`32` cases, single run after freezing `0.66`): `abstention_accuracy=1.0000 (10/10 >= 0.90)`, `false_abstentions=2/22 (0.0909 <= 0.10)`, `overall_gate_accuracy=0.9375`, `rbac_leaks=0`, `answerable=[0.6087, 0.7713]`, `abstain=[0.3601, 0.6227]`. All pre-registered targets met -> `ADR-0005` marked `Accepted`.
+    - `rag eval-abstention --split calibration`:
+      `[calibration] cases=16 chunks_checked=80 rbac_leaks=0 degraded_count=0 | abstention_accuracy=1.0000 (4/4) false_abstentions=0/12 false_abstention_rate=0.0000 overall_gate_accuracy=1.0000 | answerable_scores=[0.6897, 0.7543] abstain_scores=[0.5952, 0.6386]`
+    - `uv run --no-sync pytest -m model tests/integration/test_resilience_e2e.py -v`: `1 passed, 1 deselected in 7.04 s` (verifying `16/16` calibration gate + `3/3` off-topic `admin` rejections, `rbac_leaks=0`).
+    - `rag eval-abstention --split report` (single run after freezing `0.66`):
+      `[report] cases=32 chunks_checked=160 rbac_leaks=0 degraded_count=0 | abstention_accuracy=1.0000 (10/10) false_abstentions=2/22 false_abstention_rate=0.0909 overall_gate_accuracy=0.9375 | answerable_scores=[0.6087, 0.7713] abstain_scores=[0.3601, 0.6227]`. All pre-registered targets met (`10/10 >= 0.90`, `2/22 <= 0.10`, `rbac_leaks=0`) -> `ADR-0005` marked `Accepted`.
+- **Audit round 1 (claude): `FAIL` (2 Blocking, 6 NonBlocking; 16/20 criteria met) — all 8 findings fixed:**
+  - Fixed Blocking 1 (`S6.2`): validated `UUID(_require_str(item["chunk_id"]))` in `cache.py:_deserialize`, caught `RecursionError` in `SqliteResponseCache.get`, closed SQLite connection on schema-creation failure in `_connect`, and added unit tests for non-string `chunk_id`, missing field, and wrong field type.
+  - Fixed Blocking 2 (`S6.3`, `S7.1`, `S7.2`): added `set_error` (`sqlite3.OperationalError` + `OSError`) fail-open tests on both answer and pre-LLM abstention paths, malicious-chunk injection scan + `ask.cache_hit` log assertions in `test_generation_service.py`, leaky-store RBAC leak detection test in `test_abstention.py`, and CLI RBAC leak / runtime error / invalid dataset exit-code tests in `test_eval_abstention_command.py`.
+  - Fixed all 6 NonBlocking findings: added parametrized `500`/`529`/`ConnectError` retry + `resilience.retry` log + mid-retry budget exhaustion tests in `test_anthropic_client_errors.py`; added unwritable cache dir + malformed cache row CLI tests in `test_ask_command.py`; added `CircuitBreaker` open/half-open/closed recovery E2E test in `test_resilience_e2e.py`; added numeric `RateLimitError.retry_after` attribute; updated `README.md` status banner + zero-API-key command list + unlisted-`5xx` documentation across `README.md`/`docs/ARCHITECTURE.md`/`ADR-0005`; fixed `1/1` model test count and captured exact `rag eval-abstention` output in `handoff.md`.
 
 ---
 
@@ -60,6 +66,7 @@
 | Task | Agent | Model | Session ID | Worktree | Updated |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | claude | opus | cf2db10c-bde4-4bc9-a277-560d291757b9 | - | 2026-12-29 |
+| audit-r1 | claude | opus | ea7dd89f-0ebf-435a-ac4d-639f1c83afb6 | - | 2026-12-29 |
 
 ---
 
@@ -68,3 +75,4 @@
 | Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | READY |
+| audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |

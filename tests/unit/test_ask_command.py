@@ -223,6 +223,40 @@ def test_ask_cache_hit_skips_embedder_load_and_supports_no_cache_and_corrupt_fai
     assert json.loads(res_corrupt.stdout)["degraded"] is True
     assert '"event": "cache.error"' in res_corrupt.stderr
 
+    # Malformed cache row (non-string chunk_id) self-heals as miss without crashing.
+    import sqlite3
+
+    cache_file.unlink()
+    res_fresh = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+    assert res_fresh.exit_code == 0
+    with sqlite3.connect(cache_file) as conn:
+        conn.execute(
+            "UPDATE response_cache SET payload_json = ?",
+            (
+                '{"answer":"x","abstained":false,"citations":[{"chunk_id":123,'
+                '"doc_id":"a","section":"s","cited_text":"t"}],"model":"m",'
+                '"prompt_version":"v1","degraded":false}',
+            ),
+        )
+        conn.commit()
+    res_heal = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+    assert res_heal.exit_code == 0, res_heal.stderr
+    assert json.loads(res_heal.stdout)["cached"] is False
+    assert '"event": "cache.corrupt_entry"' in res_heal.stderr
+
+    # Unwritable cache directory fails open with degraded=True.
+    ro_dir = workdir / "ro_cache_dir"
+    ro_dir.mkdir()
+    ro_dir.chmod(0o500)
+    try:
+        monkeypatch.setenv("RAG_RESILIENCE__CACHE__PATH", str(ro_dir / "cache.sqlite3"))
+        res_ro = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+        assert res_ro.exit_code == 0, res_ro.stderr
+        assert json.loads(res_ro.stdout)["degraded"] is True
+        assert '"event": "cache.error"' in res_ro.stderr
+    finally:
+        ro_dir.chmod(0o700)
+
 
 def test_ask_guardrail_circuit_open_and_budget_warning_output(
     workdir: Path, monkeypatch: pytest.MonkeyPatch

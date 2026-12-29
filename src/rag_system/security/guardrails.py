@@ -191,5 +191,8 @@ class SlidingWindowRateLimiter:
                     retry_after_seconds=round(retry_after, 3),
                     status="rejected",
                 )
-                raise RateLimitError(f"rate limit exceeded; retry after {retry_after:.1f}s")
+                raise RateLimitError(
+                    f"rate limit exceeded; retry after {retry_after:.1f}s",
+                    retry_after=retry_after,
+                )
             window.append(now)

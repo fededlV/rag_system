@@ -336,7 +336,7 @@ Como los 76 documentos están en inglés y las consultas pueden llegar en **espa
 | Aspecto | Mecanismo |
 |---|---|
 | **Timeouts** | Timeout explícito por componente (Qdrant, Reranker, Anthropic). |
-| **Retries** | Backoff exponencial con *jitter* solo en errores transitorios no facturados (`429`, `500`, `503`, `529`, `ConnectError`, `ConnectTimeout`), respetando `Retry-After`. Los fallos ambiguos post-envío (`502`, `504`, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) **no se reintentan** y registran costo estimado para proteger el tope de \$5 ([ADR-0005](adr/0005-resilience-cache-guardrails-and-prompt-versioning.md)). |
+| **Retries** | Backoff exponencial con *jitter* solo en errores transitorios no facturados (`429`, `500`, `503`, `529`, `ConnectError`, `ConnectTimeout`), respetando `Retry-After`. Los fallos ambiguos post-envío (`502`, `504`, cualquier otro `5xx` no listado, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) **no se reintentan** y registran costo estimado para proteger el tope de \$5 ([ADR-0005](adr/0005-resilience-cache-guardrails-and-prompt-versioning.md)). |
 | **Circuit Breaker** | Apertura temporal ante fallos consecutivos del proveedor externo para evitar cascadas. |
 | **Degradación elegante** | Si el reranker falla o hace timeout, continuar con ranking RRF y marcar `degraded: true` en la respuesta y la traza. |
 | **Anti prompt-injection** | Tratar el texto recuperado como **datos no confiables** delimitados en el prompt; prohibir seguir instrucciones embebidas dentro de documentos. |

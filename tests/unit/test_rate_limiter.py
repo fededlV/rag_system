@@ -32,10 +32,11 @@ def test_rate_limiter_allows_rejects_recovers_and_isolates_keys(
     now[0] += 3.0
     limiter.check(CLIENT_SENTINEL)
 
-    # 3rd call within window -> rejected without echoing key.
+    # 3rd call within window -> rejected without echoing key, exposing numeric retry_after.
     with pytest.raises(RateLimitError, match="retry after") as caught:
         limiter.check(CLIENT_SENTINEL)
     assert CLIENT_SENTINEL not in str(caught.value)
+    assert caught.value.retry_after == pytest.approx(7.0)
     logs = buf.getvalue()
     assert "security.rate_limited" in logs
     assert CLIENT_SENTINEL not in logs

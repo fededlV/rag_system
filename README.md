@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 4 (hybrid retrieval). `rag ask` answers Spanish and English questions using bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, optional decoupled reranker (`mmarco-minilm`, disabled by default), native Anthropic citations, fail-closed abstention, and a hard USD budget cap. `rag reindex` and `rag eval-retrieval` support side-by-side multi-model indexing and offline `$0` IR + latency benchmarks.
+> **Status:** Phase 5 (generation resilience, guardrails, response cache, and calibrated abstention). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -13,7 +13,7 @@ A bilingual (Spanish/English) retrieval-augmented generation system with role-ba
 
 ## Quickstart
 
-You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`; `rag doctor`, `rag ingest`, and `rag eval-retrieval` do not need an API key. From the root of a clone:
+You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`; `rag doctor`, `rag ingest`, `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, and `rag budget` do not need an API key. From the root of a clone:
 
 ```bash
 make setup
@@ -105,7 +105,7 @@ Phase 5 hardens generation and operations ([ADR-0005](docs/adr/0005-resilience-c
   - `uv run rag eval-abstention [--split all|calibration|report] [--threshold FLOAT] [--json]` — offline (`$0`) evidence-gate abstention accuracy, false-abstention rate, score ranges, and RBAC leak verification.
   - `uv run rag budget [--json]` — inspect cumulative spend, remaining budget, warning threshold (`80%` default), and call counts without requiring `ANTHROPIC_API_KEY`.
   - `uv run rag ask "<question>" [--no-cache]` — runs query sanitization (`security.max_query_chars=2000` default) and ES/EN prompt-injection blocking before Qdrant/LLM calls, looks up the SQLite cache before loading ONNX weights on hits, and shows `cached=true` / `WARNING budget>=80%` when applicable.
-- **Retry & Circuit Breaker Policy:** retries with exponential backoff + jitter (respecting `Retry-After`) only on `429`, `500`, `503`, `529`, `ConnectError`, and `ConnectTimeout`. Ambiguous gateway/post-send faults (`502`, `504`, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) are never retried and record `estimated: true` in the cost ledger. An in-process thread-safe `CircuitBreaker` fails fast when open and releases half-open slots on neutral/local errors.
+- **Retry & Circuit Breaker Policy:** retries with exponential backoff + jitter (respecting `Retry-After`) only on `429`, `500`, `503`, `529`, `ConnectError`, and `ConnectTimeout`. Ambiguous gateway/post-send faults (`502`, `504`, any other unlisted `5xx`, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) are never retried and record `estimated: true` in the cost ledger. An in-process thread-safe `CircuitBreaker` fails fast when open and releases half-open slots on neutral/local errors.
 - **Role-Partitioned SQLite Cache (`.rag/response_cache.sqlite3`, `0o600`):** keyed by SHA-256 across 17 dimensions (`role`, NFC `query_hash`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, retrieval/reranker settings, `as_of_date`). Raw queries are never stored. **Responses backed by `hr_confidential` chunks, `degraded=true` results, and post-LLM abstentions are never persisted to disk.** Cache I/O errors fail open with `degraded=true`.
 
 #### Phase 5 Measured Evidence-Gate Abstention (`bge-m3` hybrid, `threshold=0.66`, `$0` LLM cost)
