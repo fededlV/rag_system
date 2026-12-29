@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (retrieval/qdrant_store.py, domain/ports.py, RBAC)`
 - **Target Modules / Files:** `src/rag_system/domain/ports.py`, `src/rag_system/retrieval/qdrant_store.py`, `tests/fakes.py`, `tests/unit/test_ports.py`, `tests/unit/test_qdrant_store.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `VectorStore.recreate` and `VectorStore.search_hybrid` on `QdrantStore` and `MemoryStore`, model-specific collection names (`multilingual_e5_small_384`, `bge_m3_1024`), single `role_filter(role)` on both `Prefetch` branches AND outer `query_filter`, explicit `RrfQuery(rrf=Rrf(k=rrf_k))`, `with_vectors=[DENSE_VECTOR]`, true normalized cosine `dense_score` (tested with non-unit query and zero-norm rejection), missing/invalid dense vector rejection, 404/400/422 sanitized translation, and invalid argument checks.
-  - [ ] GREEN: `QdrantStore`, `VectorStore` protocol, and `MemoryStore` pass all tests and `mypy --strict` (`<= 400` authored lines).
+  - [x] RED: tests fail for `VectorStore.recreate` and `VectorStore.search_hybrid` on `QdrantStore` and `MemoryStore`, model-specific collection names (`multilingual_e5_small_384`, `bge_m3_1024`), single `role_filter(role)` on both `Prefetch` branches AND outer `query_filter`, explicit `RrfQuery(rrf=Rrf(k=rrf_k))`, `with_vectors=[DENSE_VECTOR]`, true normalized cosine `dense_score` (tested with non-unit query and zero-norm rejection), missing/invalid dense vector rejection, 404/400/422 sanitized translation, and invalid argument checks.
+  - [x] GREEN: `QdrantStore`, `VectorStore` protocol, and `MemoryStore` pass all tests and `mypy --strict` (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5b`: Safe `recreate` inside `ingest()` pipeline
 - **Covers Spec IDs:** `S5.1`

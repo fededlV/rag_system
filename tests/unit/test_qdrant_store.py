@@ -71,6 +71,10 @@ class FakeQdrant:
                     "payload_schema": self.indexes,
                 }
             case "PUT", "":
+                self.exists = True
+                return True
+            case "DELETE", "":
+                self.exists = False
                 return True
             case "POST", "/points/scroll":
                 return self.pages.pop(0)
@@ -449,7 +453,125 @@ def test_adapter_implements_the_port(store: QdrantStore) -> None:
         "sparse_model",
         "point_ids",
         "prepare",
+        "recreate",
         "delete",
         "add",
         "search",
+        "search_hybrid",
     }
+
+
+def test_model_specific_collection_name_and_recreate(server: FakeQdrant) -> None:
+    cfg = settings().model_copy(update={"collection_prefix": "insurellm"})
+    bge_store = QdrantStore(
+        create_client(cfg, transport=httpx.MockTransport(server.handle)),
+        cfg,
+        dimension=1024,
+        collection_slug="bge_m3_1024",
+    )
+    assert bge_store.collection == "insurellm_bge_m3_1024"
+
+
+def test_recreate_deletes_existing_collection_and_prepares(
+    server: FakeQdrant, store: QdrantStore
+) -> None:
+    server.exists = True
+    store.recreate()
+    methods = [(method, path) for method, path, _ in server.requests]
+    assert ("DELETE", PATH) in methods
+    assert ("PUT", PATH) in methods
+
+
+def test_search_hybrid_applies_single_rbac_filter_rrf_k_and_true_cosine(
+    server: FakeQdrant, store: QdrantStore
+) -> None:
+    chunk = make_chunk("contracts/a.md", text="Renewal", access_level="sales")
+    stored_vec = list(unit_vector(0))
+    server.found = [
+        {
+            "id": str(chunk.chunk_id),
+            "version": 1,
+            "score": 0.03278,
+            "payload": chunk.to_payload(),
+            "vector": {"dense": stored_vec},
+        }
+    ]
+    # Non-unit query vector at 45 degrees from unit_vector(0): cos(45) = 1/sqrt(2) ≈ 0.707107.
+    non_unit_query = tuple(3.0 if i in (0, 1) else 0.0 for i in range(384))
+    results = store.search_hybrid(
+        non_unit_query, "renewal terms", Role.SALES, limit=5, rrf_k=60, prefetch_limit=20
+    )
+
+    assert len(results) == 1
+    assert results[0].chunk == chunk
+    assert results[0].score == pytest.approx(0.03278)
+    assert results[0].dense_score == pytest.approx(1.0 / (2.0**0.5), abs=1e-5)
+
+    [(_, path, body)] = server.requests
+    assert path == f"{PATH}/points/query"
+    expected_filter = {"must": [{"key": "access_level", "match": {"any": ["public", "sales"]}}]}
+    assert body["filter"] == expected_filter
+    assert body["query"] == {"rrf": {"k": 60}}
+    assert body["limit"] == 5
+    assert body["with_vector"] == ["dense"]
+    assert len(body["prefetch"]) == 2
+    assert body["prefetch"][0]["using"] == "dense"
+    assert body["prefetch"][0]["filter"] == expected_filter
+    assert body["prefetch"][0]["limit"] == 20
+    assert body["prefetch"][1]["using"] == "sparse"
+    assert body["prefetch"][1]["filter"] == expected_filter
+    assert body["prefetch"][1]["limit"] == 20
+
+
+@pytest.mark.parametrize(
+    ("query", "role", "limit", "rrf_k", "prefetch", "error"),
+    [
+        (unit_vector(0), "admin", 5, 60, 20, TypeError),
+        (unit_vector(0), Role.ADMIN, 0, 60, 20, ValueError),
+        (unit_vector(0), Role.ADMIN, 5, 0, 20, ValueError),
+        (unit_vector(0), Role.ADMIN, 10, 60, 5, ValueError),
+        (tuple(0.0 for _ in range(384)), Role.ADMIN, 5, 60, 20, ValueError),
+        ((1.0, 0.0), Role.ADMIN, 5, 60, 20, ValueError),
+    ],
+)
+def test_search_hybrid_rejects_invalid_arguments_without_requests(
+    server: FakeQdrant,
+    store: QdrantStore,
+    query: Vector,
+    role: Any,
+    limit: int,
+    rrf_k: int,
+    prefetch: int,
+    error: type[Exception],
+) -> None:
+    with pytest.raises(error):
+        store.search_hybrid(query, "text", role, limit, rrf_k=rrf_k, prefetch_limit=prefetch)
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("bad_vector", [None, {}, {"dense": [1.0, 2.0]}, {"dense": [0.0] * 384}])
+def test_search_hybrid_rejects_missing_or_invalid_dense_vector(
+    server: FakeQdrant, store: QdrantStore, bad_vector: Any
+) -> None:
+    chunk = make_chunk("a.md")
+    server.found = [
+        {
+            "id": str(chunk.chunk_id),
+            "version": 1,
+            "score": 0.03,
+            "payload": chunk.to_payload(),
+            "vector": bad_vector,
+        }
+    ]
+    with pytest.raises(VectorStoreError):
+        store.search_hybrid(unit_vector(0), "text", Role.ADMIN, 5, rrf_k=60, prefetch_limit=20)
+
+
+@pytest.mark.parametrize(("status", "expected"), [(404, "rag reindex"), (422, "HTTP 422")])
+def test_search_hybrid_translates_server_errors(
+    server: FakeQdrant, store: QdrantStore, status: int, expected: str
+) -> None:
+    server.failure = httpx.Response(status, text=SENTINEL)
+    with pytest.raises(VectorStoreError, match=expected) as caught:
+        store.search_hybrid(unit_vector(0), "text", Role.ADMIN, 5, rrf_k=60, prefetch_limit=20)
+    assert SENTINEL not in str(caught.value)

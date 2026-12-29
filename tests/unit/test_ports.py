@@ -86,7 +86,16 @@ def test_search_is_the_only_method_that_returns_content_and_requires_a_role() ->
     assert members_without_a_role(VectorStore) == []
 
     public = {name for name in dir(VectorStore) if not name.startswith("_")}
-    assert public == {"sparse_model", "point_ids", "prepare", "delete", "add", "search"}
+    assert public == {
+        "sparse_model",
+        "point_ids",
+        "prepare",
+        "recreate",
+        "delete",
+        "add",
+        "search",
+        "search_hybrid",
+    }
     assert list(inspect.signature(VectorStore.search).parameters) == [
         "self",
         "query",

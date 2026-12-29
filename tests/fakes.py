@@ -118,7 +118,9 @@ class MemoryStore:
         self.operations: list[tuple[str, tuple[str, ...]]] = []
         self.writes_left: int | None = None
         self.scores: dict[UUID, float] = {}
+        self.dense_scores: dict[UUID, float] = {}
         self.search_roles: list[Role] = []
+        self.hybrid_calls: list[tuple[str, Role, int, int, int]] = []
 
     def point_ids(self) -> dict[str, frozenset[UUID]]:
         doc_ids = {chunk.doc_id for chunk in self.points.values()}
@@ -131,6 +133,11 @@ class MemoryStore:
         if not self.is_ready:
             self.is_ready = True
             self._record("prepare")
+
+    def recreate(self) -> None:
+        self.points.clear()
+        self.is_ready = True
+        self._record("recreate")
 
     def delete(self, doc_ids: Collection[str]) -> None:
         kept = {key: chunk for key, chunk in self.points.items() if chunk.doc_id not in doc_ids}
@@ -152,6 +159,35 @@ class MemoryStore:
         allowed = _ALLOWED[role]
         hits = [
             ScoredChunk(chunk=chunk, score=self.scores.get(chunk.chunk_id, 0.9))
+            for chunk in self.points.values()
+            if chunk.metadata.access_level in allowed
+        ]
+        hits.sort(key=lambda item: (-item.score, item.chunk.doc_id, item.chunk.chunk_index))
+        return hits[:limit]
+
+    def search_hybrid(
+        self,
+        dense_query: Vector,
+        sparse_query: str,
+        role: Role,
+        limit: int,
+        *,
+        rrf_k: int,
+        prefetch_limit: int,
+    ) -> list[ScoredChunk]:
+        if limit < 1 or rrf_k < 1 or prefetch_limit < limit:
+            raise ValueError("invalid hybrid search parameters")
+        self.search_roles.append(role)
+        self.hybrid_calls.append((sparse_query, role, limit, rrf_k, prefetch_limit))
+        allowed = _ALLOWED[role]
+        hits = [
+            ScoredChunk(
+                chunk=chunk,
+                score=self.scores.get(chunk.chunk_id, 1.0 / (rrf_k + 1)),
+                dense_score=self.dense_scores.get(
+                    chunk.chunk_id, self.scores.get(chunk.chunk_id, 0.9)
+                ),
+            )
             for chunk in self.points.values()
             if chunk.metadata.access_level in allowed
         ]

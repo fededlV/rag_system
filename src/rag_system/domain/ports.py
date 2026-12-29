@@ -74,6 +74,10 @@ class VectorStore(Protocol):
         """Create what is missing of the collection, or fail if it is incompatible."""
         ...
 
+    def recreate(self) -> None:
+        """Delete the collection if it exists and recreate it with the expected schema."""
+        ...
+
     def delete(self, doc_ids: Collection[str]) -> None:
         """Delete every point of the documents."""
         ...
@@ -87,6 +91,19 @@ class VectorStore(Protocol):
 
         A vector searches the dense vectors, and a text searches with BM25.
         """
+        ...
+
+    def search_hybrid(
+        self,
+        dense_query: Vector,
+        sparse_query: str,
+        role: Role,
+        limit: int,
+        *,
+        rrf_k: int,
+        prefetch_limit: int,
+    ) -> Sequence[ScoredChunk]:
+        """Fuse role-filtered dense and BM25 branches with explicit RRF `k`."""
         ...
 
 

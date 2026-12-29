@@ -129,3 +129,24 @@ def test_unlabeled_point_exists_and_no_role_reads_it(
     for role in Role:
         found = store.search(COMMON_TERMS, role, limit=len(corpus) + 10)
         assert "company/unlabeled.md" not in {result.chunk.doc_id for result in found}
+
+
+def test_hybrid_search_enforces_rbac_and_returns_dense_cosine(
+    store: QdrantStore, corpus: list[Chunk]
+) -> None:
+    doc_ids = {chunk.doc_id for chunk in corpus}
+    query_vec = FakeEmbedder().embed_query("salary renewal pricing")
+
+    for role in Role:
+        folders, _ = MATRIX[role.value]
+        allowed = {doc_id for doc_id in doc_ids if doc_id.split("/")[0] in folders}
+        results = store.search_hybrid(
+            query_vec, COMMON_TERMS, role, limit=25, rrf_k=60, prefetch_limit=50
+        )
+        assert len(results) > 0
+        returned_docs = {result.chunk.doc_id for result in results}
+        assert returned_docs <= allowed, (role, returned_docs - allowed)
+        assert "company/unlabeled.md" not in returned_docs
+        for item in results:
+            assert item.dense_score is not None
+            assert -1.0 <= item.dense_score <= 1.0
