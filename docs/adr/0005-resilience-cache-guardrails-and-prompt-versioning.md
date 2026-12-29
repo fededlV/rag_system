@@ -1,6 +1,6 @@
 # ADR-0005: Resilience Policies, Role-Partitioned SQLite Cache (`hr_confidential` Excluded), Input Guardrails, and Prompt Versioning
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Related Spec:** `specs/05-generation-resilience/spec.md`
 
