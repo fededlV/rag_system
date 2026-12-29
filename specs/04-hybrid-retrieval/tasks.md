@@ -62,10 +62,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/retrieval/query_processor.py`, `src/rag_system/generation/prompts.py`, `tests/unit/test_query_processor.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `ProcessedQuery` `repr=False` redaction on `original`, `dense_query`, `sparse_query`, AND `expanded_terms`; `detect_language` on all 48 dataset cases + negative English cases; English passthrough (`expanded_terms == ()`); exact longest-phrase-consuming algorithm and the 3 worked calibration examples in `S4.1`; and `prompts.detect_language` re-export.
-  - [ ] GREEN: `query_processor.py` passes all unit tests offline in `< 1 ms` per query.
+  - [x] RED: tests fail for `ProcessedQuery` `repr=False` redaction on `original`, `dense_query`, `sparse_query`, AND `expanded_terms`; `detect_language` on all 48 dataset cases + negative English cases; English passthrough (`expanded_terms == ()`); exact longest-phrase-consuming algorithm and the 3 worked calibration examples in `S4.1`; and `prompts.detect_language` re-export.
+  - [x] GREEN: `query_processor.py` passes all unit tests offline in `< 1 ms` per query.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5a`: Qdrant multi-model collections, `recreate()`, single-RPC hybrid search, and `VectorStore` protocol
 - **Covers Spec IDs:** `S2.1`, `S5.1`, `S5.2`

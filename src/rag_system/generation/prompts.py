@@ -2,60 +2,20 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from datetime import date
-from typing import Literal
 
 from rag_system.domain.models import Chunk
+from rag_system.retrieval.query_processor import Language, detect_language
 
-type Language = Literal["es", "en"]
-
-_SPANISH_CHARS = frozenset("¿¡áéíóúüñ")
-_SPANISH_STRONG_WORDS = frozenset(
-    {
-        "cual",
-        "cuales",
-        "cuanto",
-        "cuanta",
-        "cuantos",
-        "como",
-        "quien",
-        "donde",
-        "cuando",
-        "salario",
-        "contrato",
-        "contratos",
-        "precio",
-        "producto",
-        "empresa",
-        "empleado",
-        "empleados",
-        "renovacion",
-    }
-)
-_SPANISH_FUNCTION_WORDS = frozenset(
-    {
-        "el",
-        "la",
-        "los",
-        "las",
-        "un",
-        "una",
-        "de",
-        "del",
-        "al",
-        "que",
-        "por",
-        "para",
-        "sobre",
-        "tiene",
-        "tienen",
-        "esta",
-        "son",
-    }
-)
-_WORD_RE = re.compile(r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ]+")
+__all__ = [
+    "Language",
+    "abstention_message",
+    "build_system_prompt",
+    "build_user_content",
+    "chunk_blocks",
+    "detect_language",
+]
 
 _SYSTEM_PROMPT = (
     "You are a grounded assistant for the Insurellm knowledge base.\n\n"
@@ -86,19 +46,6 @@ def chunk_blocks(chunk: Chunk) -> tuple[str, ...]:
     Shared by both `build_user_content` and citation verification (`S6.3`).
     """
     return tuple(stripped for line in chunk.text.splitlines() if (stripped := line.strip()))
-
-
-def detect_language(text: str) -> Language:
-    """Deterministically detect Spanish (`es`) vs English (`en`), defaulting to `en`."""
-    lowered = text.lower()
-    if any(ch in _SPANISH_CHARS for ch in lowered):
-        return "es"
-    tokens = _WORD_RE.findall(lowered)
-    if any(token in _SPANISH_STRONG_WORDS for token in tokens):
-        return "es"
-    if sum(1 for token in tokens if token in _SPANISH_FUNCTION_WORDS) >= 2:
-        return "es"
-    return "en"
 
 
 def abstention_message(language: Language) -> str:
