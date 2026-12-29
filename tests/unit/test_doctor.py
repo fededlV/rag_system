@@ -162,7 +162,7 @@ def test_unresponsive_server_fails_before_the_deadline(
 
 @pytest.mark.parametrize(
     ("version", "code"),
-    [("1.15.2", 1), ("1.9.0", 1), ("0.99.99", 1), ("1.15.3", 0), ("1.16.0", 0), ("2.0.0", 0)],
+    [("1.15.2", 1), ("1.15.3", 1), ("1.9.0", 1), ("0.99.99", 1), ("1.16.0", 0), ("2.0.0", 0)],
 )
 def test_minimum_version(server: FakeQdrant, version: str, code: int) -> None:
     server.body = json.dumps({"version": version}).encode()
@@ -172,7 +172,7 @@ def test_minimum_version(server: FakeQdrant, version: str, code: int) -> None:
     assert result.exit_code == code
     if code:
         assert version in failure(result)
-        assert "1.15.3" in failure(result)
+        assert "1.16.0" in failure(result)
         assert "`docker compose" in failure(result)
 
 

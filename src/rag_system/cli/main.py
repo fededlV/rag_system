@@ -37,13 +37,14 @@ from rag_system.ingestion.pipeline import ingest
 from rag_system.observability.telemetry import configure_logging, get_logger
 from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.pricing import load_pricing
-from rag_system.retrieval import model_files, qdrant_store
-from rag_system.retrieval.dense import E5Embedder, E5Tokenizer
-from rag_system.retrieval.model_files import ModelFilesError
+from rag_system.retrieval import dense, model_files, qdrant_store
+from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
 from rag_system.retrieval.qdrant_store import QdrantStore
 
 REQUIRED_PYTHON = "3.12"
-MINIMUM_QDRANT = (1, 15, 3)
+MINIMUM_QDRANT = (1, 16, 0)
+_EMBEDDER_KEYS = ("e5-small", "bge-m3")
+_DOWNLOAD_CHOICES = (*model_files.ALL_MODEL_KEYS, "all")
 START_COMMAND = "docker compose up -d --wait"
 LOGS_COMMAND = "docker compose logs qdrant"
 
@@ -86,19 +87,98 @@ def doctor() -> None:
 
 
 @app.command()
-def download_models() -> None:
-    """Download the files of the embedding model, unless they are already installed."""
+def download_models(
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="Model key to download: e5-small, bge-m3, mmarco-minilm, or all.",
+        ),
+    ] = None,
+) -> None:
+    """Download pinned ONNX model files unless they are already installed."""
+    if model is not None and model not in _DOWNLOAD_CHOICES:
+        _fail_invalid(f"invalid --model '{model}'; expected {', '.join(_DOWNLOAD_CHOICES)}")
     settings = _load_settings()
     _configure_output(settings.log_level)
     cache_dir = settings.embedding.cache_dir
+
+    if model == "all":
+        targets = list(model_files.ALL_MODEL_KEYS)
+    elif model is not None:
+        targets = [model]
+    else:
+        targets = [settings.embedding.model]
+        if settings.retrieval.reranker.enabled:
+            targets.append(settings.retrieval.reranker.model)
+
+    for key in targets:
+        try:
+            downloaded = model_files.download_models(cache_dir, key)
+        except ModelFilesError as error:
+            _fail(str(error))
+        except KeyboardInterrupt:
+            _fail("interrupted; the downloaded files were discarded")
+        action = "downloaded to" if downloaded else "already installed in"
+        typer.echo(f"OK Model files ({key}) {action} {model_files.model_directory(cache_dir, key)}")
+
+
+def _run_ingestion(
+    *,
+    settings: Settings,
+    embedder_key: str,
+    recreate: bool,
+    recovery_command: str,
+    include_embedding_model: bool,
+) -> None:
+    client = qdrant_store.create_client(settings.qdrant)
     try:
-        downloaded = model_files.download_models(cache_dir)
-    except ModelFilesError as error:
+        tokenizer, embedder = _create_encoder(settings.embedding.cache_dir, embedder_key)
+        store = QdrantStore(
+            client,
+            settings.qdrant,
+            dimension=embedder.dimension,
+            collection_slug=embedder.collection_slug,
+        )
+        report = ingest(
+            settings.corpus_dir,
+            chunking=settings.chunking,
+            tokenizer=tokenizer,
+            embedder=embedder,
+            store=store,
+            recreate=recreate,
+        )
+    except CorpusError as error:
+        _fail(
+            f"Corpus:\n{error}\nNothing was written. Correct it and run `{recovery_command}` again"
+        )
+    except (ModelFilesError, VectorStoreError) as error:
         _fail(str(error))
     except KeyboardInterrupt:
-        _fail("interrupted; the downloaded files were discarded")
-    action = "downloaded to" if downloaded else "already installed in"
-    typer.echo(f"OK Model files {action} {model_files.model_directory(cache_dir)}")
+        _fail(f"interrupted; run `{recovery_command}` again to complete the index")
+    except Exception as error:
+        # The message of an unexpected error could quote the corpus.
+        _LOGGER.exception("ingest.failed")
+        _fail(f"{type(error).__name__}; run `{recovery_command}` again to complete the index")
+    finally:
+        client.close()
+
+    if include_embedding_model:
+        _LOGGER.info("reindex.completed", embedder=embedder_key, collection=store.collection)
+
+    contracts = report.contracts
+    lines = [
+        f"added={report.added} updated={report.updated} removed={report.removed}"
+        f" unchanged={report.unchanged} chunks={report.chunks} embedded={report.embedded}",
+        f"contracts entity={contracts.entity}/{contracts.total}"
+        f" product={contracts.product}/{contracts.total}"
+        f" contract_date={contracts.contract_date}/{contracts.total}",
+        f"collection={store.collection}",
+    ]
+    if include_embedding_model:
+        lines.append(f"embedding_model={embedder.model}")
+    lines.append(f"index_version={report.index_version}")
+    typer.echo("\n".join(lines))
 
 
 @app.command(name="ingest")
@@ -106,39 +186,40 @@ def ingest_corpus() -> None:
     """Index the corpus in Qdrant. Documents that did not change are skipped."""
     settings = _load_settings()
     _configure_output(settings.log_level)
-    client = qdrant_store.create_client(settings.qdrant)
-    try:
-        store = QdrantStore(client, settings.qdrant)
-        tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
-        report = ingest(
-            settings.corpus_dir,
-            chunking=settings.chunking,
-            tokenizer=tokenizer,
-            embedder=embedder,
-            store=store,
-        )
-    except CorpusError as error:
-        _fail(f"Corpus:\n{error}\nNothing was written. Correct it and run `rag ingest` again")
-    except (ModelFilesError, VectorStoreError) as error:
-        _fail(str(error))
-    except KeyboardInterrupt:
-        _fail("interrupted; run `rag ingest` again to complete the index")
-    except Exception as error:
-        # The message of an unexpected error could quote the corpus.
-        _LOGGER.exception("ingest.failed")
-        _fail(f"{type(error).__name__}; run `rag ingest` again to complete the index")
-    finally:
-        client.close()
+    _run_ingestion(
+        settings=settings,
+        embedder_key=settings.embedding.model,
+        recreate=False,
+        recovery_command="rag ingest",
+        include_embedding_model=False,
+    )
 
-    contracts = report.contracts
-    typer.echo(
-        f"added={report.added} updated={report.updated} removed={report.removed}"
-        f" unchanged={report.unchanged} chunks={report.chunks} embedded={report.embedded}\n"
-        f"contracts entity={contracts.entity}/{contracts.total}"
-        f" product={contracts.product}/{contracts.total}"
-        f" contract_date={contracts.contract_date}/{contracts.total}\n"
-        f"collection={store.collection}\n"
-        f"index_version={report.index_version}"
+
+@app.command(name="reindex")
+def reindex_corpus(
+    embedder: Annotated[
+        str | None,
+        typer.Option("--embedder", help="Embedding model key: e5-small or bge-m3."),
+    ] = None,
+    recreate: Annotated[
+        bool,
+        typer.Option(
+            "--recreate", help="Delete and rebuild the model collection after validation."
+        ),
+    ] = False,
+) -> None:
+    """Index or rebuild the corpus in the collection for the selected embedding model."""
+    if embedder is not None and embedder not in _EMBEDDER_KEYS:
+        _fail_invalid(f"invalid --embedder '{embedder}'; expected {', '.join(_EMBEDDER_KEYS)}")
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    embedder_key = embedder or settings.embedding.model
+    _run_ingestion(
+        settings=settings,
+        embedder_key=embedder_key,
+        recreate=recreate,
+        recovery_command=f"rag reindex --embedder {embedder_key}",
+        include_embedding_model=True,
     )
 
 
@@ -410,9 +491,10 @@ def _format_answer(result: AnswerResult) -> str:
     return "\n".join(lines)
 
 
-def _create_encoder(cache_dir: Path) -> tuple[Tokenizer, Embedder]:
-    tokenizer = E5Tokenizer(cache_dir)
-    return tokenizer, E5Embedder(cache_dir, tokenizer)
+def _create_encoder(
+    cache_dir: Path, model_key: str = DEFAULT_MODEL_KEY
+) -> tuple[Tokenizer, Embedder]:
+    return dense.create_encoder(cache_dir, model_key)
 
 
 def _load_settings() -> Settings:
