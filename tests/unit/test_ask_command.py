@@ -42,9 +42,11 @@ def _setup_ask(
     store.add([chunk], emb.embed_passages([chunk.indexed_text]))
     store.scores[chunk.chunk_id] = score
     llm = FakeLLMClient()
-    monkeypatch.setattr(cli_main, "_create_encoder", lambda _cache_dir: (tok, emb))
+    monkeypatch.setattr(
+        cli_main, "_create_encoder", lambda _cache_dir, _model_key="e5-small": (tok, emb)
+    )
     monkeypatch.setattr(qdrant_store, "create_client", lambda _cfg: _DummyClient())
-    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg: store)
+    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg, **_kw: store)
     monkeypatch.setattr(cli_main, "_create_llm_client", lambda **_kw: llm)
     return store, llm
 
@@ -116,3 +118,29 @@ def test_ask_pre_llm_abstention_exits_0_with_null_llm_fields_and_real_spent_budg
     assert data["cost_usd"] == 0.0
     assert data["budget_spent_usd"] == pytest.approx(0.42)
     assert data["budget_limit_usd"] == 5.0
+    assert data["degraded"] is False
+
+
+def test_ask_degrades_gracefully_when_eager_reranker_load_fails(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rag_system.retrieval.model_files import ModelFilesError
+    from tests.fakes import FakeReranker
+
+    _setup_ask(workdir, monkeypatch, score=0.90)
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
+    monkeypatch.setattr(
+        cli_main,
+        "_create_reranker",
+        lambda _c, _m: FakeReranker(load_error=ModelFilesError("missing reranker")),
+    )
+
+    res = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+    assert res.exit_code == 0, res.stderr
+    data = json.loads(res.stdout)
+    assert data["abstained"] is False
+    assert data["degraded"] is True
+
+    text_res = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?"])
+    assert text_res.exit_code == 0, text_res.stderr
+    assert "degraded=true" in text_res.stdout

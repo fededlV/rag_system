@@ -158,10 +158,10 @@
 - **Risk Tier:** `high (RBAC, PII)`
 - **Target Modules / Files:** `src/rag_system/cli/main.py`, `tests/unit/test_eval_retrieval_command.py`, `tests/unit/test_ask_command.py`, `tests/unit/test_ask_failures.py`, `tests/integration/test_ask_e2e.py`, `tests/integration/test_eval_retrieval_e2e.py`, `tests/integration/test_real_model.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `rag eval-retrieval [--mode] [--embedder] [--rerank/--no-rerank]` (`--k 21`, `--k 50`, `--mode dense --rerank` exit `2`, reranker load failure exit `1`, latency & `degraded_count` output), `rag ask` using `HybridRetriever` with eager reranker load degradation (`degraded=true`, exit `0`), model-specific `dense_min_score`, pinned Phase 3 dense baseline test (`rag reindex --embedder e5-small` + `--mode dense --embedder e5-small --no-rerank`), and pinned `RAG_EMBEDDING__MODEL=e5-small` in `test_real_model.py`.
-  - [ ] GREEN: all unit and `make e2e` integration tests pass (`<= 400` authored lines).
+  - [x] RED: tests fail for `rag eval-retrieval [--mode] [--embedder] [--rerank/--no-rerank]` (`--k 21`, `--k 50`, `--mode dense --rerank` exit `2`, reranker load failure exit `1`, latency & `degraded_count` output), `rag ask` using `HybridRetriever` with eager reranker load degradation (`degraded=true`, exit `0`), model-specific `dense_min_score`, pinned Phase 3 dense baseline test (`rag reindex --embedder e5-small` + `--mode dense --embedder e5-small --no-rerank`), and pinned `RAG_EMBEDDING__MODEL=e5-small` in `test_real_model.py`.
+  - [x] GREEN: all unit and `make e2e` integration tests pass (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11a`: Real-model offline benchmarks (`calibration` -> freeze -> `report`) and docs
 - **Covers Spec IDs:** `S9.2`, `S9.3`
