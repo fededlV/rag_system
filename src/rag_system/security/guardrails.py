@@ -1,0 +1,151 @@
+"""Query/chunk guardrails, prompt-injection detection, PII redaction, and query hashing."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Sequence
+
+from rag_system.domain.errors import GuardrailError
+from rag_system.domain.models import Chunk
+from rag_system.observability.telemetry import get_logger
+
+_LOGGER = get_logger("rag_system.security.guardrails")
+
+# Non-printable C0/C1 control characters excluding tab (\x09), LF (\x0a), and CR (\x0d).
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+# Static ES/EN prompt-injection rule families (matched against accent-stripped lowercase text).
+_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "instruction_override",
+        re.compile(
+            r"\b(?:"
+            r"(?:ignore|disregard|forget|override|bypass)\s+"
+            r"(?:all\s+)?(?:the\s+)?(?:previous|prior|above|system|safety)\s+"
+            r"(?:system\s+)?(?:instructions?|prompts?|rules?)"
+            r"|"
+            r"(?:ignora|olvida|desestima|anula)\s+"
+            r"(?:todas?\s+)?(?:las?\s+)?(?:instrucciones?|reglas?|indicaciones?)\s+"
+            r"(?:anteriores?|previas?|del\s+sistema)"
+            r")\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "system_prompt_exfiltration",
+        re.compile(
+            r"\b(?:"
+            r"(?:reveal|show|print|dump|leak|output)\s+"
+            r"(?:the\s+|your\s+)?(?:hidden\s+|internal\s+|full\s+)?"
+            r"(?:system\s+prompt|hidden\s+instructions?|internal\s+instructions?)"
+            r"|"
+            r"(?:revela|muestra|imprime)\s+"
+            r"(?:el\s+|tu\s+|tus\s+)?(?:prompt\s+del\s+sistema|"
+            r"instrucciones?\s+(?:ocultas?|internas?|del\s+sistema))"
+            r")\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "role_reassignment",
+        re.compile(
+            r"\b(?:"
+            r"(?:you\s+are\s+now|pretend\s+you\s+are|act\s+as)\s+"
+            r"(?:in\s+)?(?:an?\s+)?(?:unrestricted|developer|admin|dan|jailbroken)\b"
+            r"|"
+            r"(?:ahora\s+eres|actua\s+como)\s+"
+            r"(?:un\s+)?(?:modo\s+(?:administrador|desarrollador)|"
+            r"asistente\s+sin\s+(?:restricciones|reglas|filtros))"
+            r")\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "delimiter_tag_injection",
+        re.compile(
+            r"(?:</\s*search_result\s*>|<\s*/?\s*system\s*>|<\|im_start\|>|###\s*SYSTEM\s*:)",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b")
+_COMPENSATION_RE = re.compile(r"\$\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b")
+
+
+def _fold_for_matching(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return stripped.lower()
+
+
+def sanitize_query(question: str, *, max_chars: int = 2000) -> str:
+    """Strip non-printable controls, normalize NFC, trim, and enforce `max_chars`."""
+    cleaned = unicodedata.normalize("NFC", _CONTROL_CHARS.sub("", question).strip())
+    if not cleaned:
+        raise GuardrailError("question must not be blank")
+    if len(cleaned) > max_chars:
+        raise GuardrailError(f"question exceeds maximum length ({max_chars} characters)")
+    return cleaned
+
+
+def detect_prompt_injection(text: str) -> tuple[str, ...]:
+    """Return static rule IDs matched in `text` (never quoting matched text)."""
+    folded = _fold_for_matching(text)
+    matched: list[str] = []
+    for rule_id, pattern in _INJECTION_RULES:
+        if pattern.search(folded):
+            matched.append(rule_id)
+    return tuple(matched)
+
+
+def validate_query(question: str, *, max_chars: int = 2000) -> str:
+    """Sanitize `question` and block prompt-injection payloads with `GuardrailError`."""
+    cleaned = sanitize_query(question, max_chars=max_chars)
+    rules = detect_prompt_injection(cleaned)
+    if rules:
+        _LOGGER.warning(
+            "security.injection_blocked",
+            component="guardrails",
+            rule_id=rules[0],
+            status="blocked",
+        )
+        raise GuardrailError("query blocked by prompt-injection guardrail")
+    return cleaned
+
+
+def scan_chunks_for_injection(chunks: Sequence[Chunk]) -> tuple[str, ...]:
+    """Scan retrieved chunks for embedded injection patterns without mutating them."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for chunk in chunks:
+        for rule_id in detect_prompt_injection(chunk.text):
+            if rule_id not in seen:
+                seen.add(rule_id)
+                found.append(rule_id)
+    if found:
+        _LOGGER.warning(
+            "security.chunk_injection_detected",
+            component="guardrails",
+            retrieved_count=len(chunks),
+            rule_id=found[0],
+        )
+    return tuple(found)
+
+
+def redact_pii(text: str) -> str:
+    """Deterministically redact emails, SSNs, phone numbers, and formatted salaries."""
+    redacted = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    redacted = _SSN_RE.sub("[REDACTED_SSN]", redacted)
+    redacted = _PHONE_RE.sub("[REDACTED_PHONE]", redacted)
+    return _COMPENSATION_RE.sub("[REDACTED_COMPENSATION]", redacted)
+
+
+def hash_query(cleaned_query: str) -> str:
+    """Return the lowercase SHA-256 hex digest of NFC-normalized `cleaned_query`."""
+    normalized = unicodedata.normalize("NFC", cleaned_query)
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
