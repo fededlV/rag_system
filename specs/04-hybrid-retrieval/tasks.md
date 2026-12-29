@@ -98,10 +98,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/retrieval/reranker.py`, `tests/unit/test_reranker.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `OnnxCrossEncoderReranker` with `encode_special_tokens=True` (`</s>` sentinel), over-long query raising `RerankerError`, `tokenizers.Truncation(max_length=512, strategy="only_second")`, `logits` shape validation, sigmoid normalization `(0.0, 1.0)`, stable descending sort, single daemon worker timeout raising `RerankerError`, immediate busy rejection on overlapping call, prompt process exit, and sanitized errors (no query/chunk sentinel).
-  - [ ] GREEN: `reranker.py` passes all unit tests with mock ONNX session.
+  - [x] RED: tests fail for `OnnxCrossEncoderReranker` with `encode_special_tokens=True` (`</s>` sentinel), over-long query raising `RerankerError`, `tokenizers.Truncation(max_length=512, strategy="only_second")`, `logits` shape validation, sigmoid normalization `(0.0, 1.0)`, stable descending sort, single daemon worker timeout raising `RerankerError`, immediate busy rejection on overlapping call, prompt process exit, and sanitized errors (no query/chunk sentinel).
+  - [x] GREEN: `reranker.py` passes all unit tests with mock ONNX session.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: `HybridRetriever` orchestration, graceful degradation, and telemetry allowlist
 - **Covers Spec IDs:** `S7.1`, `S7.3`
