@@ -50,10 +50,10 @@
 - **Risk Tier:** `high (resilience, availability)`
 - **Target Modules / Files:** `src/rag_system/resilience/policies.py`, `src/rag_system/observability/telemetry.py`, `tests/unit/test_policies.py`, `tests/unit/test_telemetry.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `RetryPolicy` exponential backoff + jitter bounds + `Retry-After` clamping; `CircuitBreaker` `closed -> open -> half_open -> closed/open` transitions, `half_open_max_calls` concurrency rejection, `release()` freeing half-open probe slots without changing state or failure count, and `ALLOWED_FIELDS` redaction in `telemetry.py` (`prompt_version`, `cached`, `budget_warning`, `circuit_state`, `retry_after_seconds`, `rule_id`).
-  - [ ] GREEN: `policies.py` and `telemetry.py` pass all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `RetryPolicy` exponential backoff + jitter bounds + `Retry-After` clamping; `CircuitBreaker` `closed -> open -> half_open -> closed/open` transitions, `half_open_max_calls` concurrency rejection, `release()` freeing half-open probe slots without changing state or failure count, and `ALLOWED_FIELDS` redaction in `telemetry.py` (`prompt_version`, `cached`, `budget_warning`, `circuit_state`, `retry_after_seconds`, `rule_id`).
+  - [x] GREEN: `policies.py` and `telemetry.py` pass all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4b`: `CostGuard` warning threshold & budget summary
 - **Covers Spec IDs:** `S4.4`

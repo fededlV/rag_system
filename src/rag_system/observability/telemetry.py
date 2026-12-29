@@ -48,6 +48,12 @@ ALLOWED_FIELDS = frozenset(
         "expanded_term_count",
         "p50_ms",
         "p95_ms",
+        "prompt_version",
+        "cached",
+        "budget_warning",
+        "circuit_state",
+        "retry_after_seconds",
+        "rule_id",
     }
 )
 

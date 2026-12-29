@@ -356,3 +356,31 @@ def test_phase4_retrieval_metadata_fields_are_allowed_and_expanded_terms_redacte
         "expanded_terms": REDACTED,
         "sparse_query": REDACTED,
     }
+
+
+def test_phase5_resilience_fields_are_allowed_and_sensitive_values_redacted(
+    lines: Lines,
+) -> None:
+    get_logger("rag_system.test").warning(
+        "resilience.retry",
+        prompt_version="v1",
+        cached=False,
+        budget_warning=True,
+        circuit_state="open",
+        retry_after_seconds=1.5,
+        rule_id="instruction_override",
+        query=SENTINEL,
+        answer=SENTINEL,
+    )
+
+    [line] = lines()
+    assert line["fields"] == {
+        "prompt_version": "v1",
+        "cached": False,
+        "budget_warning": True,
+        "circuit_state": "open",
+        "retry_after_seconds": 1.5,
+        "rule_id": "instruction_override",
+        "query": REDACTED,
+        "answer": REDACTED,
+    }
