@@ -86,9 +86,11 @@ def _sample_cases() -> list[dict[str, object]]:
 def _patch_runtime(monkeypatch: pytest.MonkeyPatch, store: MemoryStore) -> None:
     emb = FakeEmbedder()
     tok = FakeTokenizer()
-    monkeypatch.setattr(cli_main, "_create_encoder", lambda _cache_dir: (tok, emb))
+    monkeypatch.setattr(
+        cli_main, "_create_encoder", lambda _cache_dir, _model_key="e5-small": (tok, emb)
+    )
     monkeypatch.setattr(qdrant_store, "create_client", lambda _cfg: _DummyClient())
-    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg: store)
+    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg, **_kw: store)
 
 
 class _DummyClient:
@@ -148,6 +150,18 @@ def test_eval_retrieval_exits_1_on_rbac_leak_or_empty_index(
         def search(self, query: Vector | str, role: Role, limit: int) -> list[ScoredChunk]:
             return [ScoredChunk(chunk=self._chunk, score=0.95)]
 
+        def search_hybrid(
+            self,
+            dense_query: Vector,
+            sparse_query: str,
+            role: Role,
+            limit: int,
+            *,
+            rrf_k: int,
+            prefetch_limit: int,
+        ) -> list[ScoredChunk]:
+            return [ScoredChunk(chunk=self._chunk, score=0.03, dense_score=0.95)]
+
     hr = make_chunk("employees/alex.md", text="Salary", access_level="hr_confidential")
     _patch_runtime(monkeypatch, _LeakyStore(hr))
     res_leak = RUNNER.invoke(
@@ -184,8 +198,10 @@ def test_eval_retrieval_exits_1_on_missing_model_files(
 ) -> None:
     dataset = _write_dataset(workdir / "ds.jsonl", _sample_cases())
 
-    def fail_encoder(_cache_dir: Path) -> tuple[FakeTokenizer, FakeEmbedder]:
-        raise ModelFilesError("model.onnx: missing; run `rag download-models`")
+    def fail_encoder(
+        _cache_dir: Path, _model_key: str = "e5-small"
+    ) -> tuple[FakeTokenizer, FakeEmbedder]:
+        raise ModelFilesError("model.onnx: missing; run `rag download-models --model e5-small`")
 
     monkeypatch.setattr(cli_main, "_create_encoder", fail_encoder)
     res = RUNNER.invoke(cli_main.app, ["eval-retrieval", "--dataset", str(dataset)])
@@ -215,7 +231,61 @@ def test_eval_retrieval_handles_invalid_dataset_interrupt_and_unexpected_error(
         def fail_eval(*_a: object, _e: BaseException = exc, **_kw: object) -> object:
             raise _e
 
-        monkeypatch.setattr(cli_main, "evaluate_dense_retrieval", fail_eval)
+        monkeypatch.setattr(cli_main, "evaluate_retrieval_pipeline", fail_eval)
         res = RUNNER.invoke(cli_main.app, ["eval-retrieval", "--dataset", str(dataset)])
         assert res.exit_code == 1
         assert expected in res.stderr
+
+
+def test_eval_retrieval_supports_high_k_rejects_dense_rerank_and_exits_1_on_reranker_load_error(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.fakes import FakeReranker
+
+    dataset = _write_dataset(workdir / "ds.jsonl", _sample_cases())
+    store = MemoryStore()
+    store.prepare()
+    emb = FakeEmbedder()
+    pub = make_chunk("products/Carllm.md", text="Basic", access_level="public")
+    store.add([pub], emb.embed_passages([pub.indexed_text]))
+    _patch_runtime(monkeypatch, store)
+
+    # --k 21 and --k 50 work in hybrid mode despite prefetch_limit=20.
+    for k_val in ("21", "50"):
+        res = RUNNER.invoke(
+            cli_main.app,
+            [
+                "eval-retrieval",
+                "--dataset",
+                str(dataset),
+                "--split",
+                "calibration",
+                "--k",
+                k_val,
+                "--json",
+            ],
+        )
+        assert res.exit_code == 0, res.stderr
+        data = json.loads(res.stdout)
+        assert data["mode"] == "hybrid"
+        assert data["splits"]["calibration"]["p50_ms"] >= 0.0
+
+    # --mode dense --rerank -> exit 2.
+    bad = RUNNER.invoke(
+        cli_main.app,
+        ["eval-retrieval", "--dataset", str(dataset), "--mode", "dense", "--rerank"],
+    )
+    assert bad.exit_code == 2
+
+    # Reranker eager load failure -> exit 1 (never silently reports RRF).
+    monkeypatch.setattr(
+        cli_main,
+        "_create_reranker",
+        lambda _c, _m: FakeReranker(load_error=ModelFilesError("missing reranker")),
+    )
+    failed = RUNNER.invoke(
+        cli_main.app,
+        ["eval-retrieval", "--dataset", str(dataset), "--split", "calibration", "--rerank"],
+    )
+    assert failed.exit_code == 1
+    assert "missing reranker" in failed.stderr

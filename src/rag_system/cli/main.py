@@ -20,16 +20,17 @@ from rag_system.domain.errors import (
     CostLedgerError,
     GenerationError,
     PricingError,
+    RerankerError,
     VectorStoreError,
 )
-from rag_system.domain.models import AnswerResult, Role
-from rag_system.domain.ports import Embedder, LLMClient, Tokenizer
+from rag_system.domain.models import AnswerResult, RetrievalMode, Role
+from rag_system.domain.ports import Embedder, LLMClient, Reranker, Tokenizer
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
 from rag_system.evaluation.retrieval_runner import (
     SplitRetrievalReport,
     SplitSelection,
-    evaluate_dense_retrieval,
+    evaluate_retrieval_pipeline,
 )
 from rag_system.generation.anthropic_client import AnthropicClient
 from rag_system.generation.service import answer_question
@@ -38,8 +39,10 @@ from rag_system.observability.telemetry import configure_logging, get_logger
 from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
+from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
 from rag_system.retrieval.qdrant_store import QdrantStore
+from rag_system.retrieval.reranker import OnnxCrossEncoderReranker
 
 REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 16, 0)
@@ -232,38 +235,83 @@ def eval_retrieval(
         str, typer.Option("--split", help="Dataset split: all, calibration, or report.")
     ] = "all",
     k: Annotated[int, typer.Option("--k", help="Top-k cutoff (1..50).")] = 5,
+    mode: Annotated[
+        str | None, typer.Option("--mode", help="Retrieval mode: dense or hybrid.")
+    ] = None,
+    embedder: Annotated[
+        str | None, typer.Option("--embedder", help="Embedding model key: e5-small or bge-m3.")
+    ] = None,
+    rerank: Annotated[
+        bool | None,
+        typer.Option("--rerank/--no-rerank", help="Enable or disable cross-encoder reranking."),
+    ] = None,
     json_output: Annotated[
         bool, typer.Option("--json", help="Print results as a single JSON object.")
     ] = False,
 ) -> None:
-    """Measure dense retrieval IR metrics and verify zero RBAC leaks ($0 LLM cost)."""
+    """Measure retrieval IR metrics, latency, and verify zero RBAC leaks ($0 LLM cost)."""
     if split not in ("all", "calibration", "report"):
         _fail_invalid(f"invalid --split '{split}'; expected all, calibration, or report")
     if not (1 <= k <= 50):
         _fail_invalid(f"invalid --k {k}; expected an integer from 1 to 50")
+    if mode is not None and mode not in ("dense", "hybrid"):
+        _fail_invalid(f"invalid --mode '{mode}'; expected dense or hybrid")
+    if embedder is not None and embedder not in _EMBEDDER_KEYS:
+        _fail_invalid(f"invalid --embedder '{embedder}'; expected {', '.join(_EMBEDDER_KEYS)}")
 
     settings = _load_settings()
     _configure_output(settings.log_level)
+
+    eff_mode = cast(RetrievalMode, mode or settings.retrieval.mode)
+    eff_embedder = embedder or settings.embedding.model
+    eff_rerank = settings.retrieval.reranker.enabled if rerank is None else rerank
+    if eff_mode == "dense" and eff_rerank:
+        _fail_invalid("--rerank cannot be combined with --mode dense")
+
     try:
         cases = load_dataset(dataset)
     except DatasetError as error:
         _fail_invalid(f"Dataset:\n{error}")
 
+    eff_candidates = max(settings.retrieval.reranker.candidates, k)
+    eff_prefetch = max(settings.retrieval.prefetch_limit, eff_candidates if eff_rerank else k)
+
     client = qdrant_store.create_client(settings.qdrant)
     try:
-        store = QdrantStore(client, settings.qdrant)
-        _tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
-        embedder.load()
-        reports = evaluate_dense_retrieval(
+        _tokenizer, embedder_obj = _create_encoder(settings.embedding.cache_dir, eff_embedder)
+        embedder_obj.load()
+        store = QdrantStore(
+            client,
+            settings.qdrant,
+            dimension=embedder_obj.dimension,
+            collection_slug=embedder_obj.collection_slug,
+        )
+        reranker_obj: Reranker | None = None
+        if eff_rerank:
+            reranker_obj = _create_reranker(
+                settings.embedding.cache_dir, settings.retrieval.reranker.model
+            )
+            reranker_obj.load()
+
+        retriever = HybridRetriever(
+            embedder_obj,
+            store,
+            mode=eff_mode,
+            rrf_k=settings.retrieval.rrf_k,
+            prefetch_limit=eff_prefetch,
+            reranker=reranker_obj,
+            reranker_candidates=eff_candidates,
+            reranker_timeout_seconds=settings.retrieval.reranker.timeout_seconds,
+        )
+        reports = evaluate_retrieval_pipeline(
             cases,
-            embedder=embedder,
-            store=store,
+            retriever=retriever,
             k=k,
             split=cast(SplitSelection, split),
         )
     except DatasetError as error:
         _fail_invalid(f"Dataset: {error}")
-    except (ModelFilesError, VectorStoreError) as error:
+    except (ModelFilesError, VectorStoreError, RerankerError) as error:
         _fail(str(error))
     except KeyboardInterrupt:
         _fail("interrupted")
@@ -274,15 +322,25 @@ def eval_retrieval(
         client.close()
 
     if json_output:
-        payload = {"k": k, "splits": {r.split: _serialize_split_report(r) for r in reports}}
+        payload = {
+            "mode": eff_mode,
+            "embedder": eff_embedder,
+            "rerank": eff_rerank,
+            "k": k,
+            "splits": {r.split: _serialize_split_report(r) for r in reports},
+        }
         typer.echo(json.dumps(payload, allow_nan=False))
     else:
+        typer.echo(f"mode={eff_mode} embedder={eff_embedder} rerank={str(eff_rerank).lower()}")
         for report in reports:
             typer.echo(_format_split_report(report))
 
     for report in reports:
         if report.chunks_checked == 0:
-            _fail(f"split '{report.split}' returned 0 chunks; run `rag ingest` first")
+            _fail(
+                f"split '{report.split}' returned 0 chunks;"
+                f" run `rag ingest` or `rag reindex --embedder {eff_embedder}` first"
+            )
         if report.rbac_leaks > 0:
             _fail(f"RBAC leak detected in split '{report.split}': {report.rbac_leaks} chunks")
 
@@ -304,6 +362,10 @@ def _serialize_split_report(report: SplitRetrievalReport) -> dict[str, object]:
         "case_count": report.case_count,
         "chunks_checked": report.chunks_checked,
         "rbac_leaks": report.rbac_leaks,
+        "p50_ms": report.p50_ms,
+        "p95_ms": report.p95_ms,
+        "mean_ms": report.mean_ms,
+        "degraded_count": report.degraded_count,
         "overall": _serialize_summary(ev.overall),
         "by_language": {lang: _serialize_summary(s) for lang, s in ev.by_language.items()},
         "recall_gap": ev.recall_gap,
@@ -315,7 +377,9 @@ def _format_split_report(report: SplitRetrievalReport) -> str:
     o = ev.overall
     lines = [
         f"[{report.split}] cases={report.case_count} answer_cases={o.count} "
-        f"chunks_checked={report.chunks_checked} rbac_leaks={report.rbac_leaks}",
+        f"chunks_checked={report.chunks_checked} rbac_leaks={report.rbac_leaks} "
+        f"p50_ms={report.p50_ms:.2f} p95_ms={report.p95_ms:.2f} "
+        f"mean_ms={report.mean_ms:.2f} degraded_count={report.degraded_count}",
         f"  Recall@{ev.k}={o.recall:.4f} Precision@{ev.k}={o.precision:.4f} "
         f"HitRate@{ev.k}={o.hit_rate:.4f} MRR={o.mrr:.4f} nDCG@{ev.k}={o.ndcg:.4f}",
     ]
@@ -326,6 +390,8 @@ def _format_split_report(report: SplitRetrievalReport) -> str:
         )
     if ev.recall_gap is not None:
         lines.append(f"  recall_gap={ev.recall_gap:.4f}")
+    if report.degraded_count > 0:
+        lines.append(f"  WARNING degraded_count={report.degraded_count}")
     return "\n".join(lines)
 
 
@@ -495,6 +561,10 @@ def _create_encoder(
     cache_dir: Path, model_key: str = DEFAULT_MODEL_KEY
 ) -> tuple[Tokenizer, Embedder]:
     return dense.create_encoder(cache_dir, model_key)
+
+
+def _create_reranker(cache_dir: Path, model_key: str) -> Reranker:
+    return OnnxCrossEncoderReranker(cache_dir, model_key)
 
 
 def _load_settings() -> Settings:
