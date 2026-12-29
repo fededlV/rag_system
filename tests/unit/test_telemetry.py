@@ -324,3 +324,35 @@ def test_phase3_metadata_fields_are_allowed_and_content_fields_stay_redacted(lin
         "text": REDACTED,
         "api_key": REDACTED,
     }
+
+
+def test_phase4_retrieval_metadata_fields_are_allowed_and_expanded_terms_redacted(
+    lines: Lines,
+) -> None:
+    get_logger("rag_system.test").warning(
+        "retrieval.reranker_degraded",
+        mode="hybrid",
+        degraded=True,
+        reranked=False,
+        embedder="e5-small",
+        collection="insurellm_multilingual_e5_small_384",
+        expanded_term_count=3,
+        p50_ms=12.5,
+        p95_ms=25.0,
+        expanded_terms=SENTINEL,
+        sparse_query=SENTINEL,
+    )
+
+    [line] = lines()
+    assert line["fields"] == {
+        "mode": "hybrid",
+        "degraded": True,
+        "reranked": False,
+        "embedder": "e5-small",
+        "collection": "insurellm_multilingual_e5_small_384",
+        "expanded_term_count": 3,
+        "p50_ms": 12.5,
+        "p95_ms": 25.0,
+        "expanded_terms": REDACTED,
+        "sparse_query": REDACTED,
+    }

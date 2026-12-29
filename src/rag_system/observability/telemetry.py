@@ -40,6 +40,14 @@ ALLOWED_FIELDS = frozenset(
         "retrieved_count",
         "split",
         "case_count",
+        "mode",
+        "degraded",
+        "reranked",
+        "embedder",
+        "collection",
+        "expanded_term_count",
+        "p50_ms",
+        "p95_ms",
     }
 )
 
