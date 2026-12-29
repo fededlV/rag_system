@@ -216,3 +216,71 @@ def test_library_output_is_redacted_or_dropped(
     assert "library" not in result.stderr
     assert '"logger": "httpx"' in debug.stderr
     assert '"logger": "library"' in debug.stderr
+
+
+def test_registry_pins_bge_m3_and_mmarco_minilm_and_rejects_unknown() -> None:
+    bge = model_files.get_spec("bge-m3")
+    assert bge.repo == "Xenova/bge-m3"
+    assert bge.revision == "4de13258303883538bd53b696b452bf8099f0858"
+    assert bge.remote_paths["model.onnx"] == "onnx/model_int8.onnx"
+    assert bge.remote_paths["tokenizer.json"] == "tokenizer.json"
+    assert (
+        bge.files["model.onnx"]
+        == "sha256:a206e10e995aa2a833924bcd725ba5dd6c3425cd34bac3cf2b5677cd2a1c51d6"
+    )
+    assert (
+        bge.files["tokenizer.json"]
+        == "sha256:6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790"
+    )
+
+    reranker = model_files.get_spec("mmarco-minilm")
+    assert reranker.repo == "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+    assert reranker.revision == "1427fd652930e4ba29e8149678df786c240d8825"
+    assert reranker.remote_paths["model.onnx"] == "onnx/model_quint8_avx2.onnx"
+    assert (
+        reranker.files["model.onnx"]
+        == "sha256:6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b"
+    )
+
+    with pytest.raises(ValueError, match="unknown"):
+        model_files.get_spec("unknown-model")
+
+
+def test_download_models_supports_bge_m3_and_includes_model_flag_in_errors(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bge_hashes = {
+        name: f"sha256:{hashlib.sha256(content).hexdigest()}" for name, content in CONTENT.items()
+    }
+    bge = model_files.get_spec("bge-m3")
+    patched = model_files.ModelSpec(
+        key=bge.key,
+        repo=bge.repo,
+        revision=bge.revision,
+        files=bge_hashes,
+        remote_paths=bge.remote_paths,
+    )
+    monkeypatch.setitem(model_files._MUTABLE_SPECS, "bge-m3", patched)
+    seen_paths: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        local = "model.onnx" if request.url.path.endswith(".onnx") else "tokenizer.json"
+        return httpx.Response(200, content=CONTENT[local])
+
+    serve(monkeypatch, handle)
+    cache_dir = workdir / ".models"
+    assert model_files.download_models(cache_dir, "bge-m3") is True
+    assert model_files.are_installed(cache_dir, "bge-m3") is True
+    assert model_files.download_models(cache_dir, "bge-m3") is False
+    assert seen_paths == [
+        f"/Xenova/bge-m3/resolve/{bge.revision}/onnx/model_int8.onnx",
+        f"/Xenova/bge-m3/resolve/{bge.revision}/tokenizer.json",
+    ]
+
+    serve(monkeypatch, fail_with_status)
+    (cache_dir / bge.revision / "model.onnx").unlink()
+    with pytest.raises(
+        model_files.ModelFilesError, match=r"HTTP 503.*`rag download-models --model bge-m3`"
+    ):
+        model_files.download_models(cache_dir, "bge-m3")
