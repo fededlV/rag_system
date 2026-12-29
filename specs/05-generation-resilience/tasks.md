@@ -86,10 +86,10 @@
 - **Risk Tier:** `high (security/**, untrusted content, PII)`
 - **Target Modules / Files:** `src/rag_system/security/guardrails.py`, `tests/unit/test_guardrails.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `sanitize_query` (control chars, NFC, trim, length on cleaned text), `validate_query` returning cleaned text (EN/ES prompt-injection blocking, `security.injection_blocked` log with zero query text, `0` false positives across all 48 cases of `evals/dataset.jsonl`), `scan_chunks_for_injection` (non-mutating detection + safe log), `redact_pii` (email, SSN, phone, compensation), and NFC `hash_query`.
-  - [ ] GREEN: `guardrails.py` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `sanitize_query` (control chars, NFC, trim, length on cleaned text), `validate_query` returning cleaned text (EN/ES prompt-injection blocking, `security.injection_blocked` log with zero query text, `0` false positives across all 48 cases of `evals/dataset.jsonl`), `scan_chunks_for_injection` (non-mutating detection + safe log), `redact_pii` (email, SSN, phone, compensation), and NFC `hash_query`.
+  - [x] GREEN: `guardrails.py` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6b`: Thread-safe `SlidingWindowRateLimiter`
 - **Covers Spec IDs:** `S5.3`
