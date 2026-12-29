@@ -3,13 +3,15 @@
 import json
 import logging
 import math
+from io import StringIO
 from pathlib import Path
 
 import pytest
 
 from rag_system.domain.errors import BudgetExceededError, CostLedgerError
 from rag_system.domain.models import TokenUsage
-from rag_system.resilience.cost_guard import CostGuard
+from rag_system.observability.telemetry import configure_logging
+from rag_system.resilience.cost_guard import BudgetSummary, CostGuard
 from rag_system.resilience.pricing import load_pricing
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -219,3 +221,59 @@ def test_unsearchable_parent_dir_and_readonly_file_raise_cost_ledger_error(
     bad_guard = make_guard(tmp_path, ledger_path=blocker / "cost_ledger.jsonl")
     with pytest.raises(CostLedgerError, match="cannot prepare"):
         bad_guard.check_writable()
+
+
+def test_budget_summary_warning_and_exceeded_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    buf = StringIO()
+    configure_logging("DEBUG")
+    handler = logging.getLogger().handlers[0]
+    monkeypatch.setattr(handler, "stream", buf)
+
+    ledger = tmp_path / ".rag/cost_ledger.jsonl"
+    pricing = load_pricing(ROOT / "configs/pricing.yaml")
+    guard = CostGuard(
+        pricing=pricing,
+        ledger_path=ledger,
+        max_budget_usd=0.001,
+        max_cost_per_query_usd=0.001,
+        warn_threshold_ratio=0.80,
+    )
+    empty = guard.budget_summary()
+    assert empty == BudgetSummary(
+        spent_usd=0.0,
+        remaining_usd=0.001,
+        max_budget_usd=0.001,
+        max_cost_per_query_usd=0.001,
+        warn_threshold_ratio=0.80,
+        warning=False,
+        call_count=0,
+        estimated_call_count=0,
+    )
+    assert guard.is_warning() is False
+
+    # First call: 1000 input + 1000 output on haiku = $0.0001 + $0.0005 = $0.0006 (< $0.0008).
+    guard.record_usage(MODEL, TokenUsage(input_tokens=1000, output_tokens=1000), estimated=False)
+    assert guard.is_warning() is False
+    assert "budget.warning" not in buf.getvalue()
+
+    # Second call (estimated): +$0.0003 -> $0.0009 (>= $0.0008 -> warning!).
+    guard.record_usage(MODEL, TokenUsage(input_tokens=500, output_tokens=500), estimated=True)
+    summary = guard.budget_summary()
+    assert summary.spent_usd == pytest.approx(0.0009)
+    assert summary.remaining_usd == pytest.approx(0.0001)
+    assert summary.warning is True
+    assert summary.call_count == 2
+    assert summary.estimated_call_count == 1
+    assert "budget.warning" in buf.getvalue()
+
+    # Exceeding budget logs budget.exceeded before raising BudgetExceededError.
+    with pytest.raises(BudgetExceededError):
+        guard.check_budget(MODEL, estimated_input_tokens=1000, max_output_tokens=1000)
+    assert "budget.exceeded" in buf.getvalue()
+
+    # Corrupt ledger fails closed in budget_summary() too.
+    ledger.write_text("{bad\n", encoding="utf-8")
+    with pytest.raises(CostLedgerError):
+        guard.budget_summary()

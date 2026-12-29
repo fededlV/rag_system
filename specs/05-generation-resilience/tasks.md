@@ -62,10 +62,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/resilience/cost_guard.py`, `tests/unit/test_cost_guard.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `CostGuard(..., warn_threshold_ratio=0.80)`, `BudgetSummary`, `is_warning()`, `budget.warning` log on crossing threshold, `budget.exceeded` log before `BudgetExceededError`, and fail-closed `CostLedgerError` on corrupt ledger.
-  - [ ] GREEN: `cost_guard.py` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `CostGuard(..., warn_threshold_ratio=0.80)`, `BudgetSummary`, `is_warning()`, `budget.warning` log on crossing threshold, `budget.exceeded` log before `BudgetExceededError`, and fail-closed `CostLedgerError` on corrupt ledger.
+  - [x] GREEN: `cost_guard.py` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: `AnthropicClient` retry, circuit breaker, & `LLMClient.prompt_version`
 - **Covers Spec IDs:** `S2.1`, `S4.3`
