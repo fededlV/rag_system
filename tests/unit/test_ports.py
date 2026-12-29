@@ -284,6 +284,8 @@ def test_hybrid_domain_types_and_reranker_port() -> None:
         "top_k",
         "timeout_seconds",
     ]
+    assert "dimension" in dir(ports.Embedder)
+    assert "collection_slug" in dir(ports.Embedder)
     reranker: Reranker = FakeReranker()
     reranker.load()
     reranked = reranker.rerank("q", [CHUNK], top_k=1, timeout_seconds=1.0)

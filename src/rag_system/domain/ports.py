@@ -39,6 +39,16 @@ class Embedder(Protocol):
         """The identity of the model, as `<name>@<revision>`. It does not load the model."""
         ...
 
+    @property
+    def dimension(self) -> int:
+        """The size of each dense vector produced by this model."""
+        ...
+
+    @property
+    def collection_slug(self) -> str:
+        """The model-specific suffix used in the Qdrant collection name."""
+        ...
+
     def load(self) -> None:
         """Load the model, so that a failure appears before the first write."""
         ...

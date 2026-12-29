@@ -76,8 +76,16 @@ def unit_vector(position: int) -> Vector:
 class FakeEmbedder:
     """Returns vectors that depend only on the text, and records the texts that it receives."""
 
-    def __init__(self, model: str = "fake@1") -> None:
+    def __init__(
+        self,
+        model: str = "fake@1",
+        *,
+        dimension: int = 384,
+        collection_slug: str = "multilingual_e5_small_384",
+    ) -> None:
         self.model = model
+        self.dimension = dimension
+        self.collection_slug = collection_slug
         self.loaded = 0
         self.texts: list[str] = []
 
@@ -90,7 +98,9 @@ class FakeEmbedder:
 
     def embed_query(self, text: str) -> Vector:
         digest = hashlib.sha256(text.encode("utf-8")).digest()
-        return tuple((byte + 1) / 256 for byte in digest * (384 // len(digest)))
+        repeats = (self.dimension + len(digest) - 1) // len(digest)
+        raw = (digest * repeats)[: self.dimension]
+        return tuple((byte + 1) / 256 for byte in raw)
 
 
 class Interrupted(Exception):

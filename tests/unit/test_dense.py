@@ -234,9 +234,13 @@ def test_missing_or_changed_files_name_the_command(
         else:
             path.write_bytes(content)
 
-    with pytest.raises(ModelFilesError, match=r"model\.onnx.*`rag download-models`"):
+    with pytest.raises(
+        ModelFilesError, match=r"model\.onnx.*`rag download-models --model e5-small`"
+    ):
         embedder.load()
-    with pytest.raises(ModelFilesError, match=r"tokenizer\.json.*`rag download-models`"):
+    with pytest.raises(
+        ModelFilesError, match=r"tokenizer\.json.*`rag download-models --model e5-small`"
+    ):
         E5Tokenizer(cache_dir)
 
 
@@ -245,13 +249,13 @@ def test_file_that_the_libraries_reject_names_the_command(
 ) -> None:
     tokenizer = E5Tokenizer(cache_dir)
     # The hash is the expected one, so the file reaches the real library.
-    with pytest.raises(ModelFilesError, match="`rag download-models`"):
+    with pytest.raises(ModelFilesError, match="`rag download-models --model e5-small`"):
         E5Embedder(cache_dir, tokenizer).load()
 
     path = cache_dir / model_files.REVISION / "tokenizer.json"
     path.write_bytes(b"{}")
     monkeypatch.setattr(model_files, "FILES", {"tokenizer.json": digest(b"{}")})
-    with pytest.raises(ModelFilesError, match="`rag download-models`"):
+    with pytest.raises(ModelFilesError, match="`rag download-models --model e5-small`"):
         E5Tokenizer(cache_dir)
 
 
@@ -259,3 +263,73 @@ def test_count_query_input_includes_query_prefix_and_special_tokens(cache_dir: P
     tokenizer = E5Tokenizer(cache_dir)
 
     assert tokenizer.count_query_input("one two") == len(tokenizer.encode("query: one two"))
+
+
+def test_bge_m3_uses_cls_pooling_no_prefixes_and_no_token_type_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bge = model_files.get_spec("bge-m3")
+    folder = tmp_path / bge.revision
+    folder.mkdir()
+    write_tokenizer(folder / "tokenizer.json")
+    (folder / "model.onnx").write_bytes(b"bge-model")
+    hashes = {path.name: digest(path.read_bytes()) for path in folder.iterdir()}
+    patched = model_files.ModelSpec(
+        key=bge.key,
+        repo=bge.repo,
+        revision=bge.revision,
+        files=hashes,
+        remote_paths=bge.remote_paths,
+    )
+    monkeypatch.setitem(model_files._MUTABLE_SPECS, "bge-m3", patched)
+
+    seen_inputs: list[Mapping[str, Any]] = []
+
+    class BgeFakeSession:
+        def get_inputs(self) -> list[Any]:
+            return [
+                type("In", (), {"name": "input_ids"})(),
+                type("In", (), {"name": "attention_mask"})(),
+            ]
+
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            seen_inputs.append(inputs)
+            ids = inputs["input_ids"]
+            hidden = np.zeros((*ids.shape, 1024), dtype=np.float32)
+            # CLS token (position 0) has [3, 4, 0, ...]; other tokens have large values.
+            hidden[:, 0, 0] = 3.0
+            hidden[:, 0, 1] = 4.0
+            hidden[:, 1:, 0] = 999.0
+            return [hidden]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: BgeFakeSession())
+    tokenizer, embedder = dense.create_encoder(tmp_path, "bge-m3")
+
+    assert embedder.dimension == 1024
+    assert embedder.collection_slug == "bge_m3_1024"
+    assert tokenizer.max_input_tokens == 8192
+    # No prefix added for bge-m3.
+    assert tokenizer.count_passage_input("one two") == tokenizer.count_query_input("one two")
+    assert embedder.embed_passages([]) == []
+    assert seen_inputs == []
+
+    vec = embedder.embed_query("one two")
+    assert len(vec) == 1024
+    assert vec[:2] == pytest.approx([0.6, 0.8], abs=1e-6)
+    assert set(seen_inputs[0]) == {"input_ids", "attention_mask"}
+
+
+def test_create_encoder_rejects_unknown_model_and_bad_output_shape(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError, match="unknown"):
+        dense.create_encoder(cache_dir, "unknown-model")
+
+    class BadShapeSession:
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            return [np.zeros((1, 2, 16), dtype=np.float32)]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: BadShapeSession())
+    _, embedder = dense.create_encoder(cache_dir, "e5-small")
+    with pytest.raises(ModelFilesError, match="unexpected output shape"):
+        embedder.embed_query("one")

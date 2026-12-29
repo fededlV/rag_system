@@ -252,7 +252,7 @@ def test_missing_or_damaged_model_names_the_command(
         for name in model_files.FILES:
             (folder / name).write_bytes(content)
 
-    assert "`rag download-models`" in failure()
+    assert "`rag download-models --model e5-small`" in failure()
     assert not server.is_created
 
 

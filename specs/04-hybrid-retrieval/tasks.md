@@ -50,10 +50,10 @@
 - **Risk Tier:** `high (retrieval/dense.py, domain/ports.py)`
 - **Target Modules / Files:** `src/rag_system/domain/ports.py`, `src/rag_system/retrieval/dense.py`, `tests/fakes.py`, `tests/unit/test_ports.py`, `tests/unit/test_dense.py`, `tests/unit/test_ingest_command.py`, `tests/integration/test_ingest_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `Embedder.dimension` and `Embedder.collection_slug` on `E5Embedder`, `OnnxEmbedder`, and `FakeEmbedder`; `create_encoder(cache_dir, model_key)` for `e5-small` (384, mean pooling, prefixes) and `bge-m3` (1024, CLS pooling, no prefixes, no `token_type_ids`); `--model <key>` recovery hint in `ModelFilesError` (updating `tests/unit/test_ingest_command.py` and `tests/integration/test_ingest_command.py`); output shape validation; and `embed_passages([]) == []`.
-  - [ ] GREEN: `dense.py`, `Embedder` protocol, fakes, and ingest command tests pass all tests and `mypy --strict` (`<= 400` authored lines).
+  - [x] RED: tests fail for `Embedder.dimension` and `Embedder.collection_slug` on `E5Embedder`, `OnnxEmbedder`, and `FakeEmbedder`; `create_encoder(cache_dir, model_key)` for `e5-small` (384, mean pooling, prefixes) and `bge-m3` (1024, CLS pooling, no prefixes, no `token_type_ids`); `--model <key>` recovery hint in `ModelFilesError` (updating `tests/unit/test_ingest_command.py` and `tests/integration/test_ingest_command.py`); output shape validation; and `embed_passages([]) == []`.
+  - [x] GREEN: `dense.py`, `Embedder` protocol, fakes, and ingest command tests pass all tests and `mypy --strict` (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Bilingual offline query processor (`query_processor.py`)
 - **Covers Spec IDs:** `S4.1`
