@@ -19,8 +19,9 @@ VOCABULARY = ["<s>", "<pad>", "</s>", "<unk>", "passage", "query", ":", "one", "
 SPECIAL = ["<s>", "<pad>", "</s>", "<unk>"]
 
 
+@pytest.mark.parametrize("module", ["rag_system.cli.main", "rag_system.retrieval.reranker"])
 @pytest.mark.parametrize("value", [None, "0"])
-def test_native_telemetry_is_off(tmp_path: Path, value: str | None) -> None:
+def test_native_telemetry_is_off(tmp_path: Path, module: str, value: str | None) -> None:
     # ONNX Runtime sends events from native code, which a patch of Python sockets cannot see. The
     # folder with its device identifier appears only if its telemetry starts.
     environment = {
@@ -33,7 +34,7 @@ def test_native_telemetry_is_off(tmp_path: Path, value: str | None) -> None:
         environment["ORT_DISABLE_TELEMETRY"] = value
 
     subprocess.run(  # noqa: S603 - a fixed command
-        [sys.executable, "-B", "-c", "import rag_system.cli.main"], env=environment, check=True
+        [sys.executable, "-B", "-c", f"import {module}"], env=environment, check=True
     )
 
     assert list(tmp_path.rglob("*")) == []
