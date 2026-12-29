@@ -294,3 +294,113 @@ def test_coverage_counts_only_the_contracts(corpus: Path) -> None:
         2,
         1,
     )
+
+
+def test_recreate_on_unchanged_corpus_reembeds_everything(corpus: Path) -> None:
+    chunking = ChunkingSettings(max_tokens=400, overlap_tokens=40)
+    store = MemoryStore()
+    first = ingest(
+        corpus,
+        chunking=chunking,
+        tokenizer=FakeTokenizer(),
+        embedder=FakeEmbedder(),
+        store=store,
+    )
+    expected_ids = store.point_ids()
+    store.operations.clear()
+
+    embedder = FakeEmbedder()
+    rebuilt = ingest(
+        corpus,
+        chunking=chunking,
+        tokenizer=FakeTokenizer(),
+        embedder=embedder,
+        store=store,
+        recreate=True,
+    )
+
+    assert embedder.loaded == 1
+    assert store.operations[0] == ("recreate", ())
+    assert store.point_ids() == expected_ids
+    assert counts(rebuilt) == (4, 0, 0, 0)
+    assert rebuilt.embedded == rebuilt.chunks == first.chunks
+    assert rebuilt.index_version == first.index_version
+
+
+def test_recreate_performs_zero_deletions_on_corpus_or_model_failure(corpus: Path) -> None:
+    chunking = ChunkingSettings(max_tokens=400, overlap_tokens=40)
+    store = MemoryStore()
+    ingest(
+        corpus,
+        chunking=chunking,
+        tokenizer=FakeTokenizer(),
+        embedder=FakeEmbedder(),
+        store=store,
+    )
+    original_points = dict(store.points)
+    store.operations.clear()
+
+    class BrokenEmbedder(FakeEmbedder):
+        def load(self) -> None:
+            raise Interrupted
+
+    with pytest.raises(Interrupted):
+        ingest(
+            corpus,
+            chunking=chunking,
+            tokenizer=FakeTokenizer(),
+            embedder=BrokenEmbedder(),
+            store=store,
+            recreate=True,
+        )
+    assert store.operations == []
+    assert store.points == original_points
+
+    write(corpus, "unknown/bad.md", "# Bad\nText\n")
+    with pytest.raises(CorpusError):
+        ingest(
+            corpus,
+            chunking=chunking,
+            tokenizer=FakeTokenizer(),
+            embedder=FakeEmbedder(),
+            store=store,
+            recreate=True,
+        )
+    assert store.operations == []
+    assert store.points == original_points
+
+
+def test_interrupted_recreate_is_repaired_by_incremental_ingest(corpus: Path) -> None:
+    chunking = ChunkingSettings(max_tokens=400, overlap_tokens=40)
+    store = MemoryStore()
+    first = ingest(
+        corpus,
+        chunking=chunking,
+        tokenizer=FakeTokenizer(),
+        embedder=FakeEmbedder(),
+        store=store,
+    )
+    expected_ids = store.point_ids()
+
+    store.writes_left = 2  # recreate + 1 add, then interrupt
+    with pytest.raises(Interrupted):
+        ingest(
+            corpus,
+            chunking=chunking,
+            tokenizer=FakeTokenizer(),
+            embedder=FakeEmbedder(),
+            store=store,
+            recreate=True,
+        )
+    store.writes_left = None
+
+    repaired = ingest(
+        corpus,
+        chunking=chunking,
+        tokenizer=FakeTokenizer(),
+        embedder=FakeEmbedder(),
+        store=store,
+        recreate=False,
+    )
+    assert store.point_ids() == expected_ids
+    assert repaired.index_version == first.index_version
