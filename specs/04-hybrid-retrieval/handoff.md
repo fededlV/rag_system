@@ -52,6 +52,33 @@
   - `T10b`: split into `T10b` (`eval-retrieval` + tests) and `T10c` (`ask` + tests) to keep each commit `<= 400` authored lines.
   - `T5b` / `S5.2` / `S8.3` / `ADR-0004`: add `T5b` tests to the existing `tests/unit/test_pipeline.py` (not a new file); update missing-collection / zero-chunk hints in `QdrantStore.search` and `rag eval-retrieval` to name `rag reindex --embedder <key>`; fix the remaining "4-core laptop" wording in `ADR-0004` to "2-core / 4-thread laptop" before marking it `Accepted`.
 - **Approval (2026-12-29):** Human approved `04-hybrid-retrieval` (`$0` LLM cost).
+- **Build evidence (`antigravity`, 2026-12-29, `$0.00` Anthropic API cost):**
+  - Completed `T1`, `T2`, `T3a`, `T3b`, `T4`, `T5a`, `T5b`, `T6`, `T7`, `T8`, `T9`, `T10a`, `T10b`, `T10c` (all commits `<= 385` lines, `ruff`, `mypy --strict`, and `make e2e` 30/30 green).
+  - Indexed `insurellm_bge_m3_1024` via `rag reindex --embedder bge-m3`: `76` docs / `463` chunks (`index_version=d4faf65e7152f5217ae8647a14f9277464dac948ba930e9dfc4ab7d33b13ed9b`, ~11m30s on 2-core / 4-thread CPU).
+  - **Calibration split (`cases=16`, `answer_cases=12`, `rbac_leaks=0` across all configs):**
+
+    | Config | Recall@5 | EN | ES | `recall_gap` | Prec@5 | Hit@5 | MRR | nDCG@5 | p50 ms | p95 ms | degraded |
+    |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+    | `e5-small` dense (Phase 3) | `0.8750` | `0.8167` | `0.9333` | `0.1167` | `0.5833` | `1.0000` | `0.9028` | `0.8467` | `25.08` | `34.59` | `0` |
+    | `e5-small` hybrid (frozen glossary) | `0.9000` | `0.9000` | `0.9000` | `0.0000` | `0.6167` | `1.0000` | `0.9583` | `0.8724` | `34.30` | `43.91` | `0` |
+    | `bge-m3` hybrid | `0.8833` | `0.8667` | `0.9000` | `0.0333` | `0.6000` | `1.0000` | `0.9167` | `0.8595` | `138.53` | `183.80` | `0` |
+    | `e5-small` hybrid + `mmarco-minilm` (2.0s, **invalid**) | `0.9000` | `0.9000` | `0.9000` | `0.0000` | `0.6000` | `1.0000` | `0.9167` | `0.8620` | `85.49` | `630.54` | `16` |
+    | `e5-small` hybrid + `mmarco-minilm` (15.0s, quality-only) | `0.9167` | `0.9333` | `0.9000` | `0.0333` | `0.4500` | `1.0000` | `0.9028` | `0.8651` | `4729.02` | `6209.58` | `0` |
+
+  - **Evidence-gate separation probe (`HybridRetriever.retrieve`, `calibration` + 3 literal off-topic queries as `admin`):**
+    - `e5-small` hybrid (`threshold=0.80`): `answerable=[0.8497, 0.9287]`, `abstain=[0.8410, 0.8684]`, `off_topic_admin=[0.7407, 0.7914]` (`PASS`).
+    - `bge-m3` hybrid (`threshold=0.50`): `answerable=[0.6897, 0.7543]`, `abstain=[0.5952, 0.6386]`, `off_topic_admin=[0.3299, 0.3759]` (`PASS`).
+    - `mmarco-minilm` reranker (`threshold=0.50`, 15s): `answerable=[0.9825, 1.0000]`, `abstain=[0.0418, 0.9888]`, `off_topic_admin=[0.0019, 0.0116]` (`PASS`).
+  - **Held-out `report` split (single run after freezing defaults on `calibration`, `cases=32`, `answer_cases=22`, `rbac_leaks=0` across all configs):**
+
+    | Config | Recall@5 | EN | ES | `recall_gap` | Prec@5 | Hit@5 | MRR | nDCG@5 | p50 ms | p95 ms | degraded |
+    |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+    | `e5-small` dense (Phase 3) | `0.9545` | `0.9545` | `0.9545` | `0.0000` | `0.5727` | `1.0000` | `0.9432` | `0.9319` | `22.61` | `32.10` | `0` |
+    | `e5-small` hybrid | `0.9318` | `1.0000` | `0.8636` | `0.1364` | `0.6273` | `0.9545` | `0.9318` | `0.9110` | `35.91` | `58.94` | `0` |
+    | `bge-m3` hybrid | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `0.6000` | `1.0000` | `0.9773` | `0.9628` | `145.40` | `202.89` | `0` |
+    | `e5-small` hybrid + `mmarco-minilm` (15.0s, quality-only) | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `0.4455` | `1.0000` | `1.0000` | `0.9927` | `4296.30` | `5394.51` | `0` |
+
+  - **Gate stop & human decision (`S9.2`, 2026-12-29):** On `report`, `e5-small` hybrid missed `recall_gap <= 0.10` (`0.1364`) and the `-0.02` regression tolerance (`Recall@5=0.9318 < 0.9345`, `nDCG@5=0.9110 < 0.9119`), whereas `bge-m3` hybrid passed every gate on both `calibration` (`Recall@5=0.8833`, `gap=0.0333`, `nDCG@5=0.8595`, `p95=183.8 ms`, evidence gate `PASS`) and `report` (`Recall@5=1.0000`, `gap=0.0000`, `MRR=0.9773`, `nDCG@5=0.9628`, `p95=202.9 ms`, `0` RBAC leaks). After presenting the honest measured tables without tuning on `report`, the human explicitly authorized switching default `embedding.model` in `configs/settings.yaml` to `bge-m3` (`retrieval.mode: hybrid`, `retrieval.reranker.enabled: false`).
 
 ---
 
