@@ -35,12 +35,14 @@ _QUERY_CAP_ERROR = "query_cap_exceeds_budget"
 _DENSE_RERANKER_ERROR = "dense_mode_with_reranker"
 _CANDIDATES_BELOW_TOP_K_ERROR = "reranker_candidates_below_top_k"
 _CANDIDATES_ABOVE_PREFETCH_ERROR = "reranker_candidates_above_prefetch"
+_RETRY_DELAY_ORDER_ERROR = "retry_max_delay_below_base"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 type Variables = Mapping[str, str | None]
 type EmbedderModelKey = Literal["e5-small", "bge-m3"]
 type RerankerModelKey = Literal["mmarco-minilm"]
 type RetrievalModeSetting = Literal["dense", "hybrid"]
+type PromptVersionKey = Literal["v1"]
 
 
 class SettingsError(Exception):
@@ -83,9 +85,16 @@ def _parse_strict_bool(value: object) -> bool:
     raise PydanticCustomError("strict_bool", "Input should be true or false")
 
 
+def _reject_boolean_float(value: object) -> object:
+    if isinstance(value, bool):
+        raise PydanticCustomError("boolean", "Input should be a valid number")
+    return value
+
+
 type _FilledPath = Annotated[Path, BeforeValidator(_reject_blank)]
 type _FilledStr = Annotated[str, BeforeValidator(_reject_blank_str)]
 type _Integer = Annotated[int, BeforeValidator(_reject_boolean)]
+type _Float = Annotated[float, BeforeValidator(_reject_boolean_float)]
 type _StrictBool = Annotated[bool, BeforeValidator(_parse_strict_bool)]
 
 
@@ -158,6 +167,7 @@ class RetrievalSettings(_Model):
 
 class GenerationSettings(_Model):
     model: _FilledStr
+    prompt_version: PromptVersionKey
     api_base_url: HttpUrl
     api_version: _FilledStr
     timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
@@ -181,6 +191,7 @@ class BudgetSettings(_Model):
     ledger_path: _FilledPath
     max_budget_usd: float = Field(gt=0, allow_inf_nan=False)
     max_cost_per_query_usd: float = Field(gt=0, allow_inf_nan=False)
+    warn_threshold_ratio: _Float = Field(gt=0.0, le=1.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _check_query_cap(self) -> Self:
@@ -189,6 +200,52 @@ class BudgetSettings(_Model):
                 _QUERY_CAP_ERROR, "Per-query cap should not exceed total budget"
             )
         return self
+
+
+class RetrySettings(_Model):
+    max_attempts: _Integer = Field(ge=1, le=10)
+    base_delay_seconds: _Float = Field(gt=0.0, le=30.0, allow_inf_nan=False)
+    max_delay_seconds: _Float = Field(gt=0.0, le=120.0, allow_inf_nan=False)
+    jitter_ratio: _Float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_delay_order(self) -> Self:
+        if self.max_delay_seconds < self.base_delay_seconds:
+            raise PydanticCustomError(
+                _RETRY_DELAY_ORDER_ERROR,
+                "max_delay_seconds should be at least base_delay_seconds",
+            )
+        return self
+
+
+class CircuitBreakerSettings(_Model):
+    failure_threshold: _Integer = Field(ge=1, le=100)
+    recovery_timeout_seconds: _Float = Field(gt=0.0, le=3600.0, allow_inf_nan=False)
+    half_open_max_calls: _Integer = Field(ge=1, le=10)
+
+
+class CacheSettings(_Model):
+    enabled: _StrictBool
+    path: _FilledPath
+    ttl_seconds: _Integer = Field(ge=1, le=31536000)
+    max_entries: _Integer = Field(ge=1, le=100000)
+
+
+class ResilienceSettings(_Model):
+    retry: RetrySettings
+    circuit_breaker: CircuitBreakerSettings
+    cache: CacheSettings
+
+
+class RateLimitSettings(_Model):
+    enabled: _StrictBool
+    max_requests: _Integer = Field(ge=1, le=10000)
+    window_seconds: _Float = Field(gt=0.0, le=3600.0, allow_inf_nan=False)
+
+
+class SecuritySettings(_Model):
+    max_query_chars: _Integer = Field(ge=1, le=20000)
+    rate_limit: RateLimitSettings
 
 
 class Settings(_Model):
@@ -200,6 +257,8 @@ class Settings(_Model):
     retrieval: RetrievalSettings
     generation: GenerationSettings
     budget: BudgetSettings
+    resilience: ResilienceSettings
+    security: SecuritySettings
     anthropic_api_key: SecretStr | None = None
 
 
@@ -255,6 +314,10 @@ def load_settings() -> Settings:
                 cand_desc = _describe((*location, "reranker", "candidates"), origins, config_file)
                 prefetch_desc = _describe((*location, "prefetch_limit"), origins, config_file)
                 problems.append(f"{cand_desc}: Input should be at most {prefetch_desc}")
+            elif item["type"] == _RETRY_DELAY_ORDER_ERROR:
+                max_desc = _describe((*location, "max_delay_seconds"), origins, config_file)
+                base_desc = _describe((*location, "base_delay_seconds"), origins, config_file)
+                problems.append(f"{max_desc}: Input should be at least {base_desc}")
             elif item["type"] in {"url_userinfo", "url_extra", "url_https"}:
                 url_loc = (*location, "api_base_url")
                 problems.append(f"{_describe(url_loc, origins, config_file)}: {item['msg']}")

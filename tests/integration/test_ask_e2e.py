@@ -83,6 +83,7 @@ def test_ask_e2e_rbac_citations_and_budget_cap(
         port = server.server_address[1]
         ledger = tmp_path / "ledger.jsonl"
         monkeypatch.setenv("RAG_QDRANT__COLLECTION_PREFIX", qdrant_settings.collection_prefix)
+        monkeypatch.setenv("RAG_EMBEDDING__MODEL", "e5-small")
         monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", f"http://127.0.0.1:{port}")
         monkeypatch.setenv("RAG_BUDGET__LEDGER_PATH", str(ledger))
         monkeypatch.setenv("RAG_RETRIEVAL__MIN_SCORE", "0.0")
