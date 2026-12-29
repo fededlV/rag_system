@@ -26,10 +26,10 @@
 - **Risk Tier:** `high (domain/ports.py)`
 - **Target Modules / Files:** `src/rag_system/domain/models.py`, `src/rag_system/domain/ports.py`, `src/rag_system/domain/errors.py`, `src/rag_system/domain/__init__.py`, `tests/fakes.py`, `tests/unit/test_ports.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `RerankerError`, `ScoredChunk.dense_score`, `RetrievalMode`, `RetrievalResult`, `AnswerResult.degraded`, `Reranker` protocol compliance (`FakeReranker`), and zero third-party imports in `domain/`. (Existing `Embedder` and `VectorStore` protocols are extended in `T3b` and `T5a` alongside their concrete adapters so `mypy --strict` passes on every commit.)
-  - [ ] GREEN: domain types, `Reranker` protocol, and `FakeReranker` pass all tests and `mypy --strict`.
+  - [x] RED: tests fail for `RerankerError`, `ScoredChunk.dense_score`, `RetrievalMode`, `RetrievalResult`, `AnswerResult.degraded`, `Reranker` protocol compliance (`FakeReranker`), and zero third-party imports in `domain/`. (Existing `Embedder` and `VectorStore` protocols are extended in `T3b` and `T5a` alongside their concrete adapters so `mypy --strict` passes on every commit.)
+  - [x] GREEN: domain types, `Reranker` protocol, and `FakeReranker` pass all tests and `mypy --strict`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3a`: Multi-model ONNX registry and downloader (`model_files.py`)
 - **Covers Spec IDs:** `S3.1`

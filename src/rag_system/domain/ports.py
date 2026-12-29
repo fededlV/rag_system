@@ -95,3 +95,25 @@ class LLMClient(Protocol):
         *,
         as_of_date: date | None = None,
     ) -> GenerationResponse: ...
+
+
+class Reranker(Protocol):
+    """Re-scores candidate chunks for a query within an explicit timeout."""
+
+    @property
+    def model(self) -> str:
+        """The identity of the reranker model, as `<name>@<revision>`."""
+        ...
+
+    def load(self) -> None:
+        """Load the reranker model eagerly before timed queries run."""
+        ...
+
+    def rerank(
+        self,
+        query: str,
+        chunks: Sequence[Chunk],
+        *,
+        top_k: int,
+        timeout_seconds: float,
+    ) -> Sequence[ScoredChunk]: ...

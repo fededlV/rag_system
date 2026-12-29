@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
+
+type RetrievalMode = Literal["dense", "hybrid"]
 
 
 class Role(StrEnum):
@@ -116,10 +119,25 @@ class ScoredChunk:
     """A search result.
 
     BM25 scores depend on documents that the role cannot read, so they are never shown to users.
+    `dense_score` carries dense cosine similarity for hybrid search so the evidence gate never
+    uses rank-based RRF scores.
     """
 
     chunk: Chunk
     score: float
+    dense_score: float | None = None
+
+
+@dataclass(frozen=True)
+class RetrievalResult:
+    """The output of one retrieval pipeline execution."""
+
+    hits: tuple[ScoredChunk, ...]
+    evidence_score: float
+    language: Literal["es", "en"]
+    mode: RetrievalMode
+    degraded: bool = False
+    reranked: bool = False
 
 
 @dataclass(frozen=True)
@@ -182,3 +200,4 @@ class AnswerResult:
     budget_limit_usd: float
     retrieval_ms: float
     generation_ms: float | None
+    degraded: bool = False
