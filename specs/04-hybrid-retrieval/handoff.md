@@ -85,13 +85,16 @@
   - Fixed Blocking 3: changed `</s>` assertion in `test_reranker.py` to `assert 2 not in c1_ids`, added 512-token `only_second` truncation test preserving query tokens, and added 25 back-to-back calls test.
   - Fixed Blocking 4: validated full `hidden.shape != (*shape, self.dimension)` (including `seq_len`) in `dense.py` with tests for both `e5-small` (mean) and `bge-m3` (CLS) pooling.
   - Fixed all 5 NonBlocking findings: cleared `_SingleWorker._busy` under `_lock` before `reply.put`; used exact `S6.1` error literals `"reranker timed out"` and `"reranker worker busy"`; asserted `retrieval.reranker_degraded` `WARNING` log + redaction in both `test_hybrid.py` and `test_ask_command.py`; added `bge-m3` `dense_min_score` (`0.70` pass / `0.45` abstain) CLI test in `test_ask_command.py`; added missing-key tests for all new Phase 4 keys in `test_config.py`.
-  - **Final verification (`T11b`, 2026-12-29, `$0.00` LLM cost):**
+  - **Final verification (`T11b` + Audit Round 2 re-run, 2026-12-29, `$0.00` LLM cost):**
     - `make lint`: `ruff check` + `mypy --strict` (96 files) -> PASS.
     - `make fmt`: 96 files formatted -> PASS.
-    - `make test-diff`: 798 unit+contract tests passed, diff coverage >= 90% -> PASS.
+    - `make test-diff`: 810 unit+contract tests passed, diff coverage >= 90% -> PASS.
     - `make scan`: `gitleaks` (history + staged), `ruff` security rules, `pip-audit` -> PASS.
-    - `make e2e`: 31/31 integration tests passed against local Qdrant `1.20.4` (33.54 s) -> PASS.
-    - `uv run --no-sync pytest -m model -v`: 8/8 real-model tests passed (359.72 s), including Phase 3 dense baseline (`e5-small`), isolated hybrid `e5-small` calibration gates, and default `bge-m3` hybrid calibration + evidence-gate separation -> PASS.
+    - `make e2e`: 31/31 integration tests passed against local Qdrant `1.20.4` (53.33 s) -> PASS.
+    - `uv run --no-sync pytest -m model -v`: 8/8 real-model tests passed (1392.62 s / 23m 12s), including Phase 3 dense baseline (`e5-small`), isolated hybrid `e5-small` calibration gates, isolated default `bge-m3` hybrid reindex + calibration + evidence-gate separation, and real ONNX `seq_len` validation in `dense.py` -> PASS.
+- **Audit round 2 (claude): `FAIL` (1 Blocking, 4 NonBlocking; 17/18 criteria met) — all 5 findings fixed:**
+  - Fixed Blocking 1: re-ran full `make lint && make fmt && make test-diff && make scan && make e2e && uv run --no-sync pytest -m model -v` on the final commit (810 unit+contract, 31 e2e, 8/8 model in 1392.62 s including isolated `bge-m3` reindex and `dense.py` `seq_len` check) and recorded exact counts/durations above.
+  - Fixed all 4 NonBlocking findings: added CLI unit tests for `--embedder` routing, `mode=... embedder=... rerank=...` header, `WARNING degraded_count=...`, and successful `--rerank --json` in `test_eval_retrieval_command.py`; added the invalid `2.0 s` reranker calibration row (`degraded=16/16`) and `rag reindex --embedder e5-small` prerequisite to `README.md`; updated `rag ask` docstring, `spec.md` `S8.2` default, and `docs/ARCHITECTURE.md` line 457 with link to `ADR-0004`.
 
 ---
 
@@ -102,6 +105,7 @@
 | challenge-r2 | claude | opus | 89bfa28f-f8f4-4ac3-8ed7-8269ee644756 | - | 2026-12-28 |
 | challenge-r3 | claude | opus | f56b8f1f-5332-49f1-a927-787bb8724228 | - | 2026-12-28 |
 | audit-r1 | claude | opus | 5124924c-61cb-455d-a1f0-a0be76d4e112 | - | 2026-12-29 |
+| audit-r2 | claude | opus | 52324f31-b3a6-47ba-a0de-fc08c78b4f91 | - | 2026-12-29 |
 
 ---
 
@@ -112,3 +116,4 @@
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | NOT_READY |
 | challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |

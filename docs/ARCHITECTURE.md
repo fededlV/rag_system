@@ -454,7 +454,7 @@ Cada fase está pensada para traducirse en **1 o 2 specs pequeñas y falsables**
 - [x] Estado de la ingesta en Qdrant, sin manifiesto local (ADR-0002).
 - [x] BM25 como sparse vectors, calculado por el servidor de Qdrant, con un único filtro RBAC y `k` de RRF explícito.
 - [x] Citas nativas de Anthropic mediante bloques `search_result`.
-- [x] Embedder inicial `multilingual-e5-small`; `bge-m3` y reranker sujetos a mejora medida.
+- [x] Embedder inicial `multilingual-e5-small`; en Fase 4 se adoptó `bge-m3` INT8 híbrido como default tras los resultados medidos en `report` y el reranker queda desactivado por defecto ([ADR-0004](adr/0004-hybrid-retrieval-multi-model-and-reranker.md)).
 - [x] Golden dataset antes del retrieval, baseline sin RAG y CI desde la Fase 0.
 - [x] Python 3.12 y `make` como task runner.
 - [x] Procedencia de `knowledge-base/` verificada (MIT, `ed-donner/llm_engineering`) y código propio bajo licencia **MIT**.

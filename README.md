@@ -56,6 +56,7 @@ uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 20
 
 ```bash
 uv run rag eval-retrieval --split all --k 5
+uv run rag reindex --embedder e5-small
 uv run rag eval-retrieval --split calibration --k 5 --mode dense --embedder e5-small --no-rerank
 uv run rag eval-retrieval --split calibration --k 5 --mode hybrid --embedder bge-m3 --no-rerank
 ```
@@ -71,6 +72,7 @@ Measured on a 2-core / 4-thread Intel i3-10110U CPU against local Qdrant `1.20.4
 | `e5-small` dense (Phase 3) | `calibration` | `0.8750` | `0.8167` | `0.9333` | `0.1167` | `0.9028` | `0.8467` | `25.1` | `34.6` |
 | `e5-small` hybrid (BM25 + RRF `k=60`) | `calibration` | `0.9000` | `0.9000` | `0.9000` | `0.0000` | `0.9583` | `0.8724` | `34.3` | `43.9` |
 | **`bge-m3` hybrid (default)** | `calibration` | `0.8833` | `0.8667` | `0.9000` | `0.0333` | `0.9167` | `0.8595` | `138.5` | `183.8` |
+| `e5-small` hybrid + `mmarco-minilm` (2.0s, **invalid**, `degraded=16/16`) | `calibration` | `0.9000` | `0.9000` | `0.9000` | `0.0000` | `0.9167` | `0.8620` | `85.5` | `630.5` |
 | `e5-small` hybrid + `mmarco-minilm` (15s quality-only) | `calibration` | `0.9167` | `0.9333` | `0.9000` | `0.0333` | `0.9028` | `0.8651` | `4729.0` | `6209.6` |
 | `e5-small` dense (Phase 3) | `report` | `0.9545` | `0.9545` | `0.9545` | `0.0000` | `0.9432` | `0.9319` | `22.6` | `32.1` |
 | `e5-small` hybrid (BM25 + RRF `k=60`) | `report` | `0.9318` | `1.0000` | `0.8636` | `0.1364` | `0.9318` | `0.9110` | `35.9` | `58.9` |
