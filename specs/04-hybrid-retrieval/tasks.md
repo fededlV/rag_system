@@ -183,10 +183,10 @@
 - **Risk Tier:** `high (RBAC, real-model verification)`
 - **Target Modules / Files:** `tests/integration/test_hybrid_retrieval_e2e.py`
 - **Acceptance Criteria:**
-  - [ ] Add integration tests verifying real Qdrant single-RPC hybrid RBAC filtering (dense + sparse + outer filter) and `rag reindex --recreate`, plus `model`-marked tests asserting in an isolated collection that the selected default configuration achieves `rbac_leaks == 0`, `Recall@5 >= 0.85`, `recall_gap <= 0.10`, and that its evidence gate passes all 12 answerable `calibration` cases and rejects all 3 off-topic queries.
-  - [ ] Run full verification: `make lint && make fmt && make test && make test-diff && make scan && make e2e && uv run --no-sync pytest -m model`.
+  - [x] Add integration tests verifying real Qdrant single-RPC hybrid RBAC filtering (dense + sparse + outer filter) and `rag reindex --recreate`, plus `model`-marked tests asserting in an isolated collection that the selected default configuration achieves `rbac_leaks == 0`, `Recall@5 >= 0.85`, `recall_gap <= 0.10`, and that its evidence gate passes all 12 answerable `calibration` cases and rejects all 3 off-topic queries.
+  - [x] Run full verification: `make lint && make fmt && make test && make test-diff && make scan && make e2e && uv run --no-sync pytest -m model`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make scan && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ---
 

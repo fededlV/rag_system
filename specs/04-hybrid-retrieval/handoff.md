@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`, `T2`, `T3a`, `T3b`, `T4`, `T5a`, `T5b`, `T6`, `T7`, `T8`, `T9`, `T10a`, `T10b`, `T11a`, `T11b`
+- **Completed Tasks:** `T1`, `T2`, `T3a`, `T3b`, `T4`, `T5a`, `T5b`, `T6`, `T7`, `T8`, `T9`, `T10a`, `T10b`, `T10c`, `T11a`, `T11b`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -79,6 +79,13 @@
     | `e5-small` hybrid + `mmarco-minilm` (15.0s, quality-only) | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `0.4455` | `1.0000` | `1.0000` | `0.9927` | `4296.30` | `5394.51` | `0` |
 
   - **Gate stop & human decision (`S9.2`, 2026-12-29):** On `report`, `e5-small` hybrid missed `recall_gap <= 0.10` (`0.1364`) and the `-0.02` regression tolerance (`Recall@5=0.9318 < 0.9345`, `nDCG@5=0.9110 < 0.9119`), whereas `bge-m3` hybrid passed every gate on both `calibration` (`Recall@5=0.8833`, `gap=0.0333`, `nDCG@5=0.8595`, `p95=183.8 ms`, evidence gate `PASS`) and `report` (`Recall@5=1.0000`, `gap=0.0000`, `MRR=0.9773`, `nDCG@5=0.9628`, `p95=202.9 ms`, `0` RBAC leaks). After presenting the honest measured tables without tuning on `report`, the human explicitly authorized switching default `embedding.model` in `configs/settings.yaml` to `bge-m3` (`retrieval.mode: hybrid`, `retrieval.reranker.enabled: false`).
+  - **Final verification (`T11b`, 2026-12-29, `$0.00` LLM cost):**
+    - `make lint`: `ruff check` + `mypy --strict` (96 files) -> PASS.
+    - `make fmt`: 96 files formatted -> PASS.
+    - `make test-diff`: 798 unit+contract tests passed, diff coverage >= 90% -> PASS.
+    - `make scan`: `gitleaks` (history + staged), `ruff` security rules, `pip-audit` -> PASS.
+    - `make e2e`: 31/31 integration tests passed against local Qdrant `1.20.4` (33.54 s) -> PASS.
+    - `uv run --no-sync pytest -m model -v`: 8/8 real-model tests passed (359.72 s), including Phase 3 dense baseline (`e5-small`), isolated hybrid `e5-small` calibration gates, and default `bge-m3` hybrid calibration + evidence-gate separation -> PASS.
 
 ---
 

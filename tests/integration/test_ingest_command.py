@@ -106,4 +106,4 @@ def test_forgotten_fake_encoder_fails_even_if_the_model_is_installed(tmp_path: P
     result = CliRunner().invoke(app, ["ingest"])
 
     assert result.exit_code == 1
-    assert "`rag download-models --model e5-small`" in result.stderr
+    assert "`rag download-models --model bge-m3`" in result.stderr
