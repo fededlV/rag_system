@@ -98,10 +98,10 @@
 - **Risk Tier:** `high (security/**)`
 - **Target Modules / Files:** `src/rag_system/security/guardrails.py`, `tests/unit/test_rate_limiter.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `SlidingWindowRateLimiter` allowing `max_requests`, rejecting the `(max_requests + 1)`-th with `RateLimitError` (safe `retry_after`, never echoing `key`, logging `security.rate_limited`), recovering after `window_seconds`, and isolating independent keys.
-  - [ ] GREEN: `SlidingWindowRateLimiter` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `SlidingWindowRateLimiter` allowing `max_requests`, rejecting the `(max_requests + 1)`-th with `RateLimitError` (safe `retry_after`, never echoing `key`, logging `security.rate_limited`), recovering after `window_seconds`, and isolating independent keys.
+  - [x] GREEN: `SlidingWindowRateLimiter` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: Role-partitioned SQLite response cache (`resilience/cache.py`)
 - **Covers Spec IDs:** `S6.1`, `S6.2`

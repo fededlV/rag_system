@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
+import threading
+import time
 import unicodedata
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Callable, Sequence
 
-from rag_system.domain.errors import GuardrailError
+from rag_system.domain.errors import GuardrailError, RateLimitError
 from rag_system.domain.models import Chunk
 from rag_system.observability.telemetry import get_logger
 
@@ -149,3 +153,43 @@ def hash_query(cleaned_query: str) -> str:
     """Return the lowercase SHA-256 hex digest of NFC-normalized `cleaned_query`."""
     normalized = unicodedata.normalize("NFC", cleaned_query)
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe in-process sliding-window rate limiter keyed by caller identifier."""
+
+    def __init__(
+        self,
+        *,
+        max_requests: int = 30,
+        window_seconds: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if max_requests < 1:
+            raise ValueError("max_requests must be >= 1")
+        if not math.isfinite(window_seconds) or window_seconds <= 0.0:
+            raise ValueError("window_seconds must be > 0")
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._windows: dict[str, deque[float]] = {}
+
+    def check(self, key: str) -> None:
+        """Record one request for `key`, or raise `RateLimitError` when limit is reached."""
+        with self._lock:
+            now = self._clock()
+            cutoff = now - self._window_seconds
+            window = self._windows.setdefault(key, deque())
+            while window and window[0] <= cutoff:
+                window.popleft()
+            if len(window) >= self._max_requests:
+                retry_after = max(0.0, window[0] + self._window_seconds - now)
+                _LOGGER.warning(
+                    "security.rate_limited",
+                    component="guardrails",
+                    retry_after_seconds=round(retry_after, 3),
+                    status="rejected",
+                )
+                raise RateLimitError(f"rate limit exceeded; retry after {retry_after:.1f}s")
+            window.append(now)
