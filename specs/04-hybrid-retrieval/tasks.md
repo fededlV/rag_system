@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (retrieval/hybrid.py, observability/**, RBAC, PII)`
 - **Target Modules / Files:** `src/rag_system/retrieval/hybrid.py`, `src/rag_system/observability/telemetry.py`, `tests/unit/test_hybrid.py`, `tests/unit/test_telemetry.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `dense`, `hybrid`, and `hybrid + reranker` paths, rejecting `mode="dense"` with `reranker is not None`, effective `prefetch_limit`/`candidates` scaling for `top_k > 20`, dense `evidence_score` (never RRF score) in hybrid and degraded modes, reranker sigmoid `evidence_score` when active, graceful fallback to RRF (`degraded=True`, `reranked=False`, `retrieval.reranker_degraded` warning) on `RerankerError`/`ModelFilesError`, `force_degraded=True`, and telemetry redaction of query/chunk/expanded-term text.
-  - [ ] GREEN: `HybridRetriever` and telemetry allowlist pass all unit tests.
+  - [x] RED: tests fail for `dense`, `hybrid`, and `hybrid + reranker` paths, rejecting `mode="dense"` with `reranker is not None`, effective `prefetch_limit`/`candidates` scaling for `top_k > 20`, dense `evidence_score` (never RRF score) in hybrid and degraded modes, reranker sigmoid `evidence_score` when active, graceful fallback to RRF (`degraded=True`, `reranked=False`, `retrieval.reranker_degraded` warning) on `RerankerError`/`ModelFilesError`, `force_degraded=True`, and telemetry redaction of query/chunk/expanded-term text.
+  - [x] GREEN: `HybridRetriever` and telemetry allowlist pass all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: `answer_question` integration with `HybridRetriever` and `degraded` flag
 - **Covers Spec IDs:** `S7.2`
