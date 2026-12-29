@@ -1,21 +1,40 @@
-"""Prompts, chunk block splitting, search_result payloads, and language detection (S4.1, S6.1)."""
+"""Versioned prompts, chunk block splitting, search_result payloads, and language detection."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
+from types import MappingProxyType
 
 from rag_system.domain.models import Chunk
 from rag_system.retrieval.query_processor import Language, detect_language
 
 __all__ = [
+    "DEFAULT_PROMPT_VERSION",
+    "PROMPT_VERSIONS",
     "Language",
+    "PromptTemplate",
     "abstention_message",
     "build_system_prompt",
     "build_user_content",
     "chunk_blocks",
     "detect_language",
+    "get_prompt",
 ]
+
+DEFAULT_PROMPT_VERSION = "v1"
+
+
+@dataclass(frozen=True)
+class PromptTemplate:
+    """An immutable versioned system prompt and its SHA-256 digest."""
+
+    version: str
+    system_prompt: str
+    sha256: str
+
 
 _SYSTEM_PROMPT = (
     "You are a grounded assistant for the Insurellm knowledge base.\n\n"
@@ -40,6 +59,26 @@ _ABSTENTION_ES = (
 _ABSTENTION_EN = "I do not have enough evidence in the available sources to answer this question."
 
 
+def _register(version: str, system_prompt: str) -> PromptTemplate:
+    digest = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()
+    return PromptTemplate(version=version, system_prompt=system_prompt, sha256=digest)
+
+
+PROMPT_VERSIONS: Mapping[str, PromptTemplate] = MappingProxyType(
+    {
+        "v1": _register("v1", _SYSTEM_PROMPT),
+    }
+)
+
+
+def get_prompt(version: str = DEFAULT_PROMPT_VERSION) -> PromptTemplate:
+    """Return the immutable `PromptTemplate` for `version`, or raise `ValueError`."""
+    template = PROMPT_VERSIONS.get(version)
+    if template is None:
+        raise ValueError(f"unknown prompt version: {version}")
+    return template
+
+
 def chunk_blocks(chunk: Chunk) -> tuple[str, ...]:
     """Return the non-empty stripped lines of a chunk.
 
@@ -53,9 +92,9 @@ def abstention_message(language: Language) -> str:
     return _ABSTENTION_ES if language == "es" else _ABSTENTION_EN
 
 
-def build_system_prompt() -> str:
-    """Return the Phase 3 anti-injection, bilingual, citation-grounded system prompt."""
-    return _SYSTEM_PROMPT
+def build_system_prompt(version: str = DEFAULT_PROMPT_VERSION) -> str:
+    """Return the versioned anti-injection, bilingual, citation-grounded system prompt."""
+    return get_prompt(version).system_prompt
 
 
 def build_user_content(

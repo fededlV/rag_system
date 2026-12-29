@@ -38,10 +38,10 @@
 - **Risk Tier:** `medium`
 - **Target Modules / Files:** `src/rag_system/generation/prompts.py`, `tests/unit/test_prompts.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `PromptTemplate`, `DEFAULT_PROMPT_VERSION`, `PROMPT_VERSIONS`, `get_prompt("v1")` SHA-256 verification, unknown version `ValueError`, and backward-compatible `build_system_prompt()` / `build_user_content()`.
-  - [ ] GREEN: `prompts.py` passes all unit tests.
+  - [x] RED: tests fail for `PromptTemplate`, `DEFAULT_PROMPT_VERSION`, `PROMPT_VERSIONS`, `get_prompt("v1")` SHA-256 verification, unknown version `ValueError`, and backward-compatible `build_system_prompt()` / `build_user_content()`.
+  - [x] GREEN: `prompts.py` passes all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4a`: Resilience policies (`RetryPolicy`, `CircuitBreaker` with `release()`) & telemetry allowlist
 - **Covers Spec IDs:** `S4.1`, `S4.2`, `S8.1`
