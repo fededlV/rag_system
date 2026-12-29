@@ -115,7 +115,9 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Server:
 @pytest.fixture
 def embedder(monkeypatch: pytest.MonkeyPatch) -> FakeEmbedder:
     embedder = FakeEmbedder()
-    monkeypatch.setattr(main, "_create_encoder", lambda cache_dir: (FakeTokenizer(), embedder))
+    monkeypatch.setattr(
+        main, "_create_encoder", lambda cache_dir, model_key="e5-small": (FakeTokenizer(), embedder)
+    )
     return embedder
 
 

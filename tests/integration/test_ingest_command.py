@@ -37,7 +37,9 @@ def command_environment(
 @pytest.fixture
 def fake_encoder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        main, "_create_encoder", lambda cache_dir: (FakeTokenizer(), FakeEmbedder())
+        main,
+        "_create_encoder",
+        lambda cache_dir, model_key="e5-small": (FakeTokenizer(), FakeEmbedder()),
     )
 
 

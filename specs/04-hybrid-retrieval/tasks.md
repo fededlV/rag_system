@@ -146,10 +146,10 @@
 - **Risk Tier:** `high (RBAC, ingestion)`
 - **Target Modules / Files:** `src/rag_system/cli/main.py`, `tests/unit/test_doctor.py`, `tests/unit/test_ingest_command.py`, `tests/unit/test_reindex_command.py`, `tests/integration/test_ingest_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `MINIMUM_QDRANT = (1, 16, 0)` (rejecting `1.15.3`, accepting `1.16.0`), `rag download-models [--model ...]` (default includes reranker when enabled; `--model all` partial failure behavior), `rag reindex [--embedder] [--recreate]` passing `recreate` into `ingest()` and printing `rag reindex --embedder <key>` recovery messages on interrupt/failure, and updated `ingest` tests. Keep `_create_encoder(cache_dir, model_key="e5-small")` with 1-arg calls in `ask`/`eval-retrieval` until `T10b` so existing tests stay green.
-  - [ ] GREEN: all CLI unit tests pass (`<= 400` authored lines).
+  - [x] RED: tests fail for `MINIMUM_QDRANT = (1, 16, 0)` (rejecting `1.15.3`, accepting `1.16.0`), `rag download-models [--model ...]` (default includes reranker when enabled; `--model all` partial failure behavior), `rag reindex [--embedder] [--recreate]` passing `recreate` into `ingest()` and printing `rag reindex --embedder <key>` recovery messages on interrupt/failure, and updated `ingest` tests. Keep `_create_encoder(cache_dir, model_key="e5-small")` with 1-arg calls in `ask`/`eval-retrieval` until `T10b` so existing tests stay green.
+  - [x] GREEN: all CLI unit tests pass (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10b`: CLI `eval-retrieval` and `ask` updates + existing test alignment
 - **Covers Spec IDs:** `S8.3`, `S8.4`, `S9.1`
