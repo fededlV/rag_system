@@ -86,7 +86,9 @@ def test_ask_e2e_rbac_citations_and_budget_cap(
         monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", f"http://127.0.0.1:{port}")
         monkeypatch.setenv("RAG_BUDGET__LEDGER_PATH", str(ledger))
         monkeypatch.setenv("RAG_RETRIEVAL__MIN_SCORE", "0.0")
-        monkeypatch.setattr(cli_main, "_create_encoder", lambda _c: (tok, emb))
+        monkeypatch.setattr(
+            cli_main, "_create_encoder", lambda _c, _model_key="e5-small": (tok, emb)
+        )
 
         # Viewer cannot see hr_confidential -> abstains with 0 Anthropic calls.
         res_viewer = RUNNER.invoke(cli_main.app, ["ask", "What is Alex salary?", "--json"])

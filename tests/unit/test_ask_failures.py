@@ -43,9 +43,11 @@ def _base_setup(workdir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[MemoryS
     )
     store.add([chunk], emb.embed_passages([chunk.indexed_text]))
     store.scores[chunk.chunk_id] = 0.92
-    monkeypatch.setattr(cli_main, "_create_encoder", lambda _cache_dir: (tok, emb))
+    monkeypatch.setattr(
+        cli_main, "_create_encoder", lambda _cache_dir, _model_key="e5-small": (tok, emb)
+    )
     monkeypatch.setattr(qdrant_store, "create_client", lambda _cfg: _DummyClient())
-    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg: store)
+    monkeypatch.setattr(cli_main, "QdrantStore", lambda _client, _cfg, **_kw: store)
     return store, emb
 
 
@@ -113,7 +115,11 @@ def test_step_6_loads_model_and_enforces_512_vs_513_token_boundary(
         def load(self) -> None:
             raise ModelFilesError("model.onnx: missing or damaged; run `rag download-models`")
 
-    monkeypatch.setattr(cli_main, "_create_encoder", lambda _c: (FakeTokenizer(), _MissingOnnx()))
+    monkeypatch.setattr(
+        cli_main,
+        "_create_encoder",
+        lambda _c, _m="e5-small": (FakeTokenizer(), _MissingOnnx()),
+    )
     res_onnx = RUNNER.invoke(cli_main.app, ["ask", "Hi?"])
     assert res_onnx.exit_code == 1
     assert "model.onnx" in res_onnx.stderr
@@ -216,7 +222,9 @@ def test_step_6_interrupt_and_unexpected_errors_exit_1_redacted(
             if stage == "load":
                 raise exc
 
-    def make_enc(_cache_dir: Path) -> tuple[FakeTokenizer, FakeEmbedder]:
+    def make_enc(
+        _cache_dir: Path, _model_key: str = "e5-small"
+    ) -> tuple[FakeTokenizer, FakeEmbedder]:
         if stage == "create":
             raise exc
         return _BadTok(), _BadEmb()

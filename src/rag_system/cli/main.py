@@ -450,22 +450,59 @@ def ask_question(
         spent = cost_guard.total_spent()
         cost_guard.check_writable()
 
-        tokenizer, embedder = _create_encoder(settings.embedding.cache_dir)
+        tokenizer, embedder = _create_encoder(
+            settings.embedding.cache_dir, settings.embedding.model
+        )
         embedder.load()
         if tokenizer.count_query_input(question) > tokenizer.max_input_tokens:
             _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
 
+        reranker_obj: Reranker | None = None
+        force_degraded = False
+        if settings.retrieval.reranker.enabled:
+            try:
+                reranker_obj = _create_reranker(
+                    settings.embedding.cache_dir, settings.retrieval.reranker.model
+                )
+                reranker_obj.load()
+            except (ModelFilesError, RerankerError) as error:
+                _LOGGER.warning(
+                    "retrieval.reranker_degraded",
+                    role=role.value,
+                    mode=settings.retrieval.mode,
+                    error_type=type(error).__name__,
+                    degraded=True,
+                )
+                reranker_obj = None
+                force_degraded = True
+
         client = qdrant_store.create_client(settings.qdrant)
-        store = QdrantStore(client, settings.qdrant)
+        store = QdrantStore(
+            client,
+            settings.qdrant,
+            dimension=embedder.dimension,
+            collection_slug=embedder.collection_slug,
+        )
+        retriever = HybridRetriever(
+            embedder,
+            store,
+            mode=settings.retrieval.mode,
+            rrf_k=settings.retrieval.rrf_k,
+            prefetch_limit=settings.retrieval.prefetch_limit,
+            reranker=reranker_obj,
+            reranker_candidates=settings.retrieval.reranker.candidates,
+            reranker_timeout_seconds=settings.retrieval.reranker.timeout_seconds,
+            force_degraded=force_degraded,
+        )
         llm = _create_llm_client(settings=settings, api_key=api_key, cost_guard=cost_guard)
         result = answer_question(
             question,
             role,
-            embedder=embedder,
-            store=store,
+            retriever=retriever,
             llm=llm,
             top_k=settings.retrieval.top_k,
-            min_score=settings.retrieval.min_score,
+            min_score=settings.retrieval.dense_min_score(settings.embedding.model),
+            reranker_min_score=settings.retrieval.reranker.min_score,
             budget_spent_usd=spent,
             budget_limit_usd=settings.budget.max_budget_usd,
             as_of_date=as_of_date,
@@ -540,6 +577,7 @@ def _serialize_answer(result: AnswerResult) -> dict[str, object]:
         "output_tokens": result.usage.output_tokens if result.usage is not None else None,
         "retrieval_ms": result.retrieval_ms,
         "generation_ms": result.generation_ms,
+        "degraded": result.degraded,
     }
 
 
@@ -549,10 +587,12 @@ def _format_answer(result: AnswerResult) -> str:
         quote = " ".join(citation.cited_text.splitlines())
         lines.append(f'[{index}] {citation.doc_id} ({citation.section}): "{quote}"')
     abstained = "true" if result.abstained else "false"
+    degraded_suffix = " degraded=true" if result.degraded else ""
     lines.append(
         f"role={result.role.value} model={result.model} abstained={abstained} "
         f"cost=${result.cost_usd:.6f} "
         f"budget=${result.budget_spent_usd:.6f}/${result.budget_limit_usd:.2f}"
+        f"{degraded_suffix}"
     )
     return "\n".join(lines)
 
