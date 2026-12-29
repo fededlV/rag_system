@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -17,6 +18,20 @@ _LOGGER = get_logger("rag_system.resilience.cost_guard")
 _REPAIR_HINT = "inspect and repair the damaged line without deleting prior history"
 
 
+@dataclass(frozen=True)
+class BudgetSummary:
+    """Point-in-time summary of cumulative spend and configured budget limits."""
+
+    spent_usd: float
+    remaining_usd: float
+    max_budget_usd: float
+    max_cost_per_query_usd: float
+    warn_threshold_ratio: float
+    warning: bool
+    call_count: int
+    estimated_call_count: int
+
+
 class CostGuard:
     """Enforces per-query and cumulative USD caps backed by a local JSONL ledger."""
 
@@ -26,11 +41,14 @@ class CostGuard:
         ledger_path: Path | str,
         max_budget_usd: float,
         max_cost_per_query_usd: float,
+        *,
+        warn_threshold_ratio: float = 0.80,
     ) -> None:
         self._pricing = pricing
         self._ledger_path = Path(ledger_path)
         self._max_budget_usd = max_budget_usd
         self._max_cost_per_query_usd = max_cost_per_query_usd
+        self._warn_threshold_ratio = warn_threshold_ratio
 
     @property
     def ledger_path(self) -> Path:
@@ -39,6 +57,10 @@ class CostGuard:
     @property
     def max_budget_usd(self) -> float:
         return self._max_budget_usd
+
+    @property
+    def warn_threshold_ratio(self) -> float:
+        return self._warn_threshold_ratio
 
     def _ledger_exists(self) -> bool:
         try:
@@ -56,10 +78,9 @@ class CostGuard:
                 f"{self._ledger_path}: cannot access ledger ({type(error).__name__})"
             ) from None
 
-    def total_spent(self) -> float:
-        """Return cumulative USD spent in the ledger, failing closed on any corruption."""
+    def _read_ledger_stats(self) -> tuple[float, int, int]:
         if not self._ledger_exists():
-            return 0.0
+            return 0.0, 0, 0
         if not self._ledger_is_file():
             raise CostLedgerError(f"{self._ledger_path}: ledger path is not a regular file")
         try:
@@ -70,14 +91,44 @@ class CostGuard:
             ) from None
 
         if not raw:
-            return 0.0
+            return 0.0, 0, 0
         if not raw.endswith("\n"):
             raise CostLedgerError(f"{self._ledger_path}: missing trailing newline; {_REPAIR_HINT}")
 
         total = 0.0
+        calls = 0
+        estimated_calls = 0
         for line_no, line in enumerate(raw.splitlines(), start=1):
-            total += self._parse_line_cost(line, line_no)
+            cost, is_estimated = self._parse_line(line, line_no)
+            total += cost
+            calls += 1
+            if is_estimated:
+                estimated_calls += 1
+        return total, calls, estimated_calls
+
+    def total_spent(self) -> float:
+        """Return cumulative USD spent in the ledger, failing closed on any corruption."""
+        total, _, _ = self._read_ledger_stats()
         return total
+
+    def is_warning(self, spent_usd: float | None = None) -> bool:
+        """Return `True` when spend meets or exceeds `warn_threshold_ratio * max_budget_usd`."""
+        spent = self.total_spent() if spent_usd is None else spent_usd
+        return spent >= self._max_budget_usd * self._warn_threshold_ratio
+
+    def budget_summary(self) -> BudgetSummary:
+        """Return a structured point-in-time budget summary from the ledger."""
+        spent, calls, estimated_calls = self._read_ledger_stats()
+        return BudgetSummary(
+            spent_usd=spent,
+            remaining_usd=max(0.0, self._max_budget_usd - spent),
+            max_budget_usd=self._max_budget_usd,
+            max_cost_per_query_usd=self._max_cost_per_query_usd,
+            warn_threshold_ratio=self._warn_threshold_ratio,
+            warning=self.is_warning(spent),
+            call_count=calls,
+            estimated_call_count=estimated_calls,
+        )
 
     def check_writable(self) -> None:
         """Verify that the ledger can be appended without creating the file early."""
@@ -106,11 +157,13 @@ class CostGuard:
             TokenUsage(input_tokens=estimated_input_tokens, output_tokens=max_output_tokens),
         )
         if estimated > self._max_cost_per_query_usd:
+            _LOGGER.warning("budget.exceeded", cost_usd=estimated, status="exceeded")
             raise BudgetExceededError(
                 f"estimated call cost (${estimated:.6f}) exceeds per-query cap "
                 f"(${self._max_cost_per_query_usd:.2f})"
             )
         if spent >= self._max_budget_usd or spent + estimated > self._max_budget_usd:
+            _LOGGER.warning("budget.exceeded", cost_usd=spent + estimated, status="exceeded")
             raise BudgetExceededError(
                 f"spent (${spent:.6f}) plus estimated call (${estimated:.6f}) exceeds "
                 f"total budget cap (${self._max_budget_usd:.2f})"
@@ -156,9 +209,12 @@ class CostGuard:
 
         if created:
             _LOGGER.info("cost_ledger.created")
-        return cost, spent_before + cost
+        new_total = spent_before + cost
+        if self.is_warning(new_total):
+            _LOGGER.warning("budget.warning", cost_usd=new_total, status="warning")
+        return cost, new_total
 
-    def _parse_line_cost(self, line: str, line_no: int) -> float:
+    def _parse_line(self, line: str, line_no: int) -> tuple[float, bool]:
         try:
             obj = json.loads(line)
         except (json.JSONDecodeError, ValueError, RecursionError):
@@ -184,4 +240,4 @@ class CostGuard:
             raise CostLedgerError(
                 f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
             )
-        return numeric
+        return numeric, bool(obj.get("estimated", False))
