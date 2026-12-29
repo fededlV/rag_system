@@ -188,8 +188,41 @@ def test_sqlite_cache_self_heals_corrupt_row(
                 100.0,
             ),
         )
+        conn.execute(
+            "INSERT INTO response_cache (cache_key, payload_json, created_at, expires_at, "
+            "last_accessed_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                "non_str_chunk_id",
+                '{"answer":"x","abstained":false,"citations":[{"chunk_id":123,'
+                '"doc_id":"a","section":"s","cited_text":"t"}],"model":"m","prompt_version":"v1",'
+                '"degraded":false}',
+                100.0,
+                200.0,
+                100.0,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO response_cache (cache_key, payload_json, created_at, expires_at, "
+            "last_accessed_at) VALUES (?, ?, ?, ?, ?)",
+            ("missing_field", '{"answer":"x"}', 100.0, 200.0, 100.0),
+        )
+        conn.execute(
+            "INSERT INTO response_cache (cache_key, payload_json, created_at, expires_at, "
+            "last_accessed_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                "wrong_type",
+                '{"answer":99,"abstained":false,"citations":[],"model":"m",'
+                '"prompt_version":"v1","degraded":false}',
+                100.0,
+                200.0,
+                100.0,
+            ),
+        )
 
     assert cache.get("bad_json") is None
     assert cache.get("bad_uuid") is None
+    assert cache.get("non_str_chunk_id") is None
+    assert cache.get("missing_field") is None
+    assert cache.get("wrong_type") is None
     assert "cache.corrupt_entry" in buf.getvalue()
     assert cache.get("good") is not None

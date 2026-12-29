@@ -75,3 +75,30 @@ def test_eval_abstention_rejects_invalid_args_and_empty_index(
     store.delete(["products/Markellm.md"])
     res_empty = RUNNER.invoke(cli_main.app, ["eval-abstention", "--split", "calibration"])
     assert res_empty.exit_code == 1
+
+    # Invalid dataset path -> exit 2.
+    res_ds = RUNNER.invoke(
+        cli_main.app, ["eval-abstention", "--dataset", str(workdir / "missing.jsonl")]
+    )
+    assert res_ds.exit_code == 2
+
+    # RBAC leak detected -> exit 1.
+    from rag_system.domain.errors import VectorStoreError
+    from rag_system.domain.models import ScoredChunk
+
+    hr_chunk = make_chunk("employees/alex.md", text="Salary", access_level="hr_confidential")
+    store.search_hybrid = lambda *_a, **_kw: [  # type: ignore[method-assign]
+        ScoredChunk(chunk=hr_chunk, score=0.03, dense_score=0.80)
+    ]
+    res_leak = RUNNER.invoke(cli_main.app, ["eval-abstention", "--split", "calibration"])
+    assert res_leak.exit_code == 1
+    assert "RBAC leak" in res_leak.stderr
+
+    # Runtime VectorStoreError -> exit 1.
+    def _boom(*_a: object, **_kw: object) -> list[ScoredChunk]:
+        raise VectorStoreError("qdrant down")
+
+    store.search_hybrid = _boom  # type: ignore[method-assign]
+    res_err = RUNNER.invoke(cli_main.app, ["eval-abstention", "--split", "calibration"])
+    assert res_err.exit_code == 1
+    assert "qdrant down" in res_err.stderr

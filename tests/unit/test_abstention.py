@@ -103,3 +103,32 @@ def test_evaluate_abstention_handles_zero_denominators_and_empty_split() -> None
         evaluate_abstention(
             only_answer, retriever=retriever, top_k=5, threshold=0.66, split="report"
         )
+
+
+def test_evaluate_abstention_detects_access_level_and_rbac_denied_gold_leaks() -> None:
+    store = MemoryStore()
+    emb = FakeEmbedder()
+    retriever = HybridRetriever(emb, store, mode="hybrid")
+    hr_chunk = make_chunk(
+        "employees/alex.md", text="Salary: $120,000", access_level="hr_confidential"
+    )
+    sales_chunk = make_chunk("contracts/a.md", text="Contract", access_level="sales")
+
+    def _leaky_hybrid(*_args: object, **_kwargs: object) -> list[ScoredChunk]:
+        return [
+            ScoredChunk(chunk=hr_chunk, score=0.03, dense_score=0.80),
+            ScoredChunk(chunk=sales_chunk, score=0.02, dense_score=0.75),
+        ]
+
+    store.search_hybrid = _leaky_hybrid  # type: ignore[method-assign]
+    denied_case = _case(
+        "rbac-1",
+        role=Role.VIEWER,
+        expected_behavior="abstain",
+        category="rbac_denied",
+        gold_doc="contracts/a.md",
+    )
+    [report] = evaluate_abstention(
+        [denied_case], retriever=retriever, top_k=5, threshold=0.66, split="calibration"
+    )
+    assert report.rbac_leaks == 2

@@ -122,8 +122,12 @@ class SqliteResponseCache:
         if mode != 0o600:
             os.chmod(self._path, 0o600)
         conn = sqlite3.connect(self._path, timeout=self._busy_timeout_seconds)
-        conn.execute(_CREATE_TABLE_SQL)
-        conn.execute(_CREATE_INDEX_SQL)
+        try:
+            conn.execute(_CREATE_TABLE_SQL)
+            conn.execute(_CREATE_INDEX_SQL)
+        except BaseException:
+            conn.close()
+            raise
         return conn
 
     def get(self, key: str) -> CachedAnswer | None:
@@ -143,7 +147,7 @@ class SqliteResponseCache:
                 return None
             try:
                 answer = _deserialize(payload_json)
-            except (ValueError, KeyError, TypeError) as error:
+            except (ValueError, KeyError, TypeError, RecursionError) as error:
                 _LOGGER.warning("cache.corrupt_entry", error_type=type(error).__name__)
                 conn.execute("DELETE FROM response_cache WHERE cache_key = ?", (key,))
                 conn.commit()
@@ -247,7 +251,7 @@ def _deserialize(raw: Any) -> CachedAnswer:
             raise TypeError("citation entry must be a JSON object")
         citations.append(
             Citation(
-                chunk_id=UUID(item["chunk_id"]),
+                chunk_id=UUID(_require_str(item["chunk_id"])),
                 doc_id=_require_str(item["doc_id"]),
                 section=_require_str(item["section"]),
                 cited_text=_require_str(item["cited_text"]),
