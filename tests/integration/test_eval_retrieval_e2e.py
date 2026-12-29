@@ -76,7 +76,7 @@ def test_eval_retrieval_e2e_with_fake_encoder(
     )
 
     monkeypatch.setenv("RAG_QDRANT__COLLECTION_PREFIX", qdrant_settings.collection_prefix)
-    monkeypatch.setattr(cli_main, "_create_encoder", lambda _c: (tok, emb))
+    monkeypatch.setattr(cli_main, "_create_encoder", lambda _c, _model_key="e5-small": (tok, emb))
 
     res = RUNNER.invoke(
         cli_main.app,
@@ -101,7 +101,7 @@ def test_eval_retrieval_calibration_matches_a3_baseline(
     env["RAG_QDRANT__COLLECTION_PREFIX"] = qdrant_settings.collection_prefix
 
     ingested = subprocess.run(  # noqa: S603 - fixed CLI command
-        [rag_bin, "ingest"],
+        [rag_bin, "reindex", "--embedder", "e5-small"],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -111,7 +111,20 @@ def test_eval_retrieval_calibration_matches_a3_baseline(
     assert ingested.returncode == 0, ingested.stderr
 
     evaluated = subprocess.run(  # noqa: S603 - fixed CLI command
-        [rag_bin, "eval-retrieval", "--split", "calibration", "--k", "5", "--json"],
+        [
+            rag_bin,
+            "eval-retrieval",
+            "--split",
+            "calibration",
+            "--k",
+            "5",
+            "--mode",
+            "dense",
+            "--embedder",
+            "e5-small",
+            "--no-rerank",
+            "--json",
+        ],
         cwd=ROOT,
         env=env,
         capture_output=True,

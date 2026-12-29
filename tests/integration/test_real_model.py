@@ -111,7 +111,10 @@ def test_spanish_question_is_closer_to_its_english_answer(embedder: E5Embedder) 
 def test_ingestion_respects_its_time_and_memory_limits(
     client: QdrantClient, qdrant_settings: QdrantSettings
 ) -> None:
-    environment = os.environ | {"RAG_QDRANT__COLLECTION_PREFIX": qdrant_settings.collection_prefix}
+    environment = os.environ | {
+        "RAG_QDRANT__COLLECTION_PREFIX": qdrant_settings.collection_prefix,
+        "RAG_EMBEDDING__MODEL": "e5-small",
+    }
 
     def run() -> tuple[float, str]:
         started = time.monotonic()
