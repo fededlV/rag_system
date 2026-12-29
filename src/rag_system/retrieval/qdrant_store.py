@@ -70,10 +70,18 @@ def create_client(settings: QdrantSettings, **options: Any) -> QdrantClient:
 class QdrantStore:
     """The Qdrant adapter of the `VectorStore` port."""
 
-    def __init__(self, client: QdrantClient, settings: QdrantSettings) -> None:
+    def __init__(
+        self,
+        client: QdrantClient,
+        settings: QdrantSettings,
+        *,
+        dimension: int = DIMENSION,
+        collection_slug: str = _COLLECTION_SUFFIX,
+    ) -> None:
         self._client = client
         self._settings = settings
-        self.collection = f"{settings.collection_prefix}_{_COLLECTION_SUFFIX}"
+        self._dimension = dimension
+        self.collection = f"{settings.collection_prefix}_{collection_slug}"
 
     @property
     def sparse_model(self) -> str:
@@ -108,7 +116,7 @@ class QdrantStore:
                     self.collection,
                     vectors_config={
                         DENSE_VECTOR: models.VectorParams(
-                            size=DIMENSION, distance=models.Distance.COSINE
+                            size=self._dimension, distance=models.Distance.COSINE
                         )
                     },
                     sparse_vectors_config={
@@ -123,6 +131,12 @@ class QdrantStore:
                     self._client.create_payload_index(
                         self.collection, key, models.PayloadSchemaType.KEYWORD
                     )
+
+    def recreate(self) -> None:
+        with self._translated_errors():
+            if self._client.collection_exists(self.collection):
+                self._client.delete_collection(self.collection)
+        self.prepare()
 
     def delete(self, doc_ids: Collection[str]) -> None:
         if not doc_ids:
@@ -165,12 +179,85 @@ class QdrantStore:
                     raise
                 # An empty result would look like missing evidence.
                 raise VectorStoreError(
-                    f"{self.collection}: the collection does not exist; run `rag ingest`"
+                    f"{self.collection}: the collection does not exist;"
+                    " run `rag ingest` or `rag reindex`"
                 ) from None
             return [
                 ScoredChunk(chunk=_to_chunk(point.payload or {}), score=point.score)
                 for point in response.points
             ]
+
+    def search_hybrid(
+        self,
+        dense_query: Vector,
+        sparse_query: str,
+        role: Role,
+        limit: int,
+        *,
+        rrf_k: int,
+        prefetch_limit: int,
+    ) -> list[ScoredChunk]:
+        readable = role_filter(role)
+        if limit < 1:
+            raise ValueError("the limit must be at least 1")
+        if rrf_k < 1:
+            raise ValueError("rrf_k must be at least 1")
+        if prefetch_limit < limit:
+            raise ValueError("prefetch_limit must be at least limit")
+        if len(dense_query) != self._dimension:
+            raise ValueError(
+                f"dense_query length ({len(dense_query)}) does not match dimension"
+                f" ({self._dimension})"
+            )
+        query_norm = _vector_norm(dense_query)
+        if query_norm is None:
+            raise ValueError("dense_query must have a positive finite L2 norm")
+
+        with self._translated_errors():
+            try:
+                response = self._client.query_points(
+                    self.collection,
+                    prefetch=[
+                        models.Prefetch(
+                            query=list(dense_query),
+                            using=DENSE_VECTOR,
+                            filter=readable,
+                            limit=prefetch_limit,
+                        ),
+                        models.Prefetch(
+                            query=_bm25(sparse_query),
+                            using=SPARSE_VECTOR,
+                            filter=readable,
+                            limit=prefetch_limit,
+                        ),
+                    ],
+                    query=models.RrfQuery(rrf=models.Rrf(k=rrf_k)),
+                    query_filter=readable,
+                    limit=limit,
+                    with_payload=True,
+                    with_vectors=[DENSE_VECTOR],
+                )
+            except UnexpectedResponse as error:
+                if error.status_code != httpx.codes.NOT_FOUND:
+                    raise
+                raise VectorStoreError(
+                    f"{self.collection}: the collection does not exist;"
+                    " run `rag ingest` or `rag reindex`"
+                ) from None
+
+            results: list[ScoredChunk] = []
+            for point in response.points:
+                dense_score = _cosine_from_point(
+                    dense_query, query_norm, point.vector, self._dimension
+                )
+                results.append(
+                    ScoredChunk(
+                        chunk=_to_chunk(point.payload or {}),
+                        score=point.score,
+                        dense_score=dense_score,
+                    )
+                )
+            return results
 
     def _check_schema(self, params: models.CollectionParams) -> None:
         dense = params.vectors if isinstance(params.vectors, dict) else {}
@@ -178,11 +265,12 @@ class QdrantStore:
         if (
             set(dense) != {DENSE_VECTOR}
             or vector is None
-            or (vector.size, vector.distance) != (DIMENSION, models.Distance.COSINE)
+            or (vector.size, vector.distance) != (self._dimension, models.Distance.COSINE)
             or vector.multivector_config is not None
         ):
             self._reject_schema(
-                "dense", f"one named `{DENSE_VECTOR}`, of size {DIMENSION} and cosine distance"
+                "dense",
+                f"one named `{DENSE_VECTOR}`, of size {self._dimension} and cosine distance",
             )
         sparse = params.sparse_vectors or {}
         if set(sparse) != {SPARSE_VECTOR} or sparse[SPARSE_VECTOR].modifier != models.Modifier.IDF:
@@ -251,3 +339,31 @@ def _expect(value: Any, *types: type) -> Any:
     if not isinstance(value, types):
         raise TypeError("unexpected type in a payload")
     return value
+
+
+def _vector_norm(values: Sequence[float]) -> float | None:
+    total = 0.0
+    for item in values:
+        if isinstance(item, bool) or not isinstance(item, int | float) or not math.isfinite(item):
+            return None
+        total += float(item) * float(item)
+    norm = math.sqrt(total)
+    return norm if math.isfinite(norm) and norm > 0.0 else None
+
+
+def _cosine_from_point(
+    dense_query: Vector, query_norm: float, raw_vector: Any, expected_dim: int
+) -> float:
+    if not isinstance(raw_vector, Mapping):
+        raise ValueError("missing named dense vector in point")
+    stored = raw_vector.get(DENSE_VECTOR)
+    if not isinstance(stored, Sequence) or isinstance(stored, str | bytes):
+        raise ValueError("missing dense vector values in point")
+    if len(stored) != expected_dim:
+        raise ValueError("stored dense vector dimension mismatch")
+    stored_norm = _vector_norm(stored)
+    if stored_norm is None:
+        raise ValueError("stored dense vector has invalid norm")
+    dot = sum(float(a) * float(b) for a, b in zip(dense_query, stored, strict=True))
+    cosine = dot / (query_norm * stored_norm)
+    return max(-1.0, min(1.0, cosine))
