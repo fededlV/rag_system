@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/04-hybrid-retrieval/spec.md`
 - **Tasks:** `specs/04-hybrid-retrieval/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-28`
 
@@ -78,7 +78,13 @@
     | `bge-m3` hybrid | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `0.6000` | `1.0000` | `0.9773` | `0.9628` | `145.40` | `202.89` | `0` |
     | `e5-small` hybrid + `mmarco-minilm` (15.0s, quality-only) | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `0.4455` | `1.0000` | `1.0000` | `0.9927` | `4296.30` | `5394.51` | `0` |
 
-  - **Gate stop & human decision (`S9.2`, 2026-12-29):** On `report`, `e5-small` hybrid missed `recall_gap <= 0.10` (`0.1364`) and the `-0.02` regression tolerance (`Recall@5=0.9318 < 0.9345`, `nDCG@5=0.9110 < 0.9119`), whereas `bge-m3` hybrid passed every gate on both `calibration` (`Recall@5=0.8833`, `gap=0.0333`, `nDCG@5=0.8595`, `p95=183.8 ms`, evidence gate `PASS`) and `report` (`Recall@5=1.0000`, `gap=0.0000`, `MRR=0.9773`, `nDCG@5=0.9628`, `p95=202.9 ms`, `0` RBAC leaks). After presenting the honest measured tables without tuning on `report`, the human explicitly authorized switching default `embedding.model` in `configs/settings.yaml` to `bge-m3` (`retrieval.mode: hybrid`, `retrieval.reranker.enabled: false`).
+  - **Gate stop & human decision (`S9.2`, 2026-12-29):** On `calibration`, `bge-m3` hybrid missed both pre-registered `S9.2` upgrade rules against `e5-small` hybrid (`Recall@5` `0.8833 < 0.9000`, `nDCG@5` `0.8595 < 0.8924`), so `e5-small` hybrid remained the frozen default for the `report` run (and `mmarco-minilm` was measured on the `e5-small` hybrid base only). On `report`, `e5-small` hybrid missed `recall_gap <= 0.10` (`0.1364`) and the `-0.02` regression tolerance (`Recall@5=0.9318 < 0.9345`, `nDCG@5=0.9110 < 0.9119`), whereas `bge-m3` hybrid achieved `Recall@5=1.0000`, `recall_gap=0.0000`, `MRR=0.9773`, `nDCG@5=0.9628`, `p95=202.9 ms`, `0` RBAC leaks. After reviewing both honest tables without tuning on `report`, the human explicitly authorized overriding default `embedding.model` in `configs/settings.yaml` to `bge-m3` (`retrieval.mode: hybrid`, `retrieval.reranker.enabled: false`), recorded as an explicit exception in `spec.md` (`S1.1`/`S9.2`), `README.md`, and `ADR-0004`.
+- **Audit round 1 (claude): `FAIL` (5 Blocking, 5 NonBlocking) — all 10 findings fixed:**
+  - Fixed Blocking 1 & 5: amended `spec.md` (`S1.1`, `S9.2`), `handoff.md`, `README.md`, and `ADR-0004` to honestly disclose both `bge-m3` calibration misses vs `e5-small` hybrid, the `report`-informed human override, that `mmarco-minilm` was measured on `e5-small` hybrid only, and added the full Phase 4 settings + `RAG_*` table to `README.md`.
+  - Fixed Blocking 2: isolated `test_default_bge_m3_hybrid_calibration_gates_and_evidence_separation` with `client` + `qdrant_settings` (`rag reindex --embedder bge-m3` under unique prefix + teardown delete).
+  - Fixed Blocking 3: changed `</s>` assertion in `test_reranker.py` to `assert 2 not in c1_ids`, added 512-token `only_second` truncation test preserving query tokens, and added 25 back-to-back calls test.
+  - Fixed Blocking 4: validated full `hidden.shape != (*shape, self.dimension)` (including `seq_len`) in `dense.py` with tests for both `e5-small` (mean) and `bge-m3` (CLS) pooling.
+  - Fixed all 5 NonBlocking findings: cleared `_SingleWorker._busy` under `_lock` before `reply.put`; used exact `S6.1` error literals `"reranker timed out"` and `"reranker worker busy"`; asserted `retrieval.reranker_degraded` `WARNING` log + redaction in both `test_hybrid.py` and `test_ask_command.py`; added `bge-m3` `dense_min_score` (`0.70` pass / `0.45` abstain) CLI test in `test_ask_command.py`; added missing-key tests for all new Phase 4 keys in `test_config.py`.
   - **Final verification (`T11b`, 2026-12-29, `$0.00` LLM cost):**
     - `make lint`: `ruff check` + `mypy --strict` (96 files) -> PASS.
     - `make fmt`: 96 files formatted -> PASS.
@@ -95,6 +101,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | claude | opus | 89bfa28f-f8f4-4ac3-8ed7-8269ee644756 | - | 2026-12-28 |
 | challenge-r3 | claude | opus | f56b8f1f-5332-49f1-a927-787bb8724228 | - | 2026-12-28 |
+| audit-r1 | claude | opus | 5124924c-61cb-455d-a1f0-a0be76d4e112 | - | 2026-12-29 |
 
 ---
 
@@ -104,3 +111,4 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | challenge-r2 | architect/spec-challenge@v4 | - | opus | - | NOT_READY |
 | challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
+| audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |

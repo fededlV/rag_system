@@ -140,7 +140,28 @@ def test_ask_degrades_gracefully_when_eager_reranker_load_fails(
     data = json.loads(res.stdout)
     assert data["abstained"] is False
     assert data["degraded"] is True
+    assert '"event": "retrieval.reranker_degraded"' in res.stderr
+    assert '"level": "WARNING"' in res.stderr
+    assert "What is Carllm?" not in res.stderr
 
     text_res = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?"])
     assert text_res.exit_code == 0, text_res.stderr
     assert "degraded=true" in text_res.stdout
+
+
+def test_ask_uses_bge_m3_dense_threshold_when_configured(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_EMBEDDING__MODEL", "bge-m3")
+
+    _store, llm_pass = _setup_ask(workdir, monkeypatch, score=0.70)
+    res_pass = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+    assert res_pass.exit_code == 0, res_pass.stderr
+    assert json.loads(res_pass.stdout)["abstained"] is False
+    assert len(llm_pass.calls) == 1
+
+    _store2, llm_abstain = _setup_ask(workdir, monkeypatch, score=0.45)
+    res_abstain = RUNNER.invoke(cli_main.app, ["ask", "What is Carllm?", "--json"])
+    assert res_abstain.exit_code == 0, res_abstain.stderr
+    assert json.loads(res_abstain.stdout)["abstained"] is True
+    assert llm_abstain.calls == []

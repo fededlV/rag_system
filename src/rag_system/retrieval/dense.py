@@ -205,12 +205,7 @@ class OnnxEmbedder:
             feed["token_type_ids"] = np.zeros(shape, dtype=np.int64)
 
         [hidden] = session.run(["last_hidden_state"], feed)
-        if (
-            not isinstance(hidden, np.ndarray)
-            or hidden.ndim != 3
-            or hidden.shape[0] != len(batch)
-            or hidden.shape[2] != self.dimension
-        ):
+        if not isinstance(hidden, np.ndarray) or hidden.shape != (*shape, self.dimension):
             hint = f"run `{model_files.download_command(self._config.model_key)}`"
             raise ModelFilesError(f"model.onnx: unexpected output shape; {hint}")
 

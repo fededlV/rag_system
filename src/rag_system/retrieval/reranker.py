@@ -58,17 +58,18 @@ class _SingleWorker:
             try:
                 result = fn()
             except Exception as error:  # noqa: BLE001
-                reply.put((False, error))
-            else:
-                reply.put((True, result))
-            finally:
                 with self._lock:
                     self._busy = False
+                reply.put((False, error))
+            else:
+                with self._lock:
+                    self._busy = False
+                reply.put((True, result))
 
     def run(self, fn: Callable[[], Any], *, timeout_seconds: float) -> Any:
         with self._lock:
             if self._busy:
-                raise RerankerError("reranker worker busy from prior timeout")
+                raise RerankerError("reranker worker busy")
             self._busy = True
             self._ensure_thread()
 
@@ -77,7 +78,7 @@ class _SingleWorker:
         try:
             ok, payload = reply.get(timeout=timeout_seconds)
         except queue.Empty:
-            raise RerankerError(f"reranker timed out after {timeout_seconds:g} s") from None
+            raise RerankerError("reranker timed out") from None
         if not ok:
             if isinstance(payload, RerankerError):
                 raise payload

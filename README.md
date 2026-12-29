@@ -77,7 +77,23 @@ Measured on a 2-core / 4-thread Intel i3-10110U CPU against local Qdrant `1.20.4
 | **`bge-m3` hybrid (default)** | `report` | **`1.0000`** | `1.0000` | `1.0000` | **`0.0000`** | **`0.9773`** | **`0.9628`** | `145.4` | `202.9` |
 | `e5-small` hybrid + `mmarco-minilm` (15s quality-only) | `report` | `1.0000` | `1.0000` | `1.0000` | `0.0000` | `1.0000` | `0.9927` | `4296.3` | `5394.5` |
 
-`bge-m3` INT8 hybrid is the default (`configs/settings.yaml`): it meets every retrieval and evidence-gate criterion on both splits with `p95 ~ 200 ms`, while the cross-encoder reranker (`mmarco-minilm`) stays disabled by default because its CPU latency (`4.3–6.2 s`) exceeds the `2.0 s` interactive timeout.
+`bge-m3` INT8 hybrid is the default (`configs/settings.yaml`) by explicit human override after reviewing the held-out `report` results: on `calibration`, `bge-m3` scored below `e5-small` hybrid (`Recall@5` `0.8833 < 0.9000` and `nDCG@5` `0.8595 < 0.8724`, missing the pre-registered `+0.02` `calibration` upgrade rule), whereas on `report`, `e5-small` hybrid missed the `recall_gap <= 0.10` gate (`0.1364`, `es=0.8636` vs `en=1.0000`) while `bge-m3` hybrid achieved `Recall@5=1.0000`, `recall_gap=0.0000`, `MRR=0.9773`, `nDCG@5=0.9628` at `p95=202.9 ms` (`0` RBAC leaks). The cross-encoder reranker (`mmarco-minilm`, measured on the `e5-small` hybrid base only) stays disabled by default because its CPU latency (`4.3–6.2 s`) exceeds the `2.0 s` interactive timeout.
+
+### Hybrid Retrieval Settings (`configs/settings.yaml`)
+
+| Key | Default | Env Override |
+| :--- | :--- | :--- |
+| `embedding.model` | `bge-m3` | `RAG_EMBEDDING__MODEL` (`e5-small` \| `bge-m3`) |
+| `retrieval.mode` | `hybrid` | `RAG_RETRIEVAL__MODE` (`dense` \| `hybrid`) |
+| `retrieval.rrf_k` | `60` | `RAG_RETRIEVAL__RRF_K` |
+| `retrieval.prefetch_limit` | `20` | `RAG_RETRIEVAL__PREFETCH_LIMIT` |
+| `retrieval.min_score` | `0.80` | `RAG_RETRIEVAL__MIN_SCORE` (`e5-small` dense gate) |
+| `retrieval.bge_m3_min_score` | `0.50` | `RAG_RETRIEVAL__BGE_M3_MIN_SCORE` (`bge-m3` dense gate) |
+| `retrieval.reranker.enabled` | `false` | `RAG_RETRIEVAL__RERANKER__ENABLED` (`true` \| `false`) |
+| `retrieval.reranker.model` | `mmarco-minilm` | `RAG_RETRIEVAL__RERANKER__MODEL` |
+| `retrieval.reranker.candidates` | `15` | `RAG_RETRIEVAL__RERANKER__CANDIDATES` |
+| `retrieval.reranker.timeout_seconds` | `2.0` | `RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS` |
+| `retrieval.reranker.min_score` | `0.50` | `RAG_RETRIEVAL__RERANKER__MIN_SCORE` |
 
 ## Development
 

@@ -79,10 +79,15 @@ def test_hybrid_with_reranker_uses_reranker_score_and_order() -> None:
     assert store.hybrid_calls[0][2] == 15
 
 
-@pytest.mark.parametrize("error", [RerankerError("timed out"), ModelFilesError("missing")])
+@pytest.mark.parametrize("error", [RerankerError("reranker timed out"), ModelFilesError("missing")])
 def test_reranker_failure_degrades_gracefully_to_rrf_with_dense_evidence_score(
-    error: Exception,
+    error: Exception, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    import json
+
+    from rag_system.observability.telemetry import configure_logging
+
+    configure_logging("DEBUG")
     store, chunks = _populated_store()
     c1 = chunks[0]
     reranker = FakeReranker(rerank_error=error)
@@ -90,12 +95,21 @@ def test_reranker_failure_degrades_gracefully_to_rrf_with_dense_evidence_score(
         FakeEmbedder(), store, mode="hybrid", rrf_k=60, prefetch_limit=20, reranker=reranker
     )
 
-    result = retriever.retrieve("Carllm pricing", Role.VIEWER, top_k=1)
+    sentinel = "sentinel-3f9a1c"
+    result = retriever.retrieve(f"¿Cuál es el salario {sentinel}?", Role.VIEWER, top_k=1)
 
     assert result.degraded is True
     assert result.reranked is False
     assert [hit.chunk for hit in result.hits] == [c1]
     assert result.evidence_score == pytest.approx(0.89)
+
+    err = capsys.readouterr().err
+    records = [json.loads(line) for line in err.splitlines() if line.strip()]
+    degraded_events = [r for r in records if r.get("event") == "retrieval.reranker_degraded"]
+    assert len(degraded_events) == 1
+    assert degraded_events[0]["level"] == "WARNING"
+    assert sentinel not in err
+    assert "salary" not in err
 
 
 def test_force_degraded_propagates_when_reranker_load_failed_earlier() -> None:

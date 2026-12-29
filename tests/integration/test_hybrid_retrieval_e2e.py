@@ -16,7 +16,7 @@ from rag_system.cli import main as cli_main
 from rag_system.config import QdrantSettings, load_settings
 from rag_system.domain.models import Role
 from rag_system.evaluation.dataset import load_dataset
-from rag_system.retrieval import dense, qdrant_store
+from rag_system.retrieval import dense
 from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.retrieval.qdrant_store import QdrantStore
 from tests.fakes import FakeEmbedder, FakeTokenizer
@@ -113,35 +113,52 @@ def test_hybrid_e5_calibration_gates_in_isolated_collection(
 
 
 @pytest.mark.model
-def test_default_bge_m3_hybrid_calibration_gates_and_evidence_separation() -> None:
-    """Verify default bge-m3 hybrid config passes calibration IR and evidence-gate separation."""
+def test_default_bge_m3_hybrid_calibration_gates_and_evidence_separation(
+    client: QdrantClient,
+    qdrant_settings: QdrantSettings,
+) -> None:
+    """Reindex default bge-m3 in an isolated collection and assert calibration IR and gates."""
     settings = load_settings()
     assert settings.embedding.model == "bge-m3"
     assert settings.retrieval.mode == "hybrid"
 
     rag_bin = Path(sys.executable).with_name("rag")
-    evaluated = subprocess.run(  # noqa: S603 - fixed CLI command
-        [rag_bin, "eval-retrieval", "--split", "calibration", "--k", "5", "--json"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert evaluated.returncode == 0, evaluated.stderr
-    cal = json.loads(evaluated.stdout)["splits"]["calibration"]
-    assert cal["rbac_leaks"] == 0
-    assert cal["overall"]["recall"] >= 0.85
-    assert cal["recall_gap"] <= 0.10
+    env = dict(os.environ)
+    env["RAG_QDRANT__COLLECTION_PREFIX"] = qdrant_settings.collection_prefix
+    collection = f"{qdrant_settings.collection_prefix}_bge_m3_1024"
 
-    cases = [c for c in load_dataset(ROOT / "evals/dataset.jsonl") if c.split == "calibration"]
-    threshold = settings.retrieval.dense_min_score("bge-m3")
-    client = qdrant_store.create_client(settings.qdrant)
     try:
+        reindexed = subprocess.run(  # noqa: S603 - fixed CLI command
+            [rag_bin, "reindex", "--embedder", "bge-m3"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert reindexed.returncode == 0, reindexed.stderr
+
+        evaluated = subprocess.run(  # noqa: S603 - fixed CLI command
+            [rag_bin, "eval-retrieval", "--split", "calibration", "--k", "5", "--json"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert evaluated.returncode == 0, evaluated.stderr
+        cal = json.loads(evaluated.stdout)["splits"]["calibration"]
+        assert cal["rbac_leaks"] == 0
+        assert cal["overall"]["recall"] >= 0.85
+        assert cal["recall_gap"] <= 0.10
+
+        cases = [c for c in load_dataset(ROOT / "evals/dataset.jsonl") if c.split == "calibration"]
+        threshold = settings.retrieval.dense_min_score("bge-m3")
         _, emb = dense.create_encoder(ROOT / settings.embedding.cache_dir, "bge-m3")
         emb.load()
         bge_store = QdrantStore(
             client,
-            settings.qdrant,
+            qdrant_settings,
             dimension=emb.dimension,
             collection_slug=emb.collection_slug,
         )
@@ -160,4 +177,4 @@ def test_default_bge_m3_hybrid_calibration_gates_and_evidence_separation() -> No
             res = retriever.retrieve(off_topic, Role.ADMIN, top_k=5)
             assert res.evidence_score < threshold, off_topic
     finally:
-        client.close()
+        client.delete_collection(collection)
