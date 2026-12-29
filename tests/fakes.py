@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from rag_system.domain.models import (
     AccessLevel,
+    CachedAnswer,
     Chunk,
     DocType,
     DocumentMetadata,
@@ -291,3 +292,36 @@ class FakeReranker:
         ]
         scored.sort(key=lambda item: -item.score)
         return scored[:top_k]
+
+
+class FakeResponseCache:
+    """In-memory `ResponseCache` for unit tests."""
+
+    def __init__(
+        self,
+        *,
+        get_error: Exception | None = None,
+        set_error: Exception | None = None,
+    ) -> None:
+        self._store: dict[str, CachedAnswer] = {}
+        self._get_error = get_error
+        self._set_error = set_error
+        self.get_calls: list[str] = []
+        self.set_calls: list[tuple[str, CachedAnswer, int]] = []
+
+    def get(self, key: str) -> CachedAnswer | None:
+        self.get_calls.append(key)
+        if self._get_error is not None:
+            raise self._get_error
+        return self._store.get(key)
+
+    def set(self, key: str, value: CachedAnswer, *, ttl_seconds: int) -> None:
+        self.set_calls.append((key, value, ttl_seconds))
+        if self._set_error is not None:
+            raise self._set_error
+        self._store[key] = value
+
+    def clear(self) -> int:
+        count = len(self._store)
+        self._store.clear()
+        return count

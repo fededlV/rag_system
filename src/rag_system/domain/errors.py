@@ -30,3 +30,15 @@ class GenerationError(Exception):
 
 class RerankerError(Exception):
     """The reranker failed, timed out, or could not score the candidates."""
+
+
+class CircuitOpenError(GenerationError):
+    """The circuit breaker is open and rejected the external call fast."""
+
+
+class GuardrailError(Exception):
+    """A user query violated input sanitization, length, or prompt-injection guardrails."""
+
+
+class RateLimitError(Exception):
+    """The rate limiter rejected a request; wait before retrying."""
