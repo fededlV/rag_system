@@ -270,3 +270,102 @@ def test_refusal_and_zero_citations_abstain_while_non_end_turn_raises() -> None:
                 budget_spent_usd=0.0,
                 budget_limit_usd=5.0,
             )
+
+
+def test_answer_question_rejects_invalid_retriever_or_pair_combinations() -> None:
+    from rag_system.retrieval.hybrid import HybridRetriever
+
+    store = MemoryStore()
+    embedder = FakeEmbedder()
+    retriever = HybridRetriever(embedder, store, mode="hybrid")
+    llm = FakeLLMClient()
+
+    for kwargs in (
+        {"embedder": None, "store": None, "retriever": None},
+        {"embedder": embedder, "store": None, "retriever": None},
+        {"embedder": None, "store": store, "retriever": None},
+        {"embedder": embedder, "store": store, "retriever": retriever},
+        {"embedder": embedder, "store": None, "retriever": retriever},
+    ):
+        with pytest.raises(ValueError, match="retriever"):
+            answer_question(
+                "What?",
+                Role.VIEWER,
+                llm=llm,
+                top_k=5,
+                min_score=0.80,
+                budget_spent_usd=0.0,
+                budget_limit_usd=5.0,
+                **kwargs,
+            )
+
+
+def test_answer_question_uses_reranker_threshold_and_propagates_degraded() -> None:
+    from rag_system.domain.errors import RerankerError
+    from rag_system.retrieval.hybrid import HybridRetriever
+    from tests.fakes import FakeReranker, unit_vector
+
+    store = MemoryStore()
+    chunk = make_chunk("products/Carllm.md", 0, "Line one\nLine two")
+    store.add([chunk], [unit_vector(0)])
+    store.scores[chunk.chunk_id] = 0.03
+    store.dense_scores[chunk.chunk_id] = 0.85
+
+    # Reranked: score 0.60 >= reranker_min_score 0.50 (even though < dense min_score 0.80).
+    reranked_retriever = HybridRetriever(
+        FakeEmbedder(),
+        store,
+        mode="hybrid",
+        reranker=FakeReranker(scores={chunk.chunk_id: 0.60}),
+    )
+    llm = FakeLLMClient()
+    ok = answer_question(
+        "What?",
+        Role.VIEWER,
+        retriever=reranked_retriever,
+        llm=llm,
+        top_k=5,
+        min_score=0.80,
+        reranker_min_score=0.50,
+        budget_spent_usd=0.0,
+        budget_limit_usd=5.0,
+    )
+    assert ok.abstained is False
+    assert ok.degraded is False
+
+    # Degraded fallback: uses dense min_score 0.80 (dense_score=0.85 passes) and sets degraded=True.
+    degraded_retriever = HybridRetriever(
+        FakeEmbedder(),
+        store,
+        mode="hybrid",
+        reranker=FakeReranker(rerank_error=RerankerError("timeout")),
+    )
+    degraded = answer_question(
+        "What?",
+        Role.VIEWER,
+        retriever=degraded_retriever,
+        llm=FakeLLMClient(),
+        top_k=5,
+        min_score=0.80,
+        reranker_min_score=0.95,
+        budget_spent_usd=0.0,
+        budget_limit_usd=5.0,
+    )
+    assert degraded.abstained is False
+    assert degraded.degraded is True
+
+    # Empty hits ALWAYS abstain even when min_score == 0.0.
+    empty_retriever = HybridRetriever(FakeEmbedder(), MemoryStore(), mode="hybrid")
+    empty_llm = FakeLLMClient()
+    empty = answer_question(
+        "What?",
+        Role.VIEWER,
+        retriever=empty_retriever,
+        llm=empty_llm,
+        top_k=5,
+        min_score=0.0,
+        budget_spent_usd=0.0,
+        budget_limit_usd=5.0,
+    )
+    assert empty.abstained is True
+    assert empty_llm.calls == []
