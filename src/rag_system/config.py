@@ -32,9 +32,15 @@ DOTENV_FILE = ".env"
 
 _OVERLAP_ERROR = "overlap_not_lower"
 _QUERY_CAP_ERROR = "query_cap_exceeds_budget"
+_DENSE_RERANKER_ERROR = "dense_mode_with_reranker"
+_CANDIDATES_BELOW_TOP_K_ERROR = "reranker_candidates_below_top_k"
+_CANDIDATES_ABOVE_PREFETCH_ERROR = "reranker_candidates_above_prefetch"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 type Variables = Mapping[str, str | None]
+type EmbedderModelKey = Literal["e5-small", "bge-m3"]
+type RerankerModelKey = Literal["mmarco-minilm"]
+type RetrievalModeSetting = Literal["dense", "hybrid"]
 
 
 class SettingsError(Exception):
@@ -65,9 +71,22 @@ def _reject_boolean(value: object) -> object:
     return value
 
 
+def _parse_strict_bool(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered == "true":
+            return True
+        if lowered == "false":
+            return False
+    raise PydanticCustomError("strict_bool", "Input should be true or false")
+
+
 type _FilledPath = Annotated[Path, BeforeValidator(_reject_blank)]
 type _FilledStr = Annotated[str, BeforeValidator(_reject_blank_str)]
 type _Integer = Annotated[int, BeforeValidator(_reject_boolean)]
+type _StrictBool = Annotated[bool, BeforeValidator(_parse_strict_bool)]
 
 
 class ChunkingSettings(_Model):
@@ -82,6 +101,7 @@ class ChunkingSettings(_Model):
 
 
 class EmbeddingSettings(_Model):
+    model: EmbedderModelKey
     cache_dir: _FilledPath
 
 
@@ -91,9 +111,49 @@ class QdrantSettings(_Model):
     collection_prefix: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
 
 
+class RerankerSettings(_Model):
+    enabled: _StrictBool
+    model: RerankerModelKey
+    candidates: _Integer = Field(ge=1, le=100)
+    timeout_seconds: float = Field(gt=0, allow_inf_nan=False)
+    min_score: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+
 class RetrievalSettings(_Model):
+    mode: RetrievalModeSetting
     top_k: _Integer = Field(ge=1, le=50)
     min_score: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    bge_m3_min_score: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    rrf_k: _Integer = Field(ge=1, le=1000)
+    prefetch_limit: _Integer = Field(ge=1, le=200)
+    reranker: RerankerSettings
+
+    def dense_min_score(self, model_key: str) -> float:
+        """Return the configured dense cosine evidence threshold for `model_key`."""
+        if model_key == "e5-small":
+            return self.min_score
+        if model_key == "bge-m3":
+            return self.bge_m3_min_score
+        raise ValueError(f"unknown embedding model: {model_key}")
+
+    @model_validator(mode="after")
+    def _check_reranker(self) -> Self:
+        if self.reranker.enabled:
+            if self.mode == "dense":
+                raise PydanticCustomError(
+                    _DENSE_RERANKER_ERROR, "Reranker cannot be enabled when mode is dense"
+                )
+            if self.reranker.candidates < self.top_k:
+                raise PydanticCustomError(
+                    _CANDIDATES_BELOW_TOP_K_ERROR,
+                    "Reranker candidates should be at least top_k",
+                )
+            if self.reranker.candidates > self.prefetch_limit:
+                raise PydanticCustomError(
+                    _CANDIDATES_ABOVE_PREFETCH_ERROR,
+                    "Reranker candidates should not exceed prefetch_limit",
+                )
+        return self
 
 
 class GenerationSettings(_Model):
@@ -183,6 +243,18 @@ def load_settings() -> Settings:
                 per_query = _describe((*location, "max_cost_per_query_usd"), origins, config_file)
                 total = _describe((*location, "max_budget_usd"), origins, config_file)
                 problems.append(f"{per_query}: Input should be at most {total}")
+            elif item["type"] == _DENSE_RERANKER_ERROR:
+                mode_desc = _describe((*location, "mode"), origins, config_file)
+                enabled_desc = _describe((*location, "reranker", "enabled"), origins, config_file)
+                problems.append(f"{enabled_desc}: Cannot be enabled when {mode_desc} is dense")
+            elif item["type"] == _CANDIDATES_BELOW_TOP_K_ERROR:
+                cand_desc = _describe((*location, "reranker", "candidates"), origins, config_file)
+                top_k_desc = _describe((*location, "top_k"), origins, config_file)
+                problems.append(f"{cand_desc}: Input should be at least {top_k_desc}")
+            elif item["type"] == _CANDIDATES_ABOVE_PREFETCH_ERROR:
+                cand_desc = _describe((*location, "reranker", "candidates"), origins, config_file)
+                prefetch_desc = _describe((*location, "prefetch_limit"), origins, config_file)
+                problems.append(f"{cand_desc}: Input should be at most {prefetch_desc}")
             elif item["type"] in {"url_userinfo", "url_extra", "url_https"}:
                 url_loc = (*location, "api_base_url")
                 problems.append(f"{_describe(url_loc, origins, config_file)}: {item['msg']}")

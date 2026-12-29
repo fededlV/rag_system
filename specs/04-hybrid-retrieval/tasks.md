@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (shared configuration schema)`
 - **Target Modules / Files:** `src/rag_system/config.py`, `configs/settings.yaml`, `tests/unit/conftest.py`, `tests/unit/test_config.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for every new settings rule in `S1.1` (`embedding.model`, `retrieval.mode`, `retrieval.bge_m3_min_score`, `retrieval.rrf_k`, `retrieval.prefetch_limit`, `retrieval.reranker.*`), boolean rejection on ints, `RAG_RETRIEVAL__RERANKER__ENABLED=true` and `false` env overrides, integer/`"yes"` rejection on `reranker.enabled`, non-finite float rejection, `dense` + `reranker.enabled=true` rejection, `RAG_RETRIEVAL__TOP_K=30` succeeding when `reranker.enabled=false`, and cross-field rules when `reranker.enabled=true` naming both keys and origins.
-  - [ ] GREEN: `load_settings()` and `RetrievalSettings.dense_min_score()` pass all unit tests; `tests/unit/conftest.py` includes all new defaults.
+  - [x] RED: tests fail for every new settings rule in `S1.1` (`embedding.model`, `retrieval.mode`, `retrieval.bge_m3_min_score`, `retrieval.rrf_k`, `retrieval.prefetch_limit`, `retrieval.reranker.*`), boolean rejection on ints, `RAG_RETRIEVAL__RERANKER__ENABLED=true` and `false` env overrides, integer/`"yes"` rejection on `reranker.enabled`, non-finite float rejection, `dense` + `reranker.enabled=true` rejection, `RAG_RETRIEVAL__TOP_K=30` succeeding when `reranker.enabled=false`, and cross-field rules when `reranker.enabled=true` naming both keys and origins.
+  - [x] GREEN: `load_settings()` and `RetrievalSettings.dense_min_score()` pass all unit tests; `tests/unit/conftest.py` includes all new defaults.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Domain models, `RerankerError`, and `Reranker` protocol
 - **Covers Spec IDs:** `S2.1`
