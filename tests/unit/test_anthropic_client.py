@@ -126,3 +126,31 @@ def test_budget_exceeded_blocks_before_any_http_request(tmp_path: Path) -> None:
 
     assert not called
     assert not guard.ledger_path.exists()
+
+
+def test_prompt_version_property_and_validation(tmp_path: Path) -> None:
+    guard = _make_guard(tmp_path)
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=30.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        prompt_version="v1",
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={})),
+    )
+    assert client.prompt_version == "v1"
+
+    with pytest.raises(ValueError, match="unknown prompt version"):
+        AnthropicClient(
+            api_key=TEST_CREDENTIAL,
+            model="claude-haiku-5-5",
+            api_base_url="https://api.anthropic.com",
+            api_version="2023-06-01",
+            timeout_seconds=30.0,
+            max_output_tokens=1024,
+            cost_guard=guard,
+            prompt_version="v99",
+        )

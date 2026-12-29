@@ -115,6 +115,11 @@ class LLMClient(Protocol):
         """The configured model identifier used for generation and pricing."""
         ...
 
+    @property
+    def prompt_version(self) -> str:
+        """The registered prompt template version used for generation."""
+        ...
+
     def generate(
         self,
         question: str,

@@ -9,9 +9,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from rag_system.domain.errors import CostLedgerError, GenerationError
+from rag_system.domain.errors import (
+    BudgetExceededError,
+    CircuitOpenError,
+    CostLedgerError,
+    GenerationError,
+)
 from rag_system.generation.anthropic_client import AnthropicClient
 from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
 from rag_system.resilience.pricing import load_pricing
 from tests.fakes import make_chunk
 
@@ -281,3 +287,212 @@ def test_proxy_environment_variables_are_ignored(
         server.shutdown()
         server.server_close()
         proxy_sock.close()
+
+
+def _ok_response() -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "ok", "citations": []}],
+            "usage": {"input_tokens": 50, "output_tokens": 10},
+        },
+    )
+
+
+def test_retries_transient_unbilled_errors_with_retry_after_and_zero_estimated_ledger(
+    tmp_path: Path,
+) -> None:
+    attempts = 0
+    sleeps: list[float] = []
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(429, headers={"Retry-After": "1.25"})
+        if attempts == 2:
+            raise httpx.ConnectTimeout("timed out")
+        return _ok_response()
+
+    guard = _make_guard(tmp_path)
+    policy = RetryPolicy(max_attempts=3, base_delay_seconds=0.5, max_delay_seconds=5.0)
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        retry_policy=policy,
+        sleep=sleeps.append,
+        rng=lambda: 0.5,
+        transport=httpx.MockTransport(handler),
+    )
+    resp = client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+
+    assert resp.text == "ok"
+    assert attempts == 3
+    assert sleeps == [pytest.approx(1.25), pytest.approx(1.0)]
+    lines = guard.ledger_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["estimated"] is False
+
+
+@pytest.mark.parametrize("status_code", [502, 504, 522])
+def test_ambiguous_gateway_5xx_never_retries_and_records_estimated_even_without_policy(
+    tmp_path: Path, status_code: int
+) -> None:
+    calls = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(status_code, text=BODY_SENTINEL)
+
+    guard = _make_guard(tmp_path)
+    # Default constructor (retry_policy=None, circuit_breaker=None) still records estimated=True.
+    client_default = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(GenerationError, match=str(status_code)):
+        client_default.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+    assert calls == 1
+    entries = [json.loads(line) for line in guard.ledger_path.read_text("utf-8").splitlines()]
+    assert len(entries) == 1
+    assert entries[0]["estimated"] is True
+
+
+def test_read_timeout_never_retries_even_with_retry_policy(tmp_path: Path) -> None:
+    calls = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadTimeout("slow")
+
+    guard = _make_guard(tmp_path)
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        retry_policy=RetryPolicy(max_attempts=3),
+        sleep=lambda _s: None,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(GenerationError, match="ReadTimeout"):
+        client.generate("Hi?", [make_chunk("products/Carllm.md", text="Basic")])
+    assert calls == 1
+    entries = [json.loads(line) for line in guard.ledger_path.read_text("utf-8").splitlines()]
+    assert len(entries) == 1 and entries[0]["estimated"] is True
+
+
+def test_circuit_breaker_opens_fails_fast_and_releases_half_open_on_neutral_outcomes(
+    tmp_path: Path,
+) -> None:
+    now = [0.0]
+    mode: list[object] = ["503"]
+    http_calls = 0
+
+    def handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal http_calls
+        http_calls += 1
+        action = mode[0]
+        if action == "503":
+            return httpx.Response(503)
+        if action == "400":
+            return httpx.Response(400)
+        if action == "401":
+            return httpx.Response(401)
+        if action == "kb":
+            raise KeyboardInterrupt
+        return _ok_response()
+
+    cb = CircuitBreaker(
+        component="anthropic",
+        failure_threshold=2,
+        recovery_timeout_seconds=10.0,
+        half_open_max_calls=1,
+        clock=lambda: now[0],
+    )
+    guard = _make_guard(tmp_path)
+    client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=guard,
+        circuit_breaker=cb,
+        transport=httpx.MockTransport(handler),
+    )
+    chunk = make_chunk("products/Carllm.md", text="Basic")
+
+    # 2 failures open the breaker.
+    for _ in range(2):
+        with pytest.raises(GenerationError):
+            client.generate("Hi?", [chunk])
+    assert cb.state == "open"
+    before = http_calls
+    with pytest.raises(CircuitOpenError):
+        client.generate("Hi?", [chunk])
+    assert http_calls == before
+
+    # Advance past recovery timeout -> half_open. Neutral outcomes must release the slot!
+    now[0] += 10.0
+
+    # 1. BudgetExceededError in half_open releases slot.
+    tight_guard = CostGuard(
+        pricing=load_pricing(ROOT / "configs/pricing.yaml"),
+        ledger_path=tmp_path / "tight.jsonl",
+        max_budget_usd=0.00001,
+        max_cost_per_query_usd=0.00001,
+    )
+    tight_client = AnthropicClient(
+        api_key=TEST_CREDENTIAL,
+        model="claude-haiku-5-5",
+        api_base_url="https://api.anthropic.com",
+        api_version="2023-06-01",
+        timeout_seconds=5.0,
+        max_output_tokens=1024,
+        cost_guard=tight_guard,
+        circuit_breaker=cb,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(BudgetExceededError):
+        tight_client.generate("Hi?", [chunk])
+
+    # 2. HTTP 400 in half_open releases slot.
+    mode[0] = "400"
+    with pytest.raises(GenerationError, match="400"):
+        client.generate("Hi?", [chunk])
+
+    # 3. HTTP 401 in half_open releases slot.
+    mode[0] = "401"
+    with pytest.raises(GenerationError, match="401"):
+        client.generate("Hi?", [chunk])
+
+    # 4. KeyboardInterrupt in half_open releases slot (and records estimated).
+    mode[0] = "kb"
+    with pytest.raises(KeyboardInterrupt):
+        client.generate("Hi?", [chunk])
+
+    # 5. Next probe is still admitted and succeeds -> breaker closes!
+    mode[0] = "ok"
+    resp = client.generate("Hi?", [chunk])
+    assert resp.text == "ok"
+    final_state: str = cb.state
+    assert final_state == "closed"

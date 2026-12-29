@@ -211,9 +211,11 @@ class FakeLLMClient:
         response: GenerationResponse | None = None,
         *,
         model: str = "claude-haiku-5-5",
+        prompt_version: str = "v1",
         error: Exception | None = None,
     ) -> None:
         self.model = model
+        self.prompt_version = prompt_version
         self._response = response
         self._error = error
         self.calls: list[tuple[str, tuple[Chunk, ...], date | None]] = []
