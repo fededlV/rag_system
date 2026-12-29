@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/04-hybrid-retrieval/spec.md`
 - **Tasks:** `specs/04-hybrid-retrieval/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `antigravity`
 - **Created:** `2026-12-28`
 
@@ -95,6 +95,7 @@
 - **Audit round 2 (claude): `FAIL` (1 Blocking, 4 NonBlocking; 17/18 criteria met) — all 5 findings fixed:**
   - Fixed Blocking 1: re-ran full `make lint && make fmt && make test-diff && make scan && make e2e && uv run --no-sync pytest -m model -v` on the final commit (810 unit+contract, 31 e2e, 8/8 model in 1392.62 s including isolated `bge-m3` reindex and `dense.py` `seq_len` check) and recorded exact counts/durations above.
   - Fixed all 4 NonBlocking findings: added CLI unit tests for `--embedder` routing, `mode=... embedder=... rerank=...` header, `WARNING degraded_count=...`, and successful `--rerank --json` in `test_eval_retrieval_command.py`; added the invalid `2.0 s` reranker calibration row (`degraded=16/16`) and `rag reindex --embedder e5-small` prerequisite to `README.md`; updated `rag ask` docstring, `spec.md` `S8.2` default, and `docs/ARCHITECTURE.md` line 457 with link to `ADR-0004`.
+- **Audit round 3 (claude, 2026-12-29): `PASS`, cross-vendor, 18/18 criteria met.** Four NonBlocking items noted for follow-up in future phases (no RBAC bypass, no secret/content leak, safe recreate validated, isolated real-model tests verified).
 
 ---
 
@@ -106,6 +107,7 @@
 | challenge-r3 | claude | opus | f56b8f1f-5332-49f1-a927-787bb8724228 | - | 2026-12-28 |
 | audit-r1 | claude | opus | 5124924c-61cb-455d-a1f0-a0be76d4e112 | - | 2026-12-29 |
 | audit-r2 | claude | opus | 52324f31-b3a6-47ba-a0de-fc08c78b4f91 | - | 2026-12-29 |
+| audit-r3 | claude | opus | 8cdd3993-642c-493b-a113-842a116889ea | - | 2026-12-29 |
 
 ---
 
@@ -117,3 +119,4 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | opus | - | READY |
 | audit-r1 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
 | audit-r2 | reviewer/adversarial-diff-review@v6 | - | opus | - | FAIL |
+| audit-r3 | reviewer/adversarial-diff-review@v6 | - | opus | - | PASS |
