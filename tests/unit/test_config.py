@@ -110,6 +110,26 @@ def test_variables_without_the_prefix_are_ignored(
         ("RAG_RETRIEVAL__MIN_SCORE", "-0.01", "retrieval.min_score"),
         ("RAG_RETRIEVAL__MIN_SCORE", "1.01", "retrieval.min_score"),
         ("RAG_RETRIEVAL__MIN_SCORE", "nan", "retrieval.min_score"),
+        ("RAG_EMBEDDING__MODEL", SENTINEL, "embedding.model"),
+        ("RAG_RETRIEVAL__MODE", SENTINEL, "retrieval.mode"),
+        ("RAG_RETRIEVAL__BGE_M3_MIN_SCORE", "-0.1", "retrieval.bge_m3_min_score"),
+        ("RAG_RETRIEVAL__BGE_M3_MIN_SCORE", "1.1", "retrieval.bge_m3_min_score"),
+        ("RAG_RETRIEVAL__BGE_M3_MIN_SCORE", "nan", "retrieval.bge_m3_min_score"),
+        ("RAG_RETRIEVAL__RRF_K", "0", "retrieval.rrf_k"),
+        ("RAG_RETRIEVAL__RRF_K", "1001", "retrieval.rrf_k"),
+        ("RAG_RETRIEVAL__PREFETCH_LIMIT", "0", "retrieval.prefetch_limit"),
+        ("RAG_RETRIEVAL__PREFETCH_LIMIT", "201", "retrieval.prefetch_limit"),
+        ("RAG_RETRIEVAL__RERANKER__ENABLED", "1", "retrieval.reranker.enabled"),
+        ("RAG_RETRIEVAL__RERANKER__ENABLED", "yes", "retrieval.reranker.enabled"),
+        ("RAG_RETRIEVAL__RERANKER__ENABLED", SENTINEL, "retrieval.reranker.enabled"),
+        ("RAG_RETRIEVAL__RERANKER__MODEL", SENTINEL, "retrieval.reranker.model"),
+        ("RAG_RETRIEVAL__RERANKER__CANDIDATES", "0", "retrieval.reranker.candidates"),
+        ("RAG_RETRIEVAL__RERANKER__CANDIDATES", "101", "retrieval.reranker.candidates"),
+        ("RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS", "0", "retrieval.reranker.timeout_seconds"),
+        ("RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS", "inf", "retrieval.reranker.timeout_seconds"),
+        ("RAG_RETRIEVAL__RERANKER__MIN_SCORE", "-0.01", "retrieval.reranker.min_score"),
+        ("RAG_RETRIEVAL__RERANKER__MIN_SCORE", "1.01", "retrieval.reranker.min_score"),
+        ("RAG_RETRIEVAL__RERANKER__MIN_SCORE", "nan", "retrieval.reranker.min_score"),
         ("RAG_GENERATION__MODEL", "   ", "generation.model"),
         (
             "RAG_GENERATION__API_BASE_URL",
@@ -272,10 +292,7 @@ def test_missing_ingestion_setting_is_named(workdir: Path, line: str, key: str) 
     assert line in YAML
     write_yaml(workdir, YAML.replace(line, ""))
 
-    # Without its only key, `embedding` is empty, and the section itself is reported.
-    section = key.partition(".")[0]
-    reported = section if section == "embedding" else key
-    assert f"{reported} (configs/settings.yaml)" in rejection()
+    assert f"{key} (configs/settings.yaml)" in rejection()
 
 
 @pytest.mark.parametrize(
@@ -287,6 +304,10 @@ def test_missing_ingestion_setting_is_named(workdir: Path, line: str, key: str) 
         ("overlap_tokens: 40", "overlap_tokens: false", "chunking.overlap_tokens"),
         ("prefix: insurellm", 'prefix: "insurellm\\n"', "qdrant.collection_prefix"),
         ("top_k: 5", "top_k: true", "retrieval.top_k"),
+        ("rrf_k: 60", "rrf_k: true", "retrieval.rrf_k"),
+        ("prefetch_limit: 20", "prefetch_limit: false", "retrieval.prefetch_limit"),
+        ("candidates: 15", "candidates: true", "retrieval.reranker.candidates"),
+        ("enabled: false", "enabled: 0", "retrieval.reranker.enabled"),
         ("max_output_tokens: 1024", "max_output_tokens: false", "generation.max_output_tokens"),
     ],
 )
@@ -392,10 +413,22 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.corpus_dir == Path("knowledge-base")
     assert settings.chunking.max_tokens == 400
     assert settings.chunking.overlap_tokens == 40
+    assert settings.embedding.model == "e5-small"
     assert settings.embedding.cache_dir == Path(".models")
     assert settings.qdrant.collection_prefix == "insurellm"
+    assert settings.retrieval.mode == "hybrid"
     assert settings.retrieval.top_k == 5
     assert settings.retrieval.min_score == 0.80
+    assert settings.retrieval.bge_m3_min_score == 0.50
+    assert settings.retrieval.rrf_k == 60
+    assert settings.retrieval.prefetch_limit == 20
+    assert settings.retrieval.reranker.enabled is False
+    assert settings.retrieval.reranker.model == "mmarco-minilm"
+    assert settings.retrieval.reranker.candidates == 15
+    assert settings.retrieval.reranker.timeout_seconds == 2.0
+    assert settings.retrieval.reranker.min_score == 0.50
+    assert settings.retrieval.dense_min_score("e5-small") == 0.80
+    assert settings.retrieval.dense_min_score("bge-m3") == 0.50
     assert settings.generation.model == "claude-haiku-5-5"
     assert str(settings.generation.api_base_url).rstrip("/") == "https://api.anthropic.com"
     assert settings.generation.api_version == "2023-06-01"
@@ -471,3 +504,54 @@ def test_secrets_and_model_files_cannot_be_committed(workdir: Path, name: str, c
     result = subprocess.run([git, "check-ignore", "-q", name], cwd=workdir, env=env, check=False)  # noqa: S603
 
     assert result.returncode == code
+
+
+def test_reranker_enabled_accepts_case_insensitive_env_booleans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "True")
+    assert load_settings().retrieval.reranker.enabled is True
+
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "FALSE")
+    assert load_settings().retrieval.reranker.enabled is False
+
+
+def test_high_top_k_succeeds_when_reranker_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RAG_RETRIEVAL__TOP_K", "30")
+    settings = load_settings()
+    assert settings.retrieval.top_k == 30
+    assert settings.retrieval.reranker.enabled is False
+
+
+def test_dense_mode_with_reranker_enabled_names_both_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RAG_RETRIEVAL__MODE", "dense")
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
+    message = rejection()
+    assert "retrieval.mode (RAG_RETRIEVAL__MODE in the environment)" in message
+    assert (
+        "retrieval.reranker.enabled (RAG_RETRIEVAL__RERANKER__ENABLED in the environment)"
+        in message
+    )
+
+
+def test_reranker_candidates_cross_field_rules_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
+    monkeypatch.setenv("RAG_RETRIEVAL__TOP_K", "16")
+    message = rejection()
+    assert "retrieval.reranker.candidates (configs/settings.yaml)" in message
+    assert "retrieval.top_k (RAG_RETRIEVAL__TOP_K in the environment)" in message
+
+    monkeypatch.setenv("RAG_RETRIEVAL__TOP_K", "5")
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__CANDIDATES", "25")
+    message = rejection()
+    assert (
+        "retrieval.reranker.candidates (RAG_RETRIEVAL__RERANKER__CANDIDATES in the environment)"
+        in message
+    )
+    assert "retrieval.prefetch_limit (configs/settings.yaml)" in message

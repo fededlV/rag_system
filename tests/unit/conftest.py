@@ -12,14 +12,25 @@ chunking:
   max_tokens: 400
   overlap_tokens: 40
 embedding:
+  model: e5-small
   cache_dir: .models
 qdrant:
   url: http://yaml.test:6333
   timeout_seconds: 5
   collection_prefix: insurellm
 retrieval:
+  mode: hybrid
   top_k: 5
   min_score: 0.80
+  bge_m3_min_score: 0.50
+  rrf_k: 60
+  prefetch_limit: 20
+  reranker:
+    enabled: false
+    model: mmarco-minilm
+    candidates: 15
+    timeout_seconds: 2.0
+    min_score: 0.50
 generation:
   model: claude-haiku-5-5
   api_base_url: https://api.anthropic.com
