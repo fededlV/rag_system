@@ -72,9 +72,40 @@ def test_rerank_scores_sigmoid_sorts_stably_and_handles_special_tokens(
     assert 0.85 < ranked[0].score < 0.90
     assert ranked[0].score == ranked[1].score
     assert set(seen_inputs[0]) == {"input_ids", "attention_mask"}
-    # `</s>` inside c1 is encoded as plain text (not EOS token ID 2).
+    # `</s>` inside c1 is encoded as plain text (the fake pair template adds no EOS token ID 2).
     c1_ids = seen_inputs[0]["input_ids"][1].tolist()
-    assert c1_ids.count(2) <= 2
+    assert 2 not in c1_ids
+
+
+def test_rerank_truncates_passage_to_512_preserving_query_and_handles_back_to_back_calls(
+    reranker_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen_shapes: list[tuple[int, ...]] = []
+    seen_first_row: list[list[int]] = []
+
+    class RecordingSession:
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            ids = inputs["input_ids"]
+            seen_shapes.append(tuple(ids.shape))
+            seen_first_row.append(ids[0].tolist())
+            return [np.zeros((ids.shape[0], 1), dtype=np.float32)]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: RecordingSession())
+    reranker = OnnxCrossEncoderReranker(reranker_cache)
+    reranker.load()
+
+    long_passage = make_chunk("a.md", 0, " ".join(["three"] * 600))
+    ranked = reranker.rerank("one two", [long_passage], top_k=1, timeout_seconds=1.0)
+    assert len(ranked) == 1
+    assert seen_shapes[0] == (1, 512)
+    # Query tokens ("one"=7, "two"=8) are intact at the start; passage was truncated to fit 512.
+    assert seen_first_row[0][:2] == [7, 8]
+
+    # Back-to-back calls never falsely trigger "reranker worker busy".
+    short = make_chunk("b.md", 0, "one")
+    for _ in range(25):
+        out = reranker.rerank("one", [short], top_k=1, timeout_seconds=1.0)
+        assert len(out) == 1
 
 
 def test_rerank_empty_chunks_and_invalid_arguments(reranker_cache: Path) -> None:

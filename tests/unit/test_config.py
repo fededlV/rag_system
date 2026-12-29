@@ -285,7 +285,17 @@ def test_invalid_yaml_names_the_key_and_the_file(workdir: Path, text: str, expec
         ("  max_tokens: 400\n", "chunking.max_tokens"),
         ("  overlap_tokens: 40\n", "chunking.overlap_tokens"),
         ("  cache_dir: .models\n", "embedding.cache_dir"),
+        ("  model: e5-small\n", "embedding.model"),
         ("  collection_prefix: insurellm\n", "qdrant.collection_prefix"),
+        ("  mode: hybrid\n", "retrieval.mode"),
+        ("  bge_m3_min_score: 0.50\n", "retrieval.bge_m3_min_score"),
+        ("  rrf_k: 60\n", "retrieval.rrf_k"),
+        ("  prefetch_limit: 20\n", "retrieval.prefetch_limit"),
+        ("    enabled: false\n", "retrieval.reranker.enabled"),
+        ("    model: mmarco-minilm\n", "retrieval.reranker.model"),
+        ("    candidates: 15\n", "retrieval.reranker.candidates"),
+        ("    timeout_seconds: 2.0\n", "retrieval.reranker.timeout_seconds"),
+        ("    min_score: 0.50\n", "retrieval.reranker.min_score"),
     ],
 )
 def test_missing_ingestion_setting_is_named(workdir: Path, line: str, key: str) -> None:

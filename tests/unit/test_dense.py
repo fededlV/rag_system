@@ -334,3 +334,40 @@ def test_create_encoder_rejects_unknown_model_and_bad_output_shape(
     _, embedder = dense.create_encoder(cache_dir, "e5-small")
     with pytest.raises(ModelFilesError, match="unexpected output shape"):
         embedder.embed_query("one")
+
+    # Wrong seq_len is also rejected for both mean (e5-small) and CLS (bge-m3) pooling.
+    class BadSeqLenE5Session:
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            return [np.zeros((1, 1, 384), dtype=np.float32)]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: BadSeqLenE5Session())
+    _, e5 = dense.create_encoder(cache_dir, "e5-small")
+    with pytest.raises(ModelFilesError, match="unexpected output shape"):
+        e5.embed_query("one two")
+
+    bge = model_files.get_spec("bge-m3")
+    bge_folder = cache_dir / bge.revision
+    bge_folder.mkdir()
+    write_tokenizer(bge_folder / "tokenizer.json")
+    (bge_folder / "model.onnx").write_bytes(b"bge-model")
+    bge_hashes = {path.name: digest(path.read_bytes()) for path in bge_folder.iterdir()}
+    monkeypatch.setitem(
+        model_files._MUTABLE_SPECS,
+        "bge-m3",
+        model_files.ModelSpec(
+            key=bge.key,
+            repo=bge.repo,
+            revision=bge.revision,
+            files=bge_hashes,
+            remote_paths=bge.remote_paths,
+        ),
+    )
+
+    class BadSeqLenBgeSession:
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            return [np.zeros((1, 1, 1024), dtype=np.float32)]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: BadSeqLenBgeSession())
+    _, bge_emb = dense.create_encoder(cache_dir, "bge-m3")
+    with pytest.raises(ModelFilesError, match="unexpected output shape"):
+        bge_emb.embed_query("one two")
