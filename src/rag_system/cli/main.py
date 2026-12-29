@@ -6,7 +6,9 @@ import math
 import platform
 import queue
 import re
+import sqlite3
 import threading
+import time
 from datetime import date
 from pathlib import Path
 from typing import Annotated, NoReturn, cast
@@ -17,15 +19,17 @@ import typer
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
     BudgetExceededError,
+    CircuitOpenError,
     CorpusError,
     CostLedgerError,
     GenerationError,
+    GuardrailError,
     PricingError,
     RerankerError,
     VectorStoreError,
 )
 from rag_system.domain.models import AnswerResult, RetrievalMode, Role
-from rag_system.domain.ports import Embedder, LLMClient, Reranker, Tokenizer
+from rag_system.domain.ports import Embedder, LLMClient, Reranker, ResponseCache, Tokenizer
 from rag_system.evaluation.abstention import SplitAbstentionReport, evaluate_abstention
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
@@ -35,16 +39,24 @@ from rag_system.evaluation.retrieval_runner import (
     evaluate_retrieval_pipeline,
 )
 from rag_system.generation.anthropic_client import AnthropicClient
-from rag_system.generation.service import answer_question
+from rag_system.generation.prompts import get_prompt
+from rag_system.generation.service import answer_question, build_cached_answer_result
 from rag_system.ingestion.pipeline import ingest
 from rag_system.observability.telemetry import configure_logging, get_logger
+from rag_system.resilience.cache import (
+    SqliteResponseCache,
+    build_cache_key,
+    compute_index_state_hash,
+)
 from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
 from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
 from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
 from rag_system.retrieval.qdrant_store import QdrantStore
 from rag_system.retrieval.reranker import OnnxCrossEncoderReranker
+from rag_system.security.guardrails import hash_query, validate_query
 
 REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 16, 0)
@@ -623,20 +635,28 @@ def ask_question(
         str | None,
         typer.Option("--as-of", help="Optional reference date (YYYY-MM-DD) for temporal queries."),
     ] = None,
+    no_cache: Annotated[
+        bool,
+        typer.Option("--no-cache", help="Bypass response cache lookup and write."),
+    ] = False,
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Print the response as a single JSON object."),
     ] = False,
 ) -> None:
     """Answer a question with role-filtered retrieval, native citations, and budget guard."""
-    # Step 1: CLI arguments.
+    # Step 1: CLI arguments and configuration.
     if not question.strip():
         _fail_invalid("question must not be blank")
     as_of_date = _parse_as_of(as_of)
-
-    # Step 2: Configuration.
     settings = _load_settings()
     _configure_output(settings.log_level)
+
+    # Step 2: Query sanitization & prompt-injection guardrail.
+    try:
+        cleaned = validate_query(question, max_chars=settings.security.max_query_chars)
+    except GuardrailError as error:
+        _fail_invalid(str(error))
 
     # Step 3: Pricing table + configured model check.
     try:
@@ -655,82 +675,141 @@ def ask_question(
     if not api_key:
         _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
 
-    # Steps 5-7: Ledger check, model load, token guard, Qdrant search, and Anthropic call.
+    # Steps 5-8: Ledger check, cache lookup before model load, then retrieval + generation on miss.
     cost_guard = CostGuard(
         pricing=pricing,
         ledger_path=settings.budget.ledger_path,
         max_budget_usd=settings.budget.max_budget_usd,
         max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
+        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
     )
     client = None
     try:
         spent = cost_guard.total_spent()
         cost_guard.check_writable()
 
-        tokenizer, embedder = _create_encoder(
-            settings.embedding.cache_dir, settings.embedding.model
-        )
-        embedder.load()
-        if tokenizer.count_query_input(question) > tokenizer.max_input_tokens:
-            _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
-
-        reranker_obj: Reranker | None = None
-        force_degraded = False
-        if settings.retrieval.reranker.enabled:
-            try:
-                reranker_obj = _create_reranker(
-                    settings.embedding.cache_dir, settings.retrieval.reranker.model
-                )
-                reranker_obj.load()
-            except (ModelFilesError, RerankerError) as error:
-                _LOGGER.warning(
-                    "retrieval.reranker_degraded",
-                    role=role.value,
-                    mode=settings.retrieval.mode,
-                    error_type=type(error).__name__,
-                    degraded=True,
-                )
-                reranker_obj = None
-                force_degraded = True
-
+        encoder_cfg = dense.get_encoder_config(settings.embedding.model)
+        embedder_spec = model_files.get_spec(settings.embedding.model)
         client = qdrant_store.create_client(settings.qdrant)
         store = QdrantStore(
             client,
             settings.qdrant,
-            dimension=embedder.dimension,
-            collection_slug=embedder.collection_slug,
+            dimension=encoder_cfg.dimension,
+            collection_slug=encoder_cfg.collection_slug,
         )
-        retriever = HybridRetriever(
-            embedder,
-            store,
-            mode=settings.retrieval.mode,
-            rrf_k=settings.retrieval.rrf_k,
-            prefetch_limit=settings.retrieval.prefetch_limit,
-            reranker=reranker_obj,
-            reranker_candidates=settings.retrieval.reranker.candidates,
-            reranker_timeout_seconds=settings.retrieval.reranker.timeout_seconds,
-            force_degraded=force_degraded,
-        )
-        llm = _create_llm_client(settings=settings, api_key=api_key, cost_guard=cost_guard)
-        result = answer_question(
-            question,
-            role,
-            retriever=retriever,
-            llm=llm,
-            top_k=settings.retrieval.top_k,
-            min_score=settings.retrieval.dense_min_score(settings.embedding.model),
-            reranker_min_score=settings.retrieval.reranker.min_score,
-            budget_spent_usd=spent,
-            budget_limit_usd=settings.budget.max_budget_usd,
-            as_of_date=as_of_date,
-            max_query_chars=settings.security.max_query_chars,
-        )
+
+        cache: ResponseCache | None = None
+        cache_key: str | None = None
+        cache_degraded = False
+        result: AnswerResult | None = None
+
+        if settings.resilience.cache.enabled and not no_cache:
+            cache = SqliteResponseCache(
+                settings.resilience.cache.path,
+                max_entries=settings.resilience.cache.max_entries,
+            )
+            prompt_tpl = get_prompt(settings.generation.prompt_version)
+            index_state_hash = compute_index_state_hash(store.point_ids())
+            cache_key = build_cache_key(
+                query_hash=hash_query(cleaned),
+                role=role,
+                model_id=settings.generation.model,
+                prompt_version=prompt_tpl.version,
+                prompt_sha256=prompt_tpl.sha256,
+                index_state_hash=index_state_hash,
+                retrieval_mode=settings.retrieval.mode,
+                embedder_model=embedder_spec.model_id,
+                top_k=settings.retrieval.top_k,
+                min_score=settings.retrieval.dense_min_score(settings.embedding.model),
+                rrf_k=settings.retrieval.rrf_k,
+                prefetch_limit=settings.retrieval.prefetch_limit,
+                reranker_enabled=settings.retrieval.reranker.enabled,
+                reranker_model=settings.retrieval.reranker.model,
+                reranker_candidates=settings.retrieval.reranker.candidates,
+                reranker_min_score=settings.retrieval.reranker.min_score,
+                as_of_date=as_of_date,
+            )
+            t_cache = time.perf_counter()
+            try:
+                cached_hit = cache.get(cache_key)
+            except (sqlite3.Error, OSError) as error:
+                _LOGGER.warning("cache.error", error_type=type(error).__name__)
+                cache_degraded = True
+                cached_hit = None
+            if cached_hit is not None:
+                result = build_cached_answer_result(
+                    cached_hit,
+                    role=role,
+                    budget_spent_usd=spent,
+                    budget_limit_usd=settings.budget.max_budget_usd,
+                    budget_warn_threshold_ratio=settings.budget.warn_threshold_ratio,
+                    duration_ms=(time.perf_counter() - t_cache) * 1000.0,
+                )
+
+        if result is None:
+            tokenizer, embedder = _create_encoder(
+                settings.embedding.cache_dir, settings.embedding.model
+            )
+            embedder.load()
+            if tokenizer.count_query_input(cleaned) > tokenizer.max_input_tokens:
+                _fail_invalid(f"question exceeds the limit of {tokenizer.max_input_tokens} tokens")
+
+            reranker_obj: Reranker | None = None
+            force_degraded = False
+            if settings.retrieval.reranker.enabled:
+                try:
+                    reranker_obj = _create_reranker(
+                        settings.embedding.cache_dir, settings.retrieval.reranker.model
+                    )
+                    reranker_obj.load()
+                except (ModelFilesError, RerankerError) as error:
+                    _LOGGER.warning(
+                        "retrieval.reranker_degraded",
+                        role=role.value,
+                        mode=settings.retrieval.mode,
+                        error_type=type(error).__name__,
+                        degraded=True,
+                    )
+                    reranker_obj = None
+                    force_degraded = True
+
+            retriever = HybridRetriever(
+                embedder,
+                store,
+                mode=settings.retrieval.mode,
+                rrf_k=settings.retrieval.rrf_k,
+                prefetch_limit=settings.retrieval.prefetch_limit,
+                reranker=reranker_obj,
+                reranker_candidates=settings.retrieval.reranker.candidates,
+                reranker_timeout_seconds=settings.retrieval.reranker.timeout_seconds,
+                force_degraded=force_degraded,
+            )
+            llm = _create_llm_client(settings=settings, api_key=api_key, cost_guard=cost_guard)
+            result = answer_question(
+                cleaned,
+                role,
+                retriever=retriever,
+                llm=llm,
+                top_k=settings.retrieval.top_k,
+                min_score=settings.retrieval.dense_min_score(settings.embedding.model),
+                reranker_min_score=settings.retrieval.reranker.min_score,
+                budget_spent_usd=spent,
+                budget_limit_usd=settings.budget.max_budget_usd,
+                budget_warn_threshold_ratio=settings.budget.warn_threshold_ratio,
+                as_of_date=as_of_date,
+                cache=cache,
+                cache_key=cache_key,
+                cache_ttl_seconds=settings.resilience.cache.ttl_seconds,
+                cache_degraded=cache_degraded,
+                max_query_chars=settings.security.max_query_chars,
+            )
     except typer.Exit:
         raise
     except (
         ModelFilesError,
         VectorStoreError,
         BudgetExceededError,
+        CircuitOpenError,
         GenerationError,
         CostLedgerError,
     ) as error:
@@ -747,7 +826,7 @@ def ask_question(
     if json_output:
         typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
     else:
-        typer.echo(_format_answer(result))
+        typer.echo(_format_answer(result, settings.budget.warn_threshold_ratio))
 
 
 def _parse_as_of(value: str | None) -> date | None:
@@ -762,6 +841,8 @@ def _parse_as_of(value: str | None) -> date | None:
 
 
 def _create_llm_client(*, settings: Settings, api_key: str, cost_guard: CostGuard) -> LLMClient:
+    retry_cfg = settings.resilience.retry
+    cb_cfg = settings.resilience.circuit_breaker
     return AnthropicClient(
         api_key=api_key,
         model=settings.generation.model,
@@ -770,6 +851,19 @@ def _create_llm_client(*, settings: Settings, api_key: str, cost_guard: CostGuar
         timeout_seconds=settings.generation.timeout_seconds,
         max_output_tokens=settings.generation.max_output_tokens,
         cost_guard=cost_guard,
+        prompt_version=settings.generation.prompt_version,
+        retry_policy=RetryPolicy(
+            max_attempts=retry_cfg.max_attempts,
+            base_delay_seconds=retry_cfg.base_delay_seconds,
+            max_delay_seconds=retry_cfg.max_delay_seconds,
+            jitter_ratio=retry_cfg.jitter_ratio,
+        ),
+        circuit_breaker=CircuitBreaker(
+            component="anthropic",
+            failure_threshold=cb_cfg.failure_threshold,
+            recovery_timeout_seconds=cb_cfg.recovery_timeout_seconds,
+            half_open_max_calls=cb_cfg.half_open_max_calls,
+        ),
     )
 
 
@@ -788,6 +882,7 @@ def _serialize_answer(result: AnswerResult) -> dict[str, object]:
         ],
         "role": result.role.value,
         "model": result.model,
+        "prompt_version": result.prompt_version,
         "cost_usd": result.cost_usd,
         "budget_spent_usd": result.budget_spent_usd,
         "budget_limit_usd": result.budget_limit_usd,
@@ -796,21 +891,30 @@ def _serialize_answer(result: AnswerResult) -> dict[str, object]:
         "retrieval_ms": result.retrieval_ms,
         "generation_ms": result.generation_ms,
         "degraded": result.degraded,
+        "cached": result.cached,
+        "budget_warning": result.budget_warning,
     }
 
 
-def _format_answer(result: AnswerResult) -> str:
+def _format_answer(result: AnswerResult, warn_threshold_ratio: float = 0.80) -> str:
     lines = [result.answer]
     for index, citation in enumerate(result.citations, start=1):
         quote = " ".join(citation.cited_text.splitlines())
         lines.append(f'[{index}] {citation.doc_id} ({citation.section}): "{quote}"')
     abstained = "true" if result.abstained else "false"
-    degraded_suffix = " degraded=true" if result.degraded else ""
+    suffixes = ""
+    if result.cached:
+        suffixes += " cached=true"
+    if result.degraded:
+        suffixes += " degraded=true"
+    if result.budget_warning:
+        pct = int(round(warn_threshold_ratio * 100))
+        suffixes += f" WARNING budget>={pct}%"
     lines.append(
         f"role={result.role.value} model={result.model} abstained={abstained} "
         f"cost=${result.cost_usd:.6f} "
         f"budget=${result.budget_spent_usd:.6f}/${result.budget_limit_usd:.2f}"
-        f"{degraded_suffix}"
+        f"{suffixes}"
     )
     return "\n".join(lines)
 

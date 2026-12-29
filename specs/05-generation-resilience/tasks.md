@@ -158,10 +158,10 @@
 - **Risk Tier:** `high (CLI entrypoints, RBAC, cost control)`
 - **Target Modules / Files:** `src/rag_system/cli/main.py`, `tests/integration/conftest.py`, `tests/unit/test_ask_command.py`, `tests/unit/test_ask_failures.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `rag ask` exact startup order (`validate_query` returning cleaned text used downstream, `GuardrailError` exit `2`, cache lookup via `store.point_ids()` BEFORE `embedder.load()` asserting `embedder.load()` is NOT called on a cache hit, `--no-cache`, non-database cache file / unwritable cache dir / malformed cache row fail-open with `degraded=True`, `CircuitOpenError` exit `1`, `--json` fields `prompt_version`/`cached`/`budget_warning`, and `WARNING budget>=...%` text output), and `tests/integration/conftest.py` isolating `RAG_RESILIENCE__CACHE__PATH` to `tmp_path`.
-  - [ ] GREEN: all unit and integration tests pass (`<= 400` authored lines).
+  - [x] RED: tests fail for `rag ask` exact startup order (`validate_query` returning cleaned text used downstream, `GuardrailError` exit `2`, cache lookup via `store.point_ids()` BEFORE `embedder.load()` asserting `embedder.load()` is NOT called on a cache hit, `--no-cache`, non-database cache file / unwritable cache dir / malformed cache row fail-open with `degraded=True`, `CircuitOpenError` exit `1`, `--json` fields `prompt_version`/`cached`/`budget_warning`, and `WARNING budget>=...%` text output), and `tests/integration/conftest.py` isolating `RAG_RESILIENCE__CACHE__PATH` to `tmp_path`.
+  - [x] GREEN: all unit and integration tests pass (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10`: Offline abstention calibration, `model` off-topic test, fault-injection E2E, `ADR-0005`, & docs
 - **Covers Spec IDs:** `S8.2`, `S8.3`
