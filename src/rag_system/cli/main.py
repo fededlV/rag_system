@@ -506,6 +506,7 @@ def ask_question(
             budget_spent_usd=spent,
             budget_limit_usd=settings.budget.max_budget_usd,
             as_of_date=as_of_date,
+            max_query_chars=settings.security.max_query_chars,
         )
     except typer.Exit:
         raise

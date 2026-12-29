@@ -126,6 +126,7 @@ def test_step_6_loads_model_and_enforces_512_vs_513_token_boundary(
 
     # 512 tokens passes (FakeTokenizer adds 4 tokens for prefix + specials -> 508 words = 512).
     store, emb = _base_setup(workdir, monkeypatch)
+    monkeypatch.setenv("RAG_SECURITY__MAX_QUERY_CHARS", "20000")
     monkeypatch.setattr(cli_main, "_create_llm_client", lambda **_kw: FakeLLMClient())
     q_512 = " ".join(["word"] * 508)
     res_512 = RUNNER.invoke(cli_main.app, ["ask", q_512, "--role", "hr"])

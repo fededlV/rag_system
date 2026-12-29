@@ -122,10 +122,10 @@
 - **Risk Tier:** `high (RBAC, PII, cache integration)`
 - **Target Modules / Files:** `src/rag_system/generation/service.py`, `tests/unit/test_generation_service.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for `validate_query` returning cleaned text used downstream, reading `llm.prompt_version`, cache hit short-circuit (`cached=True`, `cost_usd=0.0`, zero retriever/LLM calls, `ask.cache_hit` log), caching verified answers and pre-LLM gate abstentions, **NOT caching post-LLM abstentions** (`refusal`, rejected citation, no citations), **NOT caching any response with `hr_confidential` chunks** (`Role.HR` and `Role.ADMIN`), NOT caching `degraded=True`, fail-open degradation on `sqlite3.Error`/`OSError` (`degraded=True`, `cache.error`), post-call `budget_warning` crossing 80%, and chunk injection scanning.
-  - [ ] GREEN: `generation/service.py` passes all unit tests (`<= 400` authored lines).
+  - [x] RED: tests fail for `validate_query` returning cleaned text used downstream, reading `llm.prompt_version`, cache hit short-circuit (`cached=True`, `cost_usd=0.0`, zero retriever/LLM calls, `ask.cache_hit` log), caching verified answers and pre-LLM gate abstentions, **NOT caching post-LLM abstentions** (`refusal`, rejected citation, no citations), **NOT caching any response with `hr_confidential` chunks** (`Role.HR` and `Role.ADMIN`), NOT caching `degraded=True`, fail-open degradation on `sqlite3.Error`/`OSError` (`degraded=True`, `cache.error`), post-call `budget_warning` crossing 80%, and chunk injection scanning.
+  - [x] GREEN: `generation/service.py` passes all unit tests (`<= 400` authored lines).
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9a`: Deterministic abstention evaluator (`evaluation/abstention.py`)
 - **Covers Spec IDs:** `S7.1`
