@@ -11,6 +11,7 @@ from rag_system.domain.models import AnswerResult, Chunk, Citation, RawCitation,
 from rag_system.domain.ports import Embedder, LLMClient, VectorStore
 from rag_system.generation.prompts import abstention_message, chunk_blocks, detect_language
 from rag_system.observability.telemetry import get_logger
+from rag_system.retrieval.hybrid import HybridRetriever
 
 _LOGGER = get_logger("rag_system.generation.service")
 
@@ -66,30 +67,50 @@ def answer_question(
     question: str,
     role: Role,
     *,
-    embedder: Embedder,
-    store: VectorStore,
+    embedder: Embedder | None = None,
+    store: VectorStore | None = None,
+    retriever: HybridRetriever | None = None,
     llm: LLMClient,
     top_k: int,
     min_score: float,
+    reranker_min_score: float = 0.50,
     budget_spent_usd: float,
     budget_limit_usd: float,
     as_of_date: date | None = None,
 ) -> AnswerResult:
-    """Answer `question` for `role` using role-filtered dense search and verified citations."""
-    language = detect_language(question)
+    """Answer `question` for `role` using role-filtered retrieval and verified citations."""
+    has_retriever = retriever is not None
+    has_any_pair = embedder is not None or store is not None
+    has_full_pair = embedder is not None and store is not None
+    if has_retriever == has_any_pair or (has_any_pair and not has_full_pair):
+        raise ValueError("pass either `retriever` or both `embedder` and `store`")
 
     t0 = time.perf_counter()
-    query_vector = embedder.embed_query(question)
-    hits = store.search(query_vector, role, top_k)
+    if retriever is not None:
+        retrieval = retriever.retrieve(question, role, top_k=top_k)
+        language = retrieval.language
+        hits = retrieval.hits
+        evidence_score = retrieval.evidence_score
+        threshold = reranker_min_score if retrieval.reranked else min_score
+        degraded = retrieval.degraded
+    else:
+        assert embedder is not None and store is not None
+        language = detect_language(question)
+        query_vector = embedder.embed_query(question)
+        hits = tuple(store.search(query_vector, role, top_k))
+        evidence_score = max((hit.score for hit in hits), default=0.0)
+        threshold = min_score
+        degraded = False
     retrieval_ms = (time.perf_counter() - t0) * 1000.0
 
-    if not hits or max(hit.score for hit in hits) < min_score:
+    if not hits or evidence_score < threshold:
         _LOGGER.info(
             "ask.abstained",
             role=role.value,
             model=llm.model,
             retrieved_count=len(hits),
             abstained=True,
+            degraded=degraded,
             duration_ms=retrieval_ms,
         )
         return AnswerResult(
@@ -104,6 +125,7 @@ def answer_question(
             budget_limit_usd=budget_limit_usd,
             retrieval_ms=retrieval_ms,
             generation_ms=None,
+            degraded=degraded,
         )
 
     chunks = tuple(hit.chunk for hit in hits)
@@ -121,6 +143,7 @@ def answer_question(
             cost_usd=response.cost_usd,
             retrieved_count=len(chunks),
             abstained=True,
+            degraded=degraded,
             duration_ms=generation_ms,
         )
         return AnswerResult(
@@ -135,6 +158,7 @@ def answer_question(
             budget_limit_usd=budget_limit_usd,
             retrieval_ms=retrieval_ms,
             generation_ms=generation_ms,
+            degraded=degraded,
         )
 
     if response.stop_reason != "end_turn":
@@ -159,6 +183,7 @@ def answer_question(
             cost_usd=response.cost_usd,
             retrieved_count=len(chunks),
             abstained=True,
+            degraded=degraded,
             duration_ms=generation_ms,
         )
         return AnswerResult(
@@ -173,6 +198,7 @@ def answer_question(
             budget_limit_usd=budget_limit_usd,
             retrieval_ms=retrieval_ms,
             generation_ms=generation_ms,
+            degraded=degraded,
         )
 
     _LOGGER.info(
@@ -185,6 +211,7 @@ def answer_question(
         citation_count=len(citations),
         retrieved_count=len(chunks),
         abstained=False,
+        degraded=degraded,
         duration_ms=generation_ms,
     )
     return AnswerResult(
@@ -199,4 +226,5 @@ def answer_question(
         budget_limit_usd=budget_limit_usd,
         retrieval_ms=retrieval_ms,
         generation_ms=generation_ms,
+        degraded=degraded,
     )

@@ -122,10 +122,10 @@
 - **Risk Tier:** `high (RBAC, PII)`
 - **Target Modules / Files:** `src/rag_system/generation/service.py`, `tests/unit/test_generation_service.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for exact `answer_question` signature, rejecting both or neither of `retriever` and `(embedder, store)` with `ValueError`, selecting `reranker_min_score` when `reranked=True` vs `min_score` when `reranked=False` (including degraded fallback), propagating `degraded=True` to `AnswerResult` and logs, and preserving backward compatibility for `(embedder, store)` callers.
-  - [ ] GREEN: `answer_question` passes all unit tests.
+  - [x] RED: tests fail for exact `answer_question` signature, rejecting both or neither of `retriever` and `(embedder, store)` with `ValueError`, selecting `reranker_min_score` when `reranked=True` vs `min_score` when `reranked=False` (including degraded fallback), propagating `degraded=True` to `AnswerResult` and logs, and preserving backward compatibility for `(embedder, store)` callers.
+  - [x] GREEN: `answer_question` passes all unit tests.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: Retrieval evaluation runner (`retrieval_runner.py`) with modes, reranker, and latency stats
 - **Covers Spec IDs:** `S8.3`
