@@ -18,6 +18,7 @@ from rag_system.domain.errors import (
     CostLedgerError,
     GenerationError,
     PricingError,
+    RerankerError,
 )
 from rag_system.domain.models import (
     AccessLevel,
@@ -29,11 +30,14 @@ from rag_system.domain.models import (
     DocumentMetadata,
     GenerationResponse,
     RawCitation,
+    RetrievalMode,
+    RetrievalResult,
     Role,
     ScoredChunk,
     TokenUsage,
 )
-from rag_system.domain.ports import LLMClient, Tokenizer, VectorStore
+from rag_system.domain.ports import LLMClient, Reranker, Tokenizer, VectorStore
+from tests.fakes import FakeReranker
 
 SENTINEL = "sentinel-3f9a1c"
 
@@ -230,5 +234,58 @@ def test_llm_client_and_tokenizer_ports_expose_expected_signatures() -> None:
         "chunks",
         "as_of_date",
     ]
-    for error_cls in (PricingError, BudgetExceededError, CostLedgerError, GenerationError):
+    for error_cls in (
+        PricingError,
+        BudgetExceededError,
+        CostLedgerError,
+        GenerationError,
+        RerankerError,
+    ):
         assert issubclass(error_cls, Exception)
+
+
+def test_hybrid_domain_types_and_reranker_port() -> None:
+    scored = ScoredChunk(chunk=CHUNK, score=0.033, dense_score=0.88)
+    assert scored.dense_score == 0.88
+    assert ScoredChunk(chunk=CHUNK, score=0.9).dense_score is None
+
+    mode: RetrievalMode = "hybrid"
+    retrieval = RetrievalResult(
+        hits=(scored,),
+        evidence_score=0.88,
+        language="es",
+        mode=mode,
+        degraded=True,
+        reranked=False,
+    )
+    assert retrieval.degraded is True
+    assert retrieval.reranked is False
+    assert SENTINEL not in repr(replace(scored, chunk=replace(CHUNK, text=SENTINEL)))
+
+    result = AnswerResult(
+        answer="ok",
+        abstained=False,
+        citations=(),
+        role=Role.VIEWER,
+        model="claude-haiku-5-5",
+        usage=None,
+        cost_usd=0.0,
+        budget_spent_usd=0.0,
+        budget_limit_usd=5.0,
+        retrieval_ms=1.0,
+        generation_ms=None,
+    )
+    assert result.degraded is False
+
+    assert list(inspect.signature(Reranker.rerank).parameters) == [
+        "self",
+        "query",
+        "chunks",
+        "top_k",
+        "timeout_seconds",
+    ]
+    reranker: Reranker = FakeReranker()
+    reranker.load()
+    reranked = reranker.rerank("q", [CHUNK], top_k=1, timeout_seconds=1.0)
+    assert len(reranked) == 1
+    assert reranked[0].chunk == CHUNK

@@ -203,3 +203,45 @@ class FakeLLMClient:
             cost_usd=0.00002,
             budget_spent_usd=0.00002,
         )
+
+
+class FakeReranker:
+    """In-memory `Reranker` for unit tests without ONNX weights."""
+
+    def __init__(
+        self,
+        *,
+        model: str = "fake-reranker@1",
+        scores: dict[UUID, float] | None = None,
+        load_error: Exception | None = None,
+        rerank_error: Exception | None = None,
+    ) -> None:
+        self.model = model
+        self._scores = scores or {}
+        self._load_error = load_error
+        self._rerank_error = rerank_error
+        self.loaded = 0
+        self.calls: list[tuple[str, tuple[Chunk, ...], int, float]] = []
+
+    def load(self) -> None:
+        self.loaded += 1
+        if self._load_error is not None:
+            raise self._load_error
+
+    def rerank(
+        self,
+        query: str,
+        chunks: Sequence[Chunk],
+        *,
+        top_k: int,
+        timeout_seconds: float,
+    ) -> list[ScoredChunk]:
+        self.calls.append((query, tuple(chunks), top_k, timeout_seconds))
+        if self._rerank_error is not None:
+            raise self._rerank_error
+        scored = [
+            ScoredChunk(chunk=chunk, score=self._scores.get(chunk.chunk_id, 0.85))
+            for chunk in chunks
+        ]
+        scored.sort(key=lambda item: -item.score)
+        return scored[:top_k]

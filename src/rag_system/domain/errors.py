@@ -26,3 +26,7 @@ class CostLedgerError(Exception):
 
 class GenerationError(Exception):
     """The language model call failed or returned an unusable response."""
+
+
+class RerankerError(Exception):
+    """The reranker failed, timed out, or could not score the candidates."""
