@@ -199,9 +199,7 @@ def test_prompt_over_the_context_is_named_in_the_report() -> None:
 
     text = (REPORTS / "rag.md").read_text(encoding="utf-8")
     assert "| admin | 10x | 1000010 | exceeds context | exceeds context |" in text
-    assert (
-        "| admin | 1x | 100001 | 0.00500005 |" in text or "| admin | 1x | 100001 | 0.005 |" in text
-    )
+    assert "| admin | 1x | 100001 | 0.005 |" in text
 
 
 def test_judge_scores_of_other_runs_are_not_mixed() -> None:

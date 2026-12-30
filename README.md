@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 5 (generation resilience, guardrails, response cache, and calibrated abstention). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, and `rag budget` run offline at `$0` LLM cost.
+> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; paid results pending). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -13,7 +13,7 @@ A bilingual (Spanish/English) retrieval-augmented generation system with role-ba
 
 ## Quickstart
 
-You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`; `rag doctor`, `rag ingest`, `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, and `rag budget` do not need an API key. From the root of a clone:
+You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask` or `rag eval --confirm-paid`; the other commands do not need an API key. From the root of a clone:
 
 ```bash
 make setup
@@ -138,6 +138,25 @@ All 3 literal off-topic `admin` queries are also rejected by the `0.66` gate (`m
 | `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` *(enforced by Phase 7 API)* |
 | `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` *(Phase 7 API)* |
 | `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` *(Phase 7 API)* |
+
+### Phase 6 Evaluation of Generated Answers
+
+`rag eval` generates and judges the answers of the golden dataset for one system: `rag`, or `baseline`, which sends every document that the role can read and does not retrieve. **It makes paid calls**, so without `--confirm-paid` it only prints the plan with an upper cost estimate, sends nothing, and exits `2`.
+
+```bash
+uv run rag eval --system rag --cases pilot --judge final            # Plan only: $0
+uv run rag eval --system rag --cases pilot --judge final --confirm-paid
+uv run rag eval --resume <run_id> --confirm-paid                    # Continue an unfinished run
+uv run rag eval-report --rag <run_id> --baseline <run_id>           # Writes evals/reports/: $0
+uv run rag stats --days 7                                           # Latency, cost, and rates of `rag ask`: $0
+```
+
+- **Cost control:** each call has a cap (`evaluation.max_cost_per_call_usd`), each run has another one (`evaluation.max_run_cost_usd`), and the project cap of `rag ask` also applies. The cost of a call is reserved before it is sent, so an interrupted run cannot spend its cap twice. No cap can be higher than `budget.max_budget_usd`: if you lower that budget, lower the caps too, or every command rejects the configuration.
+- **Judge:** DeepEval metrics over Claude, `claude-haiku-5-5` for routine runs and `claude-sonnet-5-6` for the final ones. DeepEval is in the `eval` dependency group, which `uv sync` installs, with its telemetry disabled. A failure of the judge is reported as `scored/eligible` and never counts as a score.
+- **Store:** `.rag/eval.sqlite3` keeps runs and one trace for each `rag ask` with IDs, numbers, and static codes. It never holds questions, answers, passages, or document names. Set `evaluation.trace_enabled` to `false` to store no traces.
+- **Exit codes of `rag eval-report`:** `1` if a blocking threshold fails (an unauthorized chunk, or a citation outside the context), and `2` if the runs cannot be compared.
+
+No paid evaluation has been published yet. Its results will be in `evals/reports/`.
 
 ## Development
 

@@ -194,10 +194,10 @@
 - **Risk Tier:** `high (RBAC, PII)`
 - **Target Modules / Files:** `tests/integration/test_eval_e2e.py`, `README.md`, `GLOSSARY.md`
 - **Acceptance Criteria:**
-  - [ ] RED: an integration test fails for both systems, a resume, a report, and the marker search in database, reports, and logs.
-  - [ ] GREEN: it passes with real Qdrant and a fake API, and the commands are documented.
+  - [x] RED: an integration test fails for both systems, a resume, a report, and the marker search in database, reports, and logs.
+  - [x] GREEN: it passes with real Qdrant and a fake API, and the commands are documented.
 - **Verification Command:** `make lint && make fmt && make test-diff && make scan && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T12`: Paid pilot (human gate 1)
 - **Covers Spec IDs:** `S8.2`
