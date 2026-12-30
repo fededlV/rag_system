@@ -52,10 +52,13 @@
 - **Audit rounds, numbering:** the tables below count every attempt. `audit-r1` was interrupted by a usage limit and has no verdict, `audit-r2` is round 1, `audit-r3` is round 2, and `audit-r4` is round 3.
 - **Audit round 3 (Claude, 2026-12-30): `PASS`** with 3 NonBlocking findings. The author's vendor is also Claude, so it needs `ai-workflow review confirm` by the human.
   - The history of the rounds was hard to follow: fixed with the note above.
-  - Open: the comment in `.env.example` does not say that `rag eval --confirm-paid` needs the API key. The fix would make the audit stale, so it goes with the changes before `T13`.
-  - Open: **both performance targets of section 4 are missed.** Measured on a loaded computer (load average 4 to 8 on 4 cores):
-    - `rag stats` with 10,000 traces: about 3.1 s in the quieter runs, and 5.1 to 7.7 s in the busiest ones (target `<= 2 s`). `rag --help` takes 2.9 s and `rag budget` 2.7 s, so the traces add about 0.4 s. The rest is the start of the CLI, which imports `qdrant_client` for every command. It was already so at the baseline commit: 1.9 to 2.5 s to import the CLI, and 2.2 to 2.7 s now.
-    - New unit test files: 306 tests in 21 to 26 s, run alone and in sequence, including the start of pytest (target `<= 10 s`).
+  - The comment in `.env.example` names `rag eval --confirm-paid`: fixed.
+  - Both performance targets of section 4 are met, measured on an idle computer (load average about 1 on 4 cores): `rag stats` with 10,000 traces takes 1.5 s in five runs (target `<= 2 s`), and the 307 tests of the new unit test files take 6.7 s (target `<= 10 s`). Earlier figures of 3 to 8 s and 21 to 26 s were taken while other programs used the CPU, and are not valid.
+- **Gentle AI review (2026-12-30), requested by the human before the final audit:** the branch up to `8963c16` was too large for one review, so 9 commit ranges were reviewed in temporary worktrees (cuts `b3bd95a`, `7926b5b`, `00b539c`, `6bd4d67`, `9c0e34c`, `54e7772`, `f5f3e15`, `6a57e24`, `8963c16`). All 9 are approved and acknowledged.
+  - One finding needed a correction: a store from an earlier commit of this branch, without the application ID, was rejected. Such a store is now accepted if its schema is exact.
+  - Fixed after the review: an interruption while the ledger records a paid call could settle it at `$0`; the trace of `rag ask` was stored before the answer was printed; an update of an unknown run or call passed in silence; a run stopped by an error printed no summary; the plan did not say what its estimate excludes; the reranker timeout was not in the run identity; an incomplete final judge score was shown without a mark.
+  - Accepted without a change: two processes that resume the same run at the same time can pay for the same case. The run cap and the project cap still count both, and the user must confirm each one. A settlement error replaces the original error of a call, and its reservation still counts.
+  - The commits after `8963c16` are not reviewed by Gentle AI, except the correction.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
