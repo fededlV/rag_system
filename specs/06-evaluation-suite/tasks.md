@@ -170,10 +170,10 @@
 - **Risk Tier:** `medium (published results)`
 - **Target Modules / Files:** `src/rag_system/evaluation/report.py`, `tests/unit/test_eval_report.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each rejected pair of runs, hand-calculated aggregates, incomplete metrics, a better baseline, and each threshold result.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for each rejected pair of runs, hand-calculated aggregates, incomplete metrics, a better baseline, and each threshold result.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10b`: Report: projection, files, and command
 - **Covers Spec IDs:** `S7.1`, `S7.3`, `S7.4`
