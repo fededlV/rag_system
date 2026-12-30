@@ -132,7 +132,11 @@ def test_reranker_settings_count_only_when_it_is_enabled(
     same = build_identity(plan, changed, dataset=Path("dataset.jsonl"))
     monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
     enabled = build_identity(plan, load_settings(), dataset=Path("dataset.jsonl"))
+    # After this time, the reranker is skipped and the order of the chunks is another one.
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS", "9.5")
+    slower = build_identity(plan, load_settings(), dataset=Path("dataset.jsonl"))
 
     assert before.differences(same) == ()
     assert before.differences(enabled) == ("retrieval_settings",)
+    assert enabled.differences(slower) == ("retrieval_settings",)
     assert dataclasses.asdict(before)["system"] == "rag"

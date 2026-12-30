@@ -387,7 +387,20 @@ def _token_table(metrics: dict[str, Any]) -> str:
     return _table(
         ("Run", "Role", "Calls", "Input", "Output", "Written to cache", "Read from cache"),
         (
-            (name, role, *tokens.values())
+            (
+                name,
+                role,
+                *(
+                    tokens[key]
+                    for key in (
+                        "calls",
+                        "input_tokens",
+                        "output_tokens",
+                        "cache_write_tokens",
+                        "cache_read_tokens",
+                    )
+                ),
+            )
             for name, item in metrics.items()
             for role, tokens in item["tokens_by_role"].items()
         ),

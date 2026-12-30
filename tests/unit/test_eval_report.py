@@ -109,3 +109,17 @@ def test_comparison_follows_only_the_numbers() -> None:
     assert rows["answer_relevancy"].better == "n/a"
     # The routine judge scored 1 of 2 answered cases.
     assert rows["answer_correctness_when_answered"].better == "INCOMPLETE"
+
+
+def test_incomplete_final_judge_shows_no_value() -> None:
+    final = metrics(judges={"sonnet": {"faithfulness": {"all": JudgeMean(0.9, 1, 5)}}})
+
+    found = evaluate_thresholds(
+        with_values(),
+        split="report",
+        routine_judge="haiku",
+        final_rag=final,
+        final_judge="sonnet",
+    )
+
+    assert (found[-1].result, found[-1].final_judge_value) == ("PASS", None)

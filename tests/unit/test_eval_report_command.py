@@ -92,6 +92,9 @@ def test_report_holds_every_section() -> None:
     assert "| rag | claude-haiku-5-5 | answer_correctness | 0.5 (2/3) INCOMPLETE |" in text
     assert "| baseline | claude-haiku-5-5 | faithfulness | n/a (not measured) |" in text
     assert "projection, not measured" in text
+    tokens = content["metrics"]["rag"]["tokens_by_role"]["viewer"]
+    assert (tokens["calls"], tokens["output_tokens"]) == (3, 0)
+    assert "| rag | viewer | 3 | 0 | 0 | 0 | 0 |" in text
     assert "no overall winner" in text
     for limit in (
         "6 cases",

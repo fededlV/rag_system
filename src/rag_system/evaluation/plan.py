@@ -105,6 +105,7 @@ def retrieval_settings(settings: Settings) -> str:
             "reranker_model": retrieval.reranker.model,
             "reranker_candidates": retrieval.reranker.candidates,
             "reranker_min_score": retrieval.reranker.min_score,
+            "reranker_timeout_seconds": retrieval.reranker.timeout_seconds,
         }
     return json.dumps(values, sort_keys=True)
 
