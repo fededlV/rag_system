@@ -64,6 +64,8 @@
 | challenge-r2 | gemini | gemini-4-neon-high | a7d72fad-1b11-4edf-913e-778b852bd074 | - | 2026-12-30 |
 | challenge-r3 | gemini | gemini-4-neon-high | 8c5a650e-3ddc-48f3-80f7-eb0f681806d2 | - | 2026-12-30 |
 | challenge-r4 | claude | sonnet | 045c67cc-fdcf-4726-9329-d55ff2ac5738 | - | 2026-12-30 |
+| audit-r1-security | claude | opus | c822a98a-1167-4055-a54b-3fe890feaded | - | 2026-12-30 |
+| audit-r1 | claude | opus | 8a86bb95-9135-4ca0-86ad-2f1ba5609702 | - | 2026-12-30 |
 
 ---
 
@@ -75,6 +77,8 @@
 | challenge-r2 | architect/spec-challenge@v4 | - | gemini-4-neon-high | - | NOT_READY |
 | challenge-r3 | architect/spec-challenge@v4 | - | gemini-4-neon-high | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| audit-r1-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | - |
 
 ---
 
