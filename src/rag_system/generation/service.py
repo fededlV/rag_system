@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from rag_system.domain.errors import GenerationError
@@ -14,11 +15,18 @@ from rag_system.domain.models import (
     CachedAnswer,
     Chunk,
     Citation,
+    GenerationResponse,
     RawCitation,
+    RetrievalResult,
     Role,
 )
 from rag_system.domain.ports import Embedder, LLMClient, ResponseCache, VectorStore
-from rag_system.generation.prompts import abstention_message, chunk_blocks, detect_language
+from rag_system.generation.prompts import (
+    Language,
+    abstention_message,
+    chunk_blocks,
+    detect_language,
+)
 from rag_system.observability.telemetry import get_logger
 from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.security.guardrails import scan_chunks_for_injection, validate_query
@@ -162,7 +170,6 @@ def answer_question(
         raise ValueError("pass either `retriever` or both `embedder` and `store`")
 
     cleaned = validate_query(question, max_chars=max_query_chars)
-    prompt_version = llm.prompt_version
     cache_failed = cache_degraded
 
     if cache is not None and cache_key is not None and not cache_failed:
@@ -186,58 +193,64 @@ def answer_question(
     t0 = time.perf_counter()
     if retriever is not None:
         retrieval = retriever.retrieve(cleaned, role, top_k=top_k)
-        language = retrieval.language
-        hits = retrieval.hits
-        evidence_score = retrieval.evidence_score
-        threshold = reranker_min_score if retrieval.reranked else min_score
-        degraded = retrieval.degraded or cache_failed
     else:
         assert embedder is not None and store is not None
-        language = detect_language(cleaned)
-        query_vector = embedder.embed_query(cleaned)
-        hits = tuple(store.search(query_vector, role, top_k))
-        evidence_score = max((hit.score for hit in hits), default=0.0)
-        threshold = min_score
-        degraded = cache_failed
-    retrieval_ms = (time.perf_counter() - t0) * 1000.0
+        hits = tuple(store.search(embedder.embed_query(cleaned), role, top_k))
+        retrieval = RetrievalResult(
+            hits=hits,
+            evidence_score=max((hit.score for hit in hits), default=0.0),
+            language=detect_language(cleaned),
+            mode="dense",
+        )
+    return answer_from_retrieval(
+        cleaned,
+        role,
+        retrieval,
+        retrieval_ms=(time.perf_counter() - t0) * 1000.0,
+        llm=llm,
+        min_score=min_score,
+        reranker_min_score=reranker_min_score,
+        budget_spent_usd=budget_spent_usd,
+        budget_limit_usd=budget_limit_usd,
+        budget_warn_threshold_ratio=budget_warn_threshold_ratio,
+        as_of_date=as_of_date,
+        cache=cache,
+        cache_key=cache_key,
+        cache_ttl_seconds=cache_ttl_seconds,
+        cache_failed=cache_failed,
+    )
 
-    has_confidential = any(
+
+def answer_from_retrieval(
+    question: str,
+    role: Role,
+    retrieval: RetrievalResult,
+    *,
+    retrieval_ms: float,
+    llm: LLMClient,
+    min_score: float,
+    reranker_min_score: float,
+    budget_spent_usd: float,
+    budget_limit_usd: float,
+    budget_warn_threshold_ratio: float = 0.80,
+    as_of_date: date | None = None,
+    cache: ResponseCache | None = None,
+    cache_key: str | None = None,
+    cache_ttl_seconds: int = 86400,
+    cache_failed: bool = False,
+) -> AnswerResult:
+    """Answer an already validated `question` from chunks that `role` can read."""
+    hits = retrieval.hits
+    threshold = reranker_min_score if retrieval.reranked else min_score
+    degraded = retrieval.degraded or cache_failed
+    can_cache = not degraded and not any(
         hit.chunk.metadata.access_level is AccessLevel.HR_CONFIDENTIAL for hit in hits
     )
     warn_limit = budget_limit_usd * budget_warn_threshold_ratio
 
-    if not hits or evidence_score < threshold:
-        abstention_text = abstention_message(language)
-        if _try_cache_write(
-            cache,
-            cache_key,
-            CachedAnswer(
-                answer=abstention_text,
-                abstained=True,
-                citations=(),
-                model=llm.model,
-                prompt_version=prompt_version,
-                degraded=False,
-            ),
-            ttl_seconds=cache_ttl_seconds,
-            can_cache=(not degraded and not cache_failed and not has_confidential),
-        ):
-            degraded = True
-        warning = budget_spent_usd >= warn_limit
-        _LOGGER.info(
-            "ask.abstained",
-            role=role.value,
-            model=llm.model,
-            prompt_version=prompt_version,
-            retrieved_count=len(hits),
-            abstained=True,
-            degraded=degraded,
-            cached=False,
-            budget_warning=warning,
-            duration_ms=retrieval_ms,
-        )
-        return AnswerResult(
-            answer=abstention_text,
+    if not hits or retrieval.evidence_score < threshold:
+        result = AnswerResult(
+            answer=abstention_message(retrieval.language),
             abstained=True,
             citations=(),
             role=role,
@@ -249,38 +262,25 @@ def answer_question(
             retrieval_ms=retrieval_ms,
             generation_ms=None,
             degraded=degraded,
-            prompt_version=prompt_version,
+            prompt_version=llm.prompt_version,
             cached=False,
-            budget_warning=warning,
+            budget_warning=budget_spent_usd >= warn_limit,
+            language=retrieval.language,
+            retrieved_count=len(hits),
         )
-
-    chunks = tuple(hit.chunk for hit in hits)
-    scan_chunks_for_injection(chunks)
-    t1 = time.perf_counter()
-    response = llm.generate(cleaned, chunks, as_of_date=as_of_date)
-    generation_ms = (time.perf_counter() - t1) * 1000.0
-    post_warning = response.budget_spent_usd >= warn_limit
-
-    if response.stop_reason == "refusal":
-        _LOGGER.info(
-            "ask.abstained",
-            role=role.value,
-            model=response.model,
-            prompt_version=prompt_version,
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            cost_usd=response.cost_usd,
-            retrieved_count=len(chunks),
-            abstained=True,
-            degraded=degraded,
-            cached=False,
-            budget_warning=post_warning,
-            duration_ms=generation_ms,
-        )
-        return AnswerResult(
-            answer=abstention_message(language),
-            abstained=True,
-            citations=(),
+    else:
+        chunks = tuple(hit.chunk for hit in hits)
+        scan_chunks_for_injection(chunks)
+        t1 = time.perf_counter()
+        response = llm.generate(question, chunks, as_of_date=as_of_date)
+        generation_ms = (time.perf_counter() - t1) * 1000.0
+        grounded = ground_response(response, chunks, role=role, language=retrieval.language)
+        # An abstention after the call is not cached, because it can be a one-off.
+        can_cache = can_cache and not grounded.abstained
+        result = AnswerResult(
+            answer=grounded.answer,
+            abstained=grounded.abstained,
+            citations=grounded.citations,
             role=role,
             model=response.model,
             usage=response.usage,
@@ -290,11 +290,49 @@ def answer_question(
             retrieval_ms=retrieval_ms,
             generation_ms=generation_ms,
             degraded=degraded,
-            prompt_version=prompt_version,
+            prompt_version=llm.prompt_version,
             cached=False,
-            budget_warning=post_warning,
+            budget_warning=response.budget_spent_usd >= warn_limit,
+            language=retrieval.language,
+            retrieved_count=len(chunks),
+            rejected_citation_count=grounded.rejected_citation_count,
         )
 
+    if _try_cache_write(
+        cache,
+        cache_key,
+        CachedAnswer(
+            answer=result.answer,
+            abstained=result.abstained,
+            citations=result.citations,
+            model=result.model,
+            prompt_version=result.prompt_version,
+            degraded=False,
+        ),
+        ttl_seconds=cache_ttl_seconds,
+        can_cache=can_cache,
+    ):
+        result = replace(result, degraded=True)
+    _log_answer(result)
+    return result
+
+
+@dataclass(frozen=True)
+class GroundedAnswer:
+    """A model response after the citation rules that every system shares."""
+
+    answer: str = field(repr=False)
+    abstained: bool
+    citations: tuple[Citation, ...]
+    rejected_citation_count: int
+
+
+def ground_response(
+    response: GenerationResponse, chunks: Sequence[Chunk], *, role: Role, language: Language
+) -> GroundedAnswer:
+    """Turn a response into an answer, or into an abstention if any citation is invalid or none exists."""
+    if response.stop_reason == "refusal":
+        return GroundedAnswer(abstention_message(language), True, (), 0)
     if response.stop_reason != "end_turn":
         raise GenerationError(f"incomplete model response: stop_reason={response.stop_reason}")
 
@@ -306,87 +344,29 @@ def answer_question(
             model=response.model,
             citation_count=rejected,
         )
-
     if rejected > 0 or not citations:
-        _LOGGER.info(
-            "ask.abstained",
-            role=role.value,
-            model=response.model,
-            prompt_version=prompt_version,
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            cost_usd=response.cost_usd,
-            retrieved_count=len(chunks),
-            abstained=True,
-            degraded=degraded,
-            cached=False,
-            budget_warning=post_warning,
-            duration_ms=generation_ms,
-        )
-        return AnswerResult(
-            answer=abstention_message(language),
-            abstained=True,
-            citations=(),
-            role=role,
-            model=response.model,
-            usage=response.usage,
-            cost_usd=response.cost_usd,
-            budget_spent_usd=response.budget_spent_usd,
-            budget_limit_usd=budget_limit_usd,
-            retrieval_ms=retrieval_ms,
-            generation_ms=generation_ms,
-            degraded=degraded,
-            prompt_version=prompt_version,
-            cached=False,
-            budget_warning=post_warning,
-        )
+        return GroundedAnswer(abstention_message(language), True, (), rejected)
+    return GroundedAnswer(response.text, False, citations, 0)
 
-    if _try_cache_write(
-        cache,
-        cache_key,
-        CachedAnswer(
-            answer=response.text,
-            abstained=False,
-            citations=citations,
-            model=response.model,
-            prompt_version=prompt_version,
-            degraded=False,
+
+def _log_answer(result: AnswerResult) -> None:
+    fields: dict[str, object] = {
+        "role": result.role.value,
+        "model": result.model,
+        "prompt_version": result.prompt_version,
+        "retrieved_count": result.retrieved_count,
+        "abstained": result.abstained,
+        "degraded": result.degraded,
+        "cached": False,
+        "budget_warning": result.budget_warning,
+        "duration_ms": (
+            result.retrieval_ms if result.generation_ms is None else result.generation_ms
         ),
-        ttl_seconds=cache_ttl_seconds,
-        can_cache=(not degraded and not cache_failed and not has_confidential),
-    ):
-        degraded = True
-
-    _LOGGER.info(
-        "ask.completed",
-        role=role.value,
-        model=response.model,
-        prompt_version=prompt_version,
-        input_tokens=response.usage.input_tokens,
-        output_tokens=response.usage.output_tokens,
-        cost_usd=response.cost_usd,
-        citation_count=len(citations),
-        retrieved_count=len(chunks),
-        abstained=False,
-        degraded=degraded,
-        cached=False,
-        budget_warning=post_warning,
-        duration_ms=generation_ms,
-    )
-    return AnswerResult(
-        answer=response.text,
-        abstained=False,
-        citations=citations,
-        role=role,
-        model=response.model,
-        usage=response.usage,
-        cost_usd=response.cost_usd,
-        budget_spent_usd=response.budget_spent_usd,
-        budget_limit_usd=budget_limit_usd,
-        retrieval_ms=retrieval_ms,
-        generation_ms=generation_ms,
-        degraded=degraded,
-        prompt_version=prompt_version,
-        cached=False,
-        budget_warning=post_warning,
-    )
+    }
+    if result.usage is not None:
+        fields["input_tokens"] = result.usage.input_tokens
+        fields["output_tokens"] = result.usage.output_tokens
+        fields["cost_usd"] = result.cost_usd
+    if not result.abstained:
+        fields["citation_count"] = len(result.citations)
+    _LOGGER.info("ask.abstained" if result.abstained else "ask.completed", **fields)

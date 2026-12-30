@@ -9,6 +9,7 @@ import pytest
 
 from rag_system.domain.errors import GenerationError, GuardrailError, RerankerError
 from rag_system.domain.models import (
+    AnswerResult,
     GenerationResponse,
     RawCitation,
     Role,
@@ -659,3 +660,34 @@ def test_answer_question_scans_malicious_chunk_and_logs_cache_hit(
         )
         assert res2.cached is True
         assert any(rec.msg == "ask.cache_hit" for rec in caplog.records)
+
+
+def test_result_reports_language_supplied_chunks_and_rejected_citations() -> None:
+    store = _store_with_chunks(("products/Carllm.md", "public", "Basic", 0.95))
+    bad = RawCitation(0, "products/Other.md", "t", "Basic", 0, 1)
+    two_bad = GenerationResponse("x", (bad, bad), TokenUsage(1, 1), "end_turn", "m", 0.0, 0.0)
+
+    def ask(question: str, llm: FakeLLMClient, min_score: float = 0.8) -> AnswerResult:
+        return answer_question(
+            question,
+            Role.VIEWER,
+            embedder=FakeEmbedder(),
+            store=store,
+            llm=llm,
+            top_k=5,
+            min_score=min_score,
+            budget_spent_usd=0.0,
+            budget_limit_usd=5.0,
+        )
+
+    answered = ask("What does it cost?", FakeLLMClient())
+    assert (answered.language, answered.retrieved_count) == ("en", 1)
+    assert answered.rejected_citation_count == 0
+
+    rejected = ask("¿Cuánto cuesta el plan?", FakeLLMClient(two_bad))
+    assert rejected.abstained
+    assert (rejected.language, rejected.rejected_citation_count) == ("es", 2)
+
+    gated = ask("What does it cost?", FakeLLMClient(), min_score=0.99)
+    assert gated.abstained
+    assert (gated.retrieved_count, gated.rejected_citation_count) == (1, 0)
