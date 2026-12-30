@@ -122,10 +122,10 @@
 - **Risk Tier:** `high (cost control, untrusted content, telemetry)`
 - **Target Modules / Files:** `src/rag_system/evaluation/generation_metrics.py`, `tests/unit/test_generation_metrics.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the 6, 3, and 1 calls, unsupported claims, abstentions, each judge failure, and empty lists.
-  - [ ] GREEN: they pass with a fake transport, and the module gets the DeepEval classes only from `judge.py`.
+  - [x] RED: tests fail for the 6, 3, and 1 calls, unsupported claims, abstentions, each judge failure, and empty lists.
+  - [x] GREEN: they pass with a fake transport, and the module gets the DeepEval classes only from `judge.py`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8a`: Case selections and permission guard
 - **Covers Spec IDs:** `S6.1`, `S6.2`
