@@ -12,7 +12,7 @@ import httpx
 
 from rag_system.domain.errors import GenerationError
 from rag_system.domain.models import Chunk, GenerationResponse, RawCitation
-from rag_system.generation.anthropic_transport import AnthropicTransport
+from rag_system.generation.anthropic_transport import AnthropicTransport, CallReservations
 from rag_system.generation.prompts import (
     DEFAULT_PROMPT_VERSION,
     build_system_prompt,
@@ -42,6 +42,7 @@ class AnthropicClient:
         sleep: Callable[[float], None] = time.sleep,
         rng: Callable[[], float] = random.random,
         transport: httpx.BaseTransport | None = None,
+        reservations: CallReservations | None = None,
     ) -> None:
         get_prompt(prompt_version)
         self._model = model
@@ -58,6 +59,7 @@ class AnthropicClient:
             sleep=sleep,
             rng=rng,
             transport=transport,
+            reservations=reservations,
         )
 
     @property

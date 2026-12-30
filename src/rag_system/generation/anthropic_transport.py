@@ -7,11 +7,11 @@ import random
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import httpx
 
-from rag_system.domain.errors import GenerationError
+from rag_system.domain.errors import CostLedgerError, GenerationError
 from rag_system.domain.models import TokenUsage
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cost_guard import CostGuard
@@ -40,6 +40,58 @@ class MessagesResponse:
     budget_spent_usd: float
 
 
+class CallReservations(Protocol):
+    """Reserves the cost of a call before it is sent, for a budget narrower than the project."""
+
+    def reserve(self, *, model: str, estimated_cost_usd: float) -> int:
+        """Return the ID of the reservation, or raise `BudgetExceededError`."""
+        ...
+
+    def settle(
+        self, reservation_id: int, *, usage: TokenUsage, cost_usd: float, estimated: bool
+    ) -> None: ...
+
+
+class _Billing:
+    """Records the cost of one `send`, whatever its number of attempts."""
+
+    def __init__(self, guard: CostGuard, reservations: CallReservations | None, model: str) -> None:
+        self._guard = guard
+        self._reservations = reservations
+        self._model = model
+        self._reservation_id: int | None = None
+        self._usage = TokenUsage(input_tokens=0, output_tokens=0)
+        self._cost_usd = 0.0
+        self._estimated = False
+        self._ledger_failed = False
+
+    def reserve(self, estimated_cost_usd: float) -> None:
+        if self._reservations is not None and self._reservation_id is None:
+            self._reservation_id = self._reservations.reserve(
+                model=self._model, estimated_cost_usd=estimated_cost_usd
+            )
+
+    def record(self, usage: TokenUsage, *, estimated: bool) -> tuple[float, float]:
+        try:
+            cost_usd, spent_usd = self._guard.record_usage(self._model, usage, estimated=estimated)
+        except CostLedgerError:
+            self._ledger_failed = True
+            raise
+        self._usage, self._cost_usd, self._estimated = usage, cost_usd, estimated
+        return cost_usd, spent_usd
+
+    def close(self) -> None:
+        # A cost that the ledger could not record stays reserved, so it still counts.
+        if self._reservations is None or self._reservation_id is None or self._ledger_failed:
+            return
+        self._reservations.settle(
+            self._reservation_id,
+            usage=self._usage,
+            cost_usd=self._cost_usd,
+            estimated=self._estimated,
+        )
+
+
 class AnthropicTransport:
     """The only sender of Messages API requests, so that every paid call has the same controls."""
 
@@ -51,6 +103,7 @@ class AnthropicTransport:
         api_version: str,
         timeout_seconds: float,
         cost_guard: CostGuard,
+        reservations: CallReservations | None = None,
         retry_policy: RetryPolicy | None = None,
         circuit_breaker: CircuitBreaker | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -62,6 +115,7 @@ class AnthropicTransport:
         self._api_version = api_version
         self._timeout_seconds = timeout_seconds
         self._cost_guard = cost_guard
+        self._reservations = reservations
         self._retry_policy = retry_policy
         self._circuit_breaker = circuit_breaker
         self._sleep = sleep
@@ -93,6 +147,27 @@ class AnthropicTransport:
             output_tokens=max_output_tokens,
             cache_creation_input_tokens=estimated_cache_write_tokens,
         )
+        billing = _Billing(self._cost_guard, self._reservations, model)
+        try:
+            return self._send_with_retries(
+                body_bytes,
+                estimate,
+                billing,
+                model=model,
+                max_cost_per_call_usd=max_cost_per_call_usd,
+            )
+        finally:
+            billing.close()
+
+    def _send_with_retries(
+        self,
+        body_bytes: bytes,
+        estimate: TokenUsage,
+        billing: _Billing,
+        *,
+        model: str,
+        max_cost_per_call_usd: float | None,
+    ) -> MessagesResponse:
         headers = self._headers()
         max_attempts = self._retry_policy.max_attempts if self._retry_policy is not None else 1
 
@@ -103,13 +178,14 @@ class AnthropicTransport:
             )
             outcome: Literal["success", "failure", "release"] = "release"
             try:
-                self._cost_guard.check_budget(
+                estimated_cost_usd = self._cost_guard.check_budget(
                     model,
                     estimate.input_tokens,
-                    max_output_tokens,
-                    estimated_cache_write_tokens=estimated_cache_write_tokens,
+                    estimate.output_tokens,
+                    estimated_cache_write_tokens=estimate.cache_creation_input_tokens,
                     max_cost_per_call_usd=max_cost_per_call_usd,
                 )
+                billing.reserve(estimated_cost_usd)
                 try:
                     with httpx.Client(
                         timeout=self._timeout_seconds,
@@ -140,11 +216,11 @@ class AnthropicTransport:
                     ) from None
                 except KeyboardInterrupt:
                     outcome = "release"
-                    self._cost_guard.record_usage(model, estimate, estimated=True)
+                    billing.record(estimate, estimated=True)
                     raise
                 except BaseException as error:
                     outcome = "failure"
-                    self._cost_guard.record_usage(model, estimate, estimated=True)
+                    billing.record(estimate, estimated=True)
                     raise GenerationError(
                         f"Anthropic request interrupted ({type(error).__name__})"
                     ) from None
@@ -174,7 +250,7 @@ class AnthropicTransport:
                             )
                     elif 500 <= status <= 599:
                         outcome = "failure"
-                        self._cost_guard.record_usage(model, estimate, estimated=True)
+                        billing.record(estimate, estimated=True)
                         raise GenerationError(
                             f"Anthropic API returned HTTP {status}", status_code=status
                         )
@@ -189,19 +265,17 @@ class AnthropicTransport:
                             usage = _parse_usage(payload)
                         except KeyboardInterrupt:
                             outcome = "release"
-                            self._cost_guard.record_usage(model, estimate, estimated=True)
+                            billing.record(estimate, estimated=True)
                             raise
                         except BaseException:
                             outcome = "failure"
-                            self._cost_guard.record_usage(model, estimate, estimated=True)
+                            billing.record(estimate, estimated=True)
                             raise GenerationError(
                                 "Anthropic API returned malformed usage payload"
                             ) from None
 
                         outcome = "success"
-                        cost_usd, budget_spent_usd = self._cost_guard.record_usage(
-                            model, usage, estimated=False
-                        )
+                        cost_usd, budget_spent_usd = billing.record(usage, estimated=False)
                         return MessagesResponse(
                             payload=payload,
                             usage=usage,

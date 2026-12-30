@@ -62,10 +62,10 @@
 - **Risk Tier:** `high (observability/**, cost control)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/evaluation/run_budget.py`, `src/rag_system/generation/anthropic_transport.py`, `tests/unit/test_evaluation_store_resume.py`, `tests/unit/test_run_budget.py`, `tests/unit/test_anthropic_transport.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for a call that was billed, billed as an estimate, not billed, and rejected before sending, a reserved call that survives a crash, the exact run limit, an atomic case, a replaced error, and identity differences.
-  - [ ] GREEN: they pass, and no interruption lowers the spend of a run.
+  - [x] RED: tests fail for a call that was billed, billed as an estimate, not billed, and rejected before sending, a reserved call that survives a crash, the exact run limit, an atomic case, a replaced error, and identity differences.
+  - [x] GREEN: they pass, and no interruption lowers the spend of a run.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5a`: Traces of `rag ask`
 - **Covers Spec IDs:** `S5.5`, `S6.4`, `S8.5`
