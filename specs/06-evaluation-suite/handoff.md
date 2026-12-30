@@ -59,6 +59,12 @@
 | `E8` | `S5.1`, `S6.4`, `S7.2` | Each paid call stores its kind, case, role, and token counts. `AnswerResult` adds the count of rejected citations. A failed `rag ask` stores a trace with null values for the data that does not exist; a question rejected by a guardrail stores no trace. |
 | `E9` | `A6`, `S1.1`, `ADR-0006` | `click` also moves back (`8.5.1` to `8.3.3`). "The wheel metadata does not mention `deepeval`" becomes "`Requires-Dist` does not list `deepeval`", because the README text in the metadata names it. |
 
+### Amendment 2 (approved by the human on 2026-12-30, in `spec.md`)
+
+| ID | Criteria | Change |
+| :--- | :--- | :--- |
+| `E10` | `S8.2`, `S8.3`, `S8.4` | They say `Route: human-only`, as `T12` and `T13` already do in `tasks.md`, so the audit of `T1` to `T11` can pass before the paid runs. The audit is repeated after `T13`, and the phase is not `Complete` before it passes. No spending limit or threshold changes. |
+
 ---
 
 ## 3. Delegation Sessions
