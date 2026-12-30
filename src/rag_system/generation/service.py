@@ -330,9 +330,9 @@ class GroundedAnswer:
 def ground_response(
     response: GenerationResponse, chunks: Sequence[Chunk], *, role: Role, language: Language
 ) -> GroundedAnswer:
-    """Turn a response into an answer, or into an abstention if any citation is invalid or none exists."""
+    """Return the answer, or an abstention if a citation is invalid or there is none."""
     if response.stop_reason == "refusal":
-        return GroundedAnswer(abstention_message(language), True, (), 0)
+        return _abstention(language)
     if response.stop_reason != "end_turn":
         raise GenerationError(f"incomplete model response: stop_reason={response.stop_reason}")
 
@@ -345,8 +345,19 @@ def ground_response(
             citation_count=rejected,
         )
     if rejected > 0 or not citations:
-        return GroundedAnswer(abstention_message(language), True, (), rejected)
-    return GroundedAnswer(response.text, False, citations, 0)
+        return _abstention(language, rejected)
+    return GroundedAnswer(
+        answer=response.text, abstained=False, citations=citations, rejected_citation_count=0
+    )
+
+
+def _abstention(language: Language, rejected: int = 0) -> GroundedAnswer:
+    return GroundedAnswer(
+        answer=abstention_message(language),
+        abstained=True,
+        citations=(),
+        rejected_citation_count=rejected,
+    )
 
 
 def _log_answer(result: AnswerResult) -> None:

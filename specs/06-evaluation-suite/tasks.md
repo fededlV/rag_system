@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (observability/**, PII)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/observability/telemetry.py`, `src/rag_system/domain/models.py`, `src/rag_system/generation/service.py`, `src/rag_system/cli/main.py`, `tests/unit/test_ask_command.py`, `tests/unit/test_telemetry.py`, `tests/integration/conftest.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each trace outcome, the new `language` and `retrieved_count` fields of `AnswerResult`, an unwritable store, and the telemetry allowlist.
-  - [ ] GREEN: they pass, and the output of `rag ask` does not change.
+  - [x] RED: tests fail for each trace outcome, the new `language` and `retrieved_count` fields of `AnswerResult`, an unwritable store, and the telemetry allowlist.
+  - [x] GREEN: they pass, and the output of `rag ask` does not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5b`: `rag stats`
 - **Covers Spec IDs:** `S6.5`

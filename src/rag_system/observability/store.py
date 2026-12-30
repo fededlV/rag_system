@@ -225,6 +225,29 @@ class JudgeScore:
     source: ScoreSource = "judge"
 
 
+@dataclass(frozen=True)
+class Trace:
+    """One request of `rag ask`. A value that does not exist is `None`, and never zero."""
+
+    role: str
+    language: str
+    model: str
+    prompt_version: str
+    error_type: str | None = None
+    abstained: bool | None = None
+    degraded: bool | None = None
+    cached: bool | None = None
+    retrieved_count: int | None = None
+    citation_count: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cost_usd: float | None = None
+    retrieval_ms: float | None = None
+    generation_ms: float | None = None
+
+
 class EvaluationStore:
     """Creates the database on the first write, and never changes a file it does not own."""
 
@@ -371,6 +394,35 @@ class EvaluationStore:
                 (run_id,),
             ).fetchall()
         return tuple(JudgeScore(*row) for row in rows)
+
+    def save_trace(self, trace: Trace) -> None:
+        with self._write() as connection:
+            connection.execute(
+                "INSERT INTO traces VALUES (NULL, :created_at, :role, :language, :model,"
+                " :prompt_version, :error_type, :abstained, :degraded, :cached,"
+                " :retrieved_count, :citation_count, :input_tokens, :output_tokens,"
+                " :cache_write_tokens, :cache_read_tokens, :cost_usd, :retrieval_ms,"
+                " :generation_ms)",
+                {"created_at": _now(), **asdict(trace)},
+            )
+
+    def traces(self, *, since: datetime | None = None) -> tuple[Trace, ...]:
+        """Return the traces from `since`, an aware time, or all of them."""
+        start = "" if since is None else since.astimezone(UTC).isoformat()
+        with self._read() as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT * FROM traces WHERE created_at >= ? ORDER BY trace_id", (start,)
+            ).fetchall()
+        traces = []
+        for row in rows:
+            values = dict(row)
+            del values["trace_id"], values["created_at"]
+            for name in ("abstained", "degraded", "cached"):
+                if values[name] is not None:
+                    values[name] = bool(values[name])
+            traces.append(Trace(**values))
+        return tuple(traces)
 
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:

@@ -22,6 +22,7 @@ from rag_system.domain.errors import (
     CircuitOpenError,
     CorpusError,
     CostLedgerError,
+    EvaluationStoreError,
     GenerationError,
     GuardrailError,
     PricingError,
@@ -39,9 +40,10 @@ from rag_system.evaluation.retrieval_runner import (
     evaluate_retrieval_pipeline,
 )
 from rag_system.generation.anthropic_client import AnthropicClient
-from rag_system.generation.prompts import get_prompt
+from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
 from rag_system.ingestion.pipeline import ingest
+from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.observability.telemetry import configure_logging, get_logger
 from rag_system.resilience.cache import (
     SqliteResponseCache,
@@ -813,6 +815,7 @@ def ask_question(
         GenerationError,
         CostLedgerError,
     ) as error:
+        _save_trace(settings, _failure_trace(settings, role, cleaned, error))
         _fail(str(error))
     except KeyboardInterrupt:
         _fail("interrupted")
@@ -823,10 +826,53 @@ def ask_question(
         if client is not None:
             client.close()
 
+    _save_trace(settings, _answer_trace(result, cleaned))
     if json_output:
         typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
     else:
         typer.echo(_format_answer(result, settings.budget.warn_threshold_ratio))
+
+
+def _answer_trace(result: AnswerResult, question: str) -> Trace:
+    usage = result.usage
+    return Trace(
+        role=result.role.value,
+        language=result.language or detect_language(question),
+        model=result.model,
+        prompt_version=result.prompt_version,
+        abstained=result.abstained,
+        degraded=result.degraded,
+        cached=result.cached,
+        retrieved_count=result.retrieved_count,
+        citation_count=len(result.citations),
+        input_tokens=usage.input_tokens if usage is not None else None,
+        output_tokens=usage.output_tokens if usage is not None else None,
+        cache_write_tokens=usage.cache_creation_input_tokens if usage is not None else None,
+        cache_read_tokens=usage.cache_read_input_tokens if usage is not None else None,
+        cost_usd=result.cost_usd,
+        retrieval_ms=None if result.cached else result.retrieval_ms,
+        generation_ms=result.generation_ms,
+    )
+
+
+def _failure_trace(settings: Settings, role: Role, question: str, error: Exception) -> Trace:
+    return Trace(
+        role=role.value,
+        language=detect_language(question),
+        model=settings.generation.model,
+        prompt_version=settings.generation.prompt_version,
+        error_type=type(error).__name__,
+    )
+
+
+def _save_trace(settings: Settings, trace: Trace) -> None:
+    """Store the trace. A failure is only logged, because the user already has a result."""
+    if not settings.evaluation.trace_enabled:
+        return
+    try:
+        EvaluationStore(settings.evaluation.store_path).save_trace(trace)
+    except EvaluationStoreError as error:
+        _LOGGER.warning("trace.error", error_type=type(error).__name__)
 
 
 def _parse_as_of(value: str | None) -> date | None:
