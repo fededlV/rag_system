@@ -270,6 +270,7 @@ class EvaluationStore:
     def prepare(self) -> None:
         """Create or check the database, and verify that it can be written."""
         with self._write() as connection:
+            connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def create_run(
@@ -466,10 +467,12 @@ class EvaluationStore:
         with closing(self._open_read_only()) as connection:
             application = connection.execute("PRAGMA application_id").fetchone()[0]
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            objects = connection.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]
-        if application == 0 and version == 0 and objects == 0:
+            objects = _schema_of(connection)
+        if application == 0 and version == 0 and not objects:
             return True
-        if application != APPLICATION_ID or version != SCHEMA_VERSION:
+        # The first stores have no application ID. `prepare` adds it if the schema is exact.
+        owned = application == APPLICATION_ID or (application == 0 and objects == _own_schema())
+        if not owned or version != SCHEMA_VERSION:
             raise EvaluationStoreError(
                 f"{self._path}: not an evaluation store with schema version {SCHEMA_VERSION}"
             )
@@ -499,6 +502,16 @@ class EvaluationStore:
         return EvaluationStoreError(
             f"{self._path}: cannot use the evaluation store ({type(error).__name__})"
         )
+
+
+def _schema_of(connection: sqlite3.Connection) -> set[tuple[str, str | None]]:
+    return set(connection.execute("SELECT name, sql FROM sqlite_master"))
+
+
+def _own_schema() -> set[tuple[str, str | None]]:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        connection.executescript(_SCHEMA)
+        return _schema_of(connection)
 
 
 def _now() -> str:

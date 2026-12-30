@@ -71,6 +71,21 @@ def test_wide_permissions_of_an_existing_store_are_corrected(tmp_path: Path) -> 
     assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
 
 
+def test_store_from_before_the_application_id_is_accepted(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_run("run-1", IDENTITY, git_commit=None, git_dirty=False)
+    with closing(sqlite3.connect(store.path)) as connection:
+        connection.execute("PRAGMA application_id = 0")
+
+    run = store.get_run("run-1")
+    store.prepare()
+
+    assert run is not None
+    assert run.identity == IDENTITY
+    with closing(sqlite3.connect(store.path)) as connection:
+        assert connection.execute("PRAGMA application_id").fetchone() == (0x52414745,)
+
+
 def write_foreign(path: Path, kind: str) -> None:
     path.parent.mkdir()
     if kind == "not a database":
