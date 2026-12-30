@@ -146,10 +146,10 @@
 - **Risk Tier:** `high (RBAC, cost control)`
 - **Target Modules / Files:** `src/rag_system/evaluation/runner.py`, `src/rag_system/generation/service.py`, `tests/unit/test_eval_runner.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for an interruption, a resume without repeated calls, each error that stops or continues a run, and a leak that must stop before any request.
-  - [ ] GREEN: they pass with fakes for both systems.
+  - [x] RED: tests fail for an interruption, a resume without repeated calls, each error that stops or continues a run, and a leak that must stop before any request.
+  - [x] GREEN: they pass with fakes for both systems.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: `rag eval` command
 - **Covers Spec IDs:** `S1.3`, `S5.5`, `S6.1`, `S6.2`
