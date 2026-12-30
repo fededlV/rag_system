@@ -41,6 +41,11 @@ default-groups = ["dev", "eval"]
 requires = ["uv_build>=0.12.22,<0.13"]
 build-backend = "uv_build"
 
+# Its classes are used as `Any`, and the analysis of the package takes most of the time.
+[[tool.mypy.overrides]]
+module = "deepeval.*"
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
