@@ -49,6 +49,14 @@
   - Blocking (`S5.1`): a SQLite file of another application with `user_version` 1 was accepted and its header and mode were changed. Three tests reproduced it. The store now sets `PRAGMA application_id` and requires it before any change, also to roll back a journal.
   - NonBlocking: a test asserts the timeout of each kind of call, and the output of `make test-diff`, `make scan`, and `make e2e` on the audited commit goes to the audit as evidence.
 
+- **Audit rounds, numbering:** the tables below count every attempt. `audit-r1` was interrupted by a usage limit and has no verdict, `audit-r2` is round 1, `audit-r3` is round 2, and `audit-r4` is round 3.
+- **Audit round 3 (Claude, 2026-12-30): `PASS`** with 3 NonBlocking findings. The author's vendor is also Claude, so it needs `ai-workflow review confirm` by the human.
+  - The history of the rounds was hard to follow: fixed with the note above.
+  - Open: the comment in `.env.example` does not say that `rag eval --confirm-paid` needs the API key. The fix would make the audit stale, so it goes with the changes before `T13`.
+  - Open: **both performance targets of section 4 are missed.** Measured on a loaded computer (load average 4 to 8 on 4 cores):
+    - `rag stats` with 10,000 traces: about 3.1 s in the quieter runs, and 5.1 to 7.7 s in the busiest ones (target `<= 2 s`). `rag --help` takes 2.9 s and `rag budget` 2.7 s, so the traces add about 0.4 s. The rest is the start of the CLI, which imports `qdrant_client` for every command. It was already so at the baseline commit: 1.9 to 2.5 s to import the CLI, and 2.2 to 2.7 s now.
+    - New unit test files: 306 tests in 21 to 26 s, run alone and in sequence, including the start of pytest (target `<= 10 s`).
+
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
@@ -85,6 +93,8 @@
 | audit-r2 | claude | opus | b310a764-07a3-4490-9b14-3599035f760a | - | 2026-12-30 |
 | audit-r3-security | claude | opus | d90b9bdf-d8eb-4edd-897b-5be45064f777 | - | 2026-12-30 |
 | audit-r3 | claude | opus | 9caad07f-4b41-432c-a006-efc7017418b4 | - | 2026-12-30 |
+| audit-r4-security | claude | opus | d5bc7186-30f3-4943-8b78-ab694228690c | - | 2026-12-30 |
+| audit-r4 | claude | opus | 40080ddf-9b03-4b6a-bf43-82c0ce69b779 | - | 2026-12-30 |
 
 ---
 
@@ -102,6 +112,8 @@
 | audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 | audit-r3-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
+| audit-r4-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
