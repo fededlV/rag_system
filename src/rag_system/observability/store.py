@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -17,9 +17,12 @@ from pathlib import Path
 from typing import Literal
 
 from rag_system.domain.errors import EvaluationStoreError
+from rag_system.domain.models import TokenUsage
 
 SCHEMA_VERSION = 1
 
+type CallKind = Literal["generation", "judge"]
+type ScoreSource = Literal["judge", "deterministic"]
 type RunStatus = Literal[
     "running", "completed", "completed_with_errors", "stopped_budget", "failed"
 ]
@@ -161,6 +164,67 @@ class StoredRun:
     git_dirty: bool
 
 
+@dataclass(frozen=True)
+class PaidCall:
+    """A request to the Messages API. Its cost is an estimate until it is settled."""
+
+    kind: str
+    model: str
+    case_id: str
+    role: str
+    status: str
+    cost_usd: float
+    estimated: bool
+    input_tokens: int
+    output_tokens: int
+    cache_write_tokens: int
+    cache_read_tokens: int
+
+
+@dataclass(frozen=True)
+class CaseResult:
+    """The measurements of one case. `error_type` is set when the generation failed."""
+
+    case_id: str
+    position: int
+    language: str
+    role: str
+    category: str
+    expected_behavior: str
+    error_type: str | None = None
+    abstained: bool | None = None
+    degraded: bool = False
+    supplied_count: int = 0
+    unauthorized_count: int = 0
+    citation_count: int = 0
+    valid_citation_count: int = 0
+    rejected_citation_count: int = 0
+    recall: float | None = None
+    precision: float | None = None
+    hit_rate: float | None = None
+    mrr: float | None = None
+    ndcg: float | None = None
+    retrieval_ms: float | None = None
+    generation_ms: float | None = None
+    generation_cost_usd: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class JudgeScore:
+    """One metric of one case. A failed metric has an `error_type` instead of a score."""
+
+    case_id: str
+    judge_model: str
+    metric: str
+    score: float | None
+    error_type: str | None = None
+    source: ScoreSource = "judge"
+
+
 class EvaluationStore:
     """Creates the database on the first write, and never changes a file it does not own."""
 
@@ -207,6 +271,106 @@ class EvaluationStore:
         except (TypeError, ValueError):
             raise EvaluationStoreError(f"{self._path}: a stored run cannot be read") from None
         return StoredRun(row[0], row[1], row[2], identity, row[4], bool(row[5]))
+
+    def reserve_call(
+        self, run_id: str, *, kind: CallKind, model: str, case_id: str, role: str, cost_usd: float
+    ) -> int:
+        """Record the estimated cost of a call before it is sent, and return its ID."""
+        with self._write() as connection:
+            cursor = connection.execute(
+                "INSERT INTO paid_calls (run_id, kind, model, case_id, role, status, cost_usd,"
+                " estimated) VALUES (?, ?, ?, ?, ?, 'reserved', ?, 1)",
+                (run_id, kind, model, case_id, role, cost_usd),
+            )
+            assert cursor.lastrowid is not None
+            return cursor.lastrowid
+
+    def settle_call(
+        self, call_id: int, *, usage: TokenUsage, cost_usd: float, estimated: bool
+    ) -> None:
+        """Replace the estimate of a call with the cost that is in the ledger."""
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE paid_calls SET status = 'settled', cost_usd = ?, estimated = ?,"
+                " input_tokens = ?, output_tokens = ?, cache_write_tokens = ?,"
+                " cache_read_tokens = ? WHERE call_id = ?",
+                (
+                    cost_usd,
+                    estimated,
+                    usage.input_tokens,
+                    usage.output_tokens,
+                    usage.cache_creation_input_tokens,
+                    usage.cache_read_input_tokens,
+                    call_id,
+                ),
+            )
+
+    def run_spent(self, run_id: str) -> float:
+        """Return the cost of every call of the run, with the reserved ones at their estimate."""
+        with self._read() as connection:
+            row = connection.execute(
+                "SELECT coalesce(sum(cost_usd), 0.0) FROM paid_calls WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return float(row[0])
+
+    def paid_calls(self, run_id: str) -> tuple[PaidCall, ...]:
+        with self._read() as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT kind, model, case_id, role, status, cost_usd, estimated, input_tokens,"
+                " output_tokens, cache_write_tokens, cache_read_tokens"
+                " FROM paid_calls WHERE run_id = ? ORDER BY call_id",
+                (run_id,),
+            ).fetchall()
+        return tuple(PaidCall(**{**row, "estimated": bool(row["estimated"])}) for row in rows)
+
+    def save_case(self, run_id: str, result: CaseResult, scores: Sequence[JudgeScore]) -> None:
+        """Store a finished case and its scores together, replacing an earlier attempt."""
+        with self._write() as connection:
+            connection.execute(
+                "DELETE FROM case_results WHERE run_id = ? AND case_id = ?",
+                (run_id, result.case_id),
+            )
+            connection.execute(
+                "INSERT INTO case_results VALUES (:run_id, :case_id, :position, :language, :role,"
+                " :category, :expected_behavior, :error_type, :abstained, :degraded,"
+                " :supplied_count, :unauthorized_count, :citation_count, :valid_citation_count,"
+                " :rejected_citation_count, :recall, :precision, :hit_rate, :mrr, :ndcg,"
+                " :retrieval_ms, :generation_ms, :generation_cost_usd, :input_tokens,"
+                " :output_tokens, :cache_write_tokens, :cache_read_tokens)",
+                {"run_id": run_id, **asdict(result)},
+            )
+            connection.executemany(
+                "INSERT INTO judge_scores VALUES (:run_id, :case_id, :judge_model, :metric,"
+                " :score, :error_type, :source)",
+                [{"run_id": run_id, **asdict(score)} for score in scores],
+            )
+
+    def case_results(self, run_id: str) -> tuple[CaseResult, ...]:
+        """Return the stored cases of the run in the order of its case selection."""
+        with self._read() as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT * FROM case_results WHERE run_id = ? ORDER BY position", (run_id,)
+            ).fetchall()
+        results = []
+        for row in rows:
+            values = dict(row)
+            del values["run_id"]
+            values["degraded"] = bool(values["degraded"])
+            if values["abstained"] is not None:
+                values["abstained"] = bool(values["abstained"])
+            results.append(CaseResult(**values))
+        return tuple(results)
+
+    def judge_scores(self, run_id: str) -> tuple[JudgeScore, ...]:
+        with self._read() as connection:
+            rows = connection.execute(
+                "SELECT case_id, judge_model, metric, score, error_type, source FROM judge_scores"
+                " WHERE run_id = ? ORDER BY case_id, judge_model, metric",
+                (run_id,),
+            ).fetchall()
+        return tuple(JudgeScore(*row) for row in rows)
 
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
