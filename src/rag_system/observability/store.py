@@ -20,6 +20,9 @@ from rag_system.domain.errors import EvaluationStoreError
 from rag_system.domain.models import TokenUsage
 
 SCHEMA_VERSION = 1
+# The header of a SQLite file, and the place of `user_version` in it.
+_HEADER_BYTES = 100
+_VERSION_FIELD = slice(60, 64)
 
 type CallKind = Literal["generation", "judge"]
 type ScoreSource = Literal["judge", "deterministic"]
@@ -455,6 +458,7 @@ class EvaluationStore:
 
     def _check_owner(self) -> bool:
         """Return whether the database is empty, or fail if it belongs to something else."""
+        self._recover()
         with closing(self._open_read_only()) as connection:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             objects = connection.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]
@@ -465,6 +469,22 @@ class EvaluationStore:
                 f"{self._path}: not an evaluation store with schema version {SCHEMA_VERSION}"
             )
         return False
+
+    def _recover(self) -> None:
+        """Roll back the transaction of a killed process, which needs a writable connection.
+
+        The header is read as bytes, so that the file of another program is never changed.
+        """
+        if not self._path.with_name(f"{self._path.name}-journal").exists():
+            return
+        with self._path.open("rb") as file:
+            header = file.read(_HEADER_BYTES)
+        if (
+            header.startswith(b"SQLite format 3\x00")
+            and int.from_bytes(header[_VERSION_FIELD], "big") == SCHEMA_VERSION
+        ):
+            with closing(sqlite3.connect(self._path)) as connection:
+                connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
 
     def _open_read_only(self) -> sqlite3.Connection:
         return sqlite3.connect(f"{self._path.resolve().as_uri()}?mode=ro", uri=True)

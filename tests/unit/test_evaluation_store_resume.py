@@ -2,6 +2,8 @@
 
 import dataclasses
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -91,3 +93,47 @@ def test_columns_follow_the_order_of_the_dataclass(store: EvaluationStore) -> No
         columns = [row[1] for row in connection.execute("PRAGMA table_info(case_results)")]
 
     assert columns == ["run_id", *(field.name for field in dataclasses.fields(CaseResult))]
+
+
+_KILLED_WRITER = """
+import os, signal, sqlite3, sys
+connection = sqlite3.connect(sys.argv[1], isolation_level=None)
+connection.execute("PRAGMA cache_size = 1")
+connection.execute("BEGIN IMMEDIATE")
+connection.execute("UPDATE runs SET status = 'failed'")
+connection.execute("CREATE TABLE filler (value BLOB)")
+for _ in range(200):
+    connection.execute("INSERT INTO filler VALUES (randomblob(4000))")
+os.kill(os.getpid(), signal.SIGKILL)
+"""
+
+
+def test_writer_killed_during_a_transaction_is_rolled_back(store: EvaluationStore) -> None:
+    subprocess.run(  # noqa: S603 - a fixed command
+        [sys.executable, "-c", _KILLED_WRITER, str(store.path)], check=False
+    )
+    journal = store.path.with_name(f"{store.path.name}-journal")
+    assert journal.stat().st_size > 0
+
+    run = store.get_run("run")
+
+    assert run is not None
+    assert run.status == "running"
+    store.set_status("run", "completed")
+    assert not journal.exists()
+
+
+def test_interrupted_file_of_another_program_is_not_changed(tmp_path: Path) -> None:
+    path = tmp_path / "other.sqlite3"
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript("CREATE TABLE runs (status TEXT); INSERT INTO runs VALUES ('x');")
+    subprocess.run(  # noqa: S603 - a fixed command
+        [sys.executable, "-c", _KILLED_WRITER, str(path)], check=False
+    )
+    before = {item.name: item.read_bytes() for item in tmp_path.iterdir()}
+    assert len(before) == 2
+
+    with pytest.raises(EvaluationStoreError):
+        EvaluationStore(path).get_run("run")
+
+    assert {item.name: item.read_bytes() for item in tmp_path.iterdir()} == before
