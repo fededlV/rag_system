@@ -147,20 +147,36 @@ class CostGuard:
             raise CostLedgerError(f"{self._ledger_path}: ledger directory is not writable")
 
     def check_budget(
-        self, model: str, estimated_input_tokens: int, max_output_tokens: int
+        self,
+        model: str,
+        estimated_input_tokens: int,
+        max_output_tokens: int,
+        *,
+        estimated_cache_write_tokens: int = 0,
+        max_cost_per_call_usd: float | None = None,
     ) -> float:
-        """Verify budget headroom and ledger writability before any paid API call."""
+        """Verify budget headroom and ledger writability before any paid API call.
+
+        `max_cost_per_call_usd` replaces the per-query cap for calls that are not `rag ask`.
+        """
         spent = self.total_spent()
         self.check_writable()
         estimated = self._pricing.calculate_cost(
             model,
-            TokenUsage(input_tokens=estimated_input_tokens, output_tokens=max_output_tokens),
+            TokenUsage(
+                input_tokens=estimated_input_tokens,
+                output_tokens=max_output_tokens,
+                cache_creation_input_tokens=estimated_cache_write_tokens,
+            ),
         )
-        if estimated > self._max_cost_per_query_usd:
+        if max_cost_per_call_usd is None:
+            cap_name, cap = "per-query", self._max_cost_per_query_usd
+        else:
+            cap_name, cap = "per-call", max_cost_per_call_usd
+        if estimated > cap:
             _LOGGER.warning("budget.exceeded", cost_usd=estimated, status="exceeded")
             raise BudgetExceededError(
-                f"estimated call cost (${estimated:.6f}) exceeds per-query cap "
-                f"(${self._max_cost_per_query_usd:.2f})"
+                f"estimated call cost (${estimated:.6f}) exceeds {cap_name} cap (${cap:.2f})"
             )
         if spent >= self._max_budget_usd or spent + estimated > self._max_budget_usd:
             _LOGGER.warning("budget.exceeded", cost_usd=spent + estimated, status="exceeded")

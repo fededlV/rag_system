@@ -27,6 +27,10 @@ class CostLedgerError(Exception):
 class GenerationError(Exception):
     """The language model call failed or returned an unusable response."""
 
+    def __init__(self, message: str = "", *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class RerankerError(Exception):
     """The reranker failed, timed out, or could not score the candidates."""

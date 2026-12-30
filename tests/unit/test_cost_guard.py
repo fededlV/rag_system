@@ -277,3 +277,51 @@ def test_budget_summary_warning_and_exceeded_logs(
     ledger.write_text("{bad\n", encoding="utf-8")
     with pytest.raises(CostLedgerError):
         guard.budget_summary()
+
+
+@pytest.mark.parametrize(
+    ("cache_write_tokens", "expected"),
+    [
+        # Up to 100,000 input tokens: 0.125 USD per MTok. Above it: five times as much.
+        (100_000, 0.0125),
+        (100_001, 0.062500625),
+    ],
+)
+def test_cache_writes_are_estimated_at_the_rate_of_their_tier(
+    tmp_path: Path, cache_write_tokens: int, expected: float
+) -> None:
+    guard = CostGuard(
+        pricing=load_pricing(ROOT / "configs/pricing.yaml"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        max_budget_usd=5.0,
+        max_cost_per_query_usd=0.05,
+    )
+
+    estimate = guard.check_budget(
+        "claude-haiku-5-5",
+        0,
+        0,
+        estimated_cache_write_tokens=cache_write_tokens,
+        max_cost_per_call_usd=0.10,
+    )
+
+    assert math.isclose(estimate, expected, abs_tol=1e-12)
+
+
+def test_call_limit_replaces_the_query_cap_and_is_inclusive(tmp_path: Path) -> None:
+    guard = CostGuard(
+        pricing=load_pricing(ROOT / "configs/pricing.yaml"),
+        ledger_path=tmp_path / "ledger.jsonl",
+        max_budget_usd=0.09,
+        max_cost_per_query_usd=0.05,
+    )
+    sonnet = "claude-sonnet-5-6"
+
+    # 8,000 output tokens of Sonnet cost 0.08 USD.
+    assert math.isclose(guard.check_budget(sonnet, 0, 8000, max_cost_per_call_usd=0.08), 0.08)
+    with pytest.raises(BudgetExceededError, match=r"per-call cap \(\$0\.07\)"):
+        guard.check_budget(sonnet, 0, 8000, max_cost_per_call_usd=0.07)
+    with pytest.raises(BudgetExceededError, match=r"per-query cap \(\$0\.05\)"):
+        guard.check_budget(sonnet, 0, 8000)
+    with pytest.raises(BudgetExceededError, match="total budget cap"):
+        guard.check_budget(sonnet, 0, 9500, max_cost_per_call_usd=0.10)

@@ -152,3 +152,78 @@ def test_only_the_transport_names_the_messages_endpoint() -> None:
     ]
 
     assert users == ["anthropic_transport.py"]
+
+
+def test_supplied_estimates_reach_the_budget_check_and_the_ledger(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow")
+
+    transport = make_transport(tmp_path, handler)
+    # 90,000 cache-write tokens cost 0.01125 USD, and 300 output tokens cost 0.00015 USD.
+    limits = {"estimated_input_tokens": 0, "estimated_cache_write_tokens": 90_000}
+    with pytest.raises(BudgetExceededError, match=r"0\.011400"):
+        transport.send(BODY, **limits, max_cost_per_call_usd=0.0113)
+    assert ledger(tmp_path) == []
+
+    with pytest.raises(GenerationError):
+        transport.send(BODY, **limits, max_cost_per_call_usd=0.0115)
+
+    (entry,) = ledger(tmp_path)
+    assert entry["estimated"] is True
+    assert (entry["input_tokens"], entry["cache_creation_input_tokens"]) == (0, 90_000)
+    assert math.isclose(entry["cost_usd"], 0.0114, abs_tol=1e-12)
+
+
+def test_http_error_keeps_its_status_code(tmp_path: Path) -> None:
+    transport = make_transport(tmp_path, lambda request: httpx.Response(401))
+
+    with pytest.raises(GenerationError) as caught:
+        transport.send(BODY)
+
+    assert caught.value.status_code == 401
+    assert GenerationError("other").status_code is None
+
+
+def test_count_tokens_sends_only_the_prompt_and_is_free(tmp_path: Path) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"input_tokens": 98_765})
+
+    body = {**BODY, "system": "rules"}
+    assert make_transport(tmp_path, handler).count_tokens(body) == 98_765
+
+    assert str(requests[0].url) == "https://api.test/v1/messages/count_tokens"
+    assert json.loads(requests[0].content) == {
+        key: body[key] for key in ("model", "system", "messages")
+    }
+    assert ledger(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(500),
+        httpx.Response(400, json={"input_tokens": 1}),
+        httpx.Response(200, text="no json"),
+        httpx.Response(200, json=[1]),
+        httpx.Response(200, json={}),
+        httpx.Response(200, json={"input_tokens": True}),
+        httpx.Response(200, json={"input_tokens": -1}),
+        httpx.Response(200, json={"input_tokens": 1.5}),
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("down"),
+    ],
+)
+def test_count_tokens_failure_is_a_generation_error(
+    tmp_path: Path, answer: httpx.Response | httpx.HTTPError
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if isinstance(answer, httpx.HTTPError):
+            raise answer
+        return answer
+
+    with pytest.raises(GenerationError, match="token count"):
+        make_transport(tmp_path, handler).count_tokens(BODY)
+    assert ledger(tmp_path) == []

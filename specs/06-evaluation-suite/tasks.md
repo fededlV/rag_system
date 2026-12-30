@@ -38,10 +38,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/resilience/cost_guard.py`, `src/rag_system/generation/anthropic_transport.py`, `tests/unit/test_cost_guard.py`, `tests/unit/test_anthropic_transport.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for both price tiers, the estimate after an ambiguous failure, a body without `max_tokens`, and each failure of `count_tokens`.
-  - [ ] GREEN: they pass, and earlier estimates do not change.
+  - [x] RED: tests fail for both price tiers, the estimate after an ambiguous failure, a body without `max_tokens`, and each failure of `count_tokens`.
+  - [x] GREEN: they pass, and earlier estimates do not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4a`: Store: creation, run identity, and content rule
 - **Covers Spec IDs:** `S5.1`, `S5.2`, `S5.3`
