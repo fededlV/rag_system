@@ -61,3 +61,16 @@ security:
     enabled: true
     max_requests: 30
     window_seconds: 60.0
+evaluation:
+  store_path: .rag/eval.sqlite3
+  trace_enabled: true
+  reports_dir: evals/reports
+  final_subset: evals/final_subset.json
+  routine_judge_model: claude-haiku-5-5
+  final_judge_model: claude-sonnet-5-6
+  judge_effort: low
+  judge_max_output_tokens: 4096
+  timeout_seconds: 120
+  # Caps in USD of `rag eval`. The cap of `rag ask` is budget.max_cost_per_query_usd.
+  max_cost_per_call_usd: 0.10
+  max_run_cost_usd: 1.00

@@ -31,6 +31,11 @@ dev = [
     "ruff>=0.17.8,<0.18",
     "types-PyYAML>=6.0.12.20261220,<7",
 ]
+# Used only by `rag eval`. It is not in the wheel (ADR-0006).
+eval = ["deepeval>=4.3.7,<4.4"]
+
+[tool.uv]
+default-groups = ["dev", "eval"]
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13"]
@@ -39,7 +44,8 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = ["--strict-markers", "--strict-config"]
+# DeepEval registers a plugin that would load in every test run.
+addopts = ["--strict-markers", "--strict-config", "-p", "no:deepeval"]
 markers = [
     "e2e: needs Docker and a running Qdrant; run with `make e2e`",
     "model: needs the files of `rag download-models`; run with `uv run --no-sync pytest -m model`",

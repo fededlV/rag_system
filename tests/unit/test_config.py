@@ -4,6 +4,7 @@ Covers S2.1, S2.3, and S2.4 of 00-foundation, and S8.5 of 02-ingestion-pipeline.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -257,7 +258,7 @@ def test_config_file_variable_is_unknown_in_dotenv(workdir: Path) -> None:
     ("text", "expected"),
     [
         (YAML + f"unknown: {SENTINEL}\n", "unknown"),
-        (YAML + f"  unknown: {SENTINEL}\n", "security.unknown"),
+        (YAML + f"  unknown: {SENTINEL}\n", "evaluation.unknown"),
         (YAML + f"anthropic_api_key: {SENTINEL}\n", "anthropic_api_key"),
         (YAML + "anthropic_api_key: null\n", "anthropic_api_key"),
         (YAML + f"1: {SENTINEL}\n", "1"),
@@ -468,6 +469,19 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.budget.max_budget_usd == 5.0
     assert settings.budget.max_cost_per_query_usd == 0.05
     assert settings.budget.warn_threshold_ratio == 0.80
+    assert settings.evaluation.model_dump() == {
+        "store_path": Path(".rag/eval.sqlite3"),
+        "trace_enabled": True,
+        "reports_dir": Path("evals/reports"),
+        "final_subset": Path("evals/final_subset.json"),
+        "routine_judge_model": "claude-haiku-5-5",
+        "final_judge_model": "claude-sonnet-5-6",
+        "judge_effort": "low",
+        "judge_max_output_tokens": 4096,
+        "timeout_seconds": 120.0,
+        "max_cost_per_call_usd": 0.10,
+        "max_run_cost_usd": 1.00,
+    }
     assert settings.resilience.retry.max_attempts == 3
     assert settings.resilience.retry.base_delay_seconds == 0.5
     assert settings.resilience.retry.max_delay_seconds == 8.0
@@ -681,3 +695,74 @@ def test_phase5_strict_bool_env_overrides(monkeypatch: pytest.MonkeyPatch) -> No
     settings = load_settings()
     assert settings.resilience.cache.enabled is False
     assert settings.security.rate_limit.enabled is False
+
+
+EVALUATION_LINES = [line for line in YAML.split("evaluation:\n")[1].splitlines() if line]
+
+
+@pytest.mark.parametrize("line", EVALUATION_LINES)
+def test_missing_evaluation_setting_is_named(workdir: Path, line: str) -> None:
+    head, tail = YAML.split("evaluation:\n")
+    write_yaml(workdir, f"{head}evaluation:\n{tail.replace(line, '', 1)}")
+
+    key = line.split(":")[0].strip()
+    assert f"evaluation.{key} (configs/settings.yaml): Field required" in rejection()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("store_path", "  "),
+        ("trace_enabled", "1"),
+        ("reports_dir", ""),
+        ("final_subset", " "),
+        ("routine_judge_model", " "),
+        ("final_judge_model", ""),
+        ("judge_effort", SENTINEL),
+        ("judge_effort", "max"),
+        ("judge_max_output_tokens", "255"),
+        ("judge_max_output_tokens", "16001"),
+        ("judge_max_output_tokens", SENTINEL),
+        ("timeout_seconds", "0"),
+        ("timeout_seconds", "600.1"),
+        ("timeout_seconds", "nan"),
+        ("max_cost_per_call_usd", "0"),
+        ("max_cost_per_call_usd", "inf"),
+        ("max_run_cost_usd", "-1"),
+        ("max_run_cost_usd", "nan"),
+    ],
+)
+def test_invalid_evaluation_setting_names_its_variable(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    variable = f"RAG_EVALUATION__{key.upper()}"
+    monkeypatch.setenv(variable, value)
+
+    assert f"evaluation.{key} ({variable} in the environment)" in rejection()
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["judge_max_output_tokens", "timeout_seconds", "max_cost_per_call_usd", "max_run_cost_usd"],
+)
+def test_boolean_is_not_a_number_in_evaluation_settings(workdir: Path, key: str) -> None:
+    head, tail = YAML.split("evaluation:\n")
+    changed = re.sub(rf"(?m)^  {key}: .*$", f"  {key}: true", tail)
+    write_yaml(workdir, f"{head}evaluation:\n{changed}")
+
+    assert f"evaluation.{key} (configs/settings.yaml)" in rejection()
+
+
+@pytest.mark.parametrize("key", ["max_cost_per_call_usd", "max_run_cost_usd"])
+def test_evaluation_cap_above_total_budget_names_both_keys(
+    monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    variable = f"RAG_EVALUATION__{key.upper()}"
+    monkeypatch.setenv(variable, "5.0")
+    assert getattr(load_settings().evaluation, key) == 5.0
+
+    monkeypatch.setenv(variable, "5.01")
+    assert (
+        f"evaluation.{key} ({variable} in the environment): "
+        "Input should be at most budget.max_budget_usd (configs/settings.yaml)" in rejection()
+    )

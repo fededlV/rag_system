@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (configs/pricing.yaml, shared configuration schema)`
 - **Target Modules / Files:** `pyproject.toml`, `uv.lock`, `configs/settings.yaml`, `configs/pricing.yaml`, `src/rag_system/config.py`, `tests/unit/conftest.py`, `tests/unit/test_config.py`, `tests/unit/test_pricing.py`, `tests/unit/test_project_metadata.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each setting and invalid value, the literal prices, the group, the default groups, and the disabled `pytest` plugin.
-  - [ ] GREEN: they pass, and the wheel metadata has no `deepeval`.
+  - [x] RED: tests fail for each setting and invalid value, the literal prices, the group, the default groups, and the disabled `pytest` plugin.
+  - [x] GREEN: they pass, and the wheel metadata has no `deepeval`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make scan && make build`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Extract `AnthropicTransport` without behavior changes
 - **Covers Spec IDs:** `S2.1`

@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
+import yaml
 
 from rag_system.domain.errors import PricingError
 from rag_system.domain.models import TokenUsage
@@ -52,7 +53,31 @@ def test_versioned_pricing_file_loads_and_matches_worked_examples() -> None:
             cache_read_input_tokens=1_000_000,
         ),
     )
-    assert math.isclose(sonnet, 2.00 + 10.00 + 2.50 + 0.20, rel_tol=0.0, abs_tol=1e-12)
+    assert math.isclose(sonnet, 2.00 + 10.00 + 2.50 + 0.10, rel_tol=0.0, abs_tol=1e-12)
+
+
+def test_every_versioned_price_matches_the_official_list() -> None:
+    content = yaml.safe_load((ROOT / "configs/pricing.yaml").read_text(encoding="utf-8"))
+
+    assert content == {
+        "models": {
+            "claude-haiku-5-5": {
+                "input_per_mtok": 0.10,
+                "output_per_mtok": 0.50,
+                "cache_write_per_mtok": 0.125,
+                "cache_read_per_mtok": 0.01,
+                "long_context_threshold_tokens": 100_000,
+                "long_context_input_per_mtok": 0.50,
+                "long_context_output_per_mtok": 2.50,
+            },
+            "claude-sonnet-5-6": {
+                "input_per_mtok": 2.00,
+                "output_per_mtok": 10.00,
+                "cache_write_per_mtok": 2.50,
+                "cache_read_per_mtok": 0.10,
+            },
+        }
+    }
 
 
 def test_unknown_model_raises_pricing_error() -> None:
