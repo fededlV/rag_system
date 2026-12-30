@@ -1,9 +1,11 @@
 """Creation, ownership, and run identity of the evaluation store (S5.1 to S5.3)."""
 
+import dataclasses
 import sqlite3
 import stat
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -130,3 +132,32 @@ def test_run_keeps_its_identity_and_status(tmp_path: Path) -> None:
     changed = store.get_run("run-1")
     assert changed is not None
     assert changed.status == "completed_with_errors"
+
+
+def test_repeated_run_and_unknown_status_are_rejected(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_run("run-1", IDENTITY, git_commit=None, git_dirty=False)
+
+    with pytest.raises(EvaluationStoreError):
+        store.create_run("run-1", IDENTITY, git_commit=None, git_dirty=False)
+    with pytest.raises(EvaluationStoreError):
+        store.set_status("run-1", "other")  # type: ignore[arg-type]
+
+
+def test_unreadable_identity_is_a_store_error(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_run("run-1", IDENTITY, git_commit=None, git_dirty=False)
+    with closing(sqlite3.connect(store.path)) as connection:
+        connection.execute("UPDATE runs SET identity = '{}'")
+        connection.commit()
+
+    with pytest.raises(EvaluationStoreError, match="stored run"):
+        store.get_run("run-1")
+
+
+@pytest.mark.parametrize("field", [item.name for item in dataclasses.fields(RunIdentity)])
+def test_every_identity_field_is_compared(field: str) -> None:
+    value: Any = 7 if isinstance(getattr(IDENTITY, field), int) else "changed"
+
+    assert IDENTITY.differences(IDENTITY) == ()
+    assert IDENTITY.differences(dataclasses.replace(IDENTITY, **{field: value})) == (field,)

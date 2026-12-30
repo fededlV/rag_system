@@ -50,10 +50,10 @@
 - **Risk Tier:** `high (observability/**, PII)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/domain/errors.py`, `tests/unit/test_evaluation_store.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the file mode, a foreign or corrupt file that must not change, the schema version, and each identity field.
-  - [ ] GREEN: they pass, and the marker search finds no text in the database.
+  - [x] RED: tests fail for the file mode, a foreign or corrupt file that must not change, the schema version, and each identity field.
+  - [x] GREEN: they pass, and the marker search finds no text in the database.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4b`: Store: paid calls, reservation in the transport, run cap, and resume
 - **Covers Spec IDs:** `S2.3`, `S5.4`
