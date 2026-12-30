@@ -9,6 +9,8 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated, NoReturn, cast
@@ -16,7 +18,9 @@ from typing import Annotated, NoReturn, cast
 import httpx
 import typer
 
+from rag_system.cli import eval as eval_command
 from rag_system.cli import stats
+from rag_system.cli.eval_systems import Clients
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
     BudgetExceededError,
@@ -35,12 +39,15 @@ from rag_system.domain.ports import Embedder, LLMClient, Reranker, ResponseCache
 from rag_system.evaluation.abstention import SplitAbstentionReport, evaluate_abstention
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
+from rag_system.evaluation.judge import JudgeUnavailableError
 from rag_system.evaluation.retrieval_runner import (
     SplitRetrievalReport,
     SplitSelection,
     evaluate_retrieval_pipeline,
 )
+from rag_system.evaluation.runner import UnauthorizedContextError
 from rag_system.generation.anthropic_client import AnthropicClient
+from rag_system.generation.anthropic_transport import AnthropicTransport, CallReservations
 from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
 from rag_system.ingestion.pipeline import ingest
@@ -578,6 +585,68 @@ def _format_abstention_report(report: SplitAbstentionReport) -> str:
     return "\n".join(lines)
 
 
+@app.command(name="eval")
+def evaluate(
+    system: Annotated[
+        str | None, typer.Option("--system", help="System under evaluation: rag or baseline.")
+    ] = None,
+    split: Annotated[
+        str | None, typer.Option("--split", help="calibration (default) or report.")
+    ] = None,
+    cases: Annotated[
+        str | None, typer.Option("--cases", help="all (default), pilot, or final.")
+    ] = None,
+    judge: Annotated[
+        str | None, typer.Option("--judge", help="routine (default), final, or none.")
+    ] = None,
+    resume: Annotated[
+        str | None, typer.Option("--resume", help="ID of an unfinished run to continue.")
+    ] = None,
+    confirm_paid: Annotated[
+        bool, typer.Option("--confirm-paid", help="Allow paid calls. Without it, only plan.")
+    ] = False,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print the result as a single JSON object.")
+    ] = False,
+) -> None:
+    """Generate and judge the answers of one system. PAID: needs --confirm-paid."""
+    options = eval_command.EvalOptions(
+        system, split, cases, judge, resume, confirm_paid, json_output
+    )
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    clients = Clients(
+        cost_guard=_create_cost_guard,
+        retriever=_open_retriever,
+        llm=_create_llm_client,
+        transport=_create_evaluation_transport,
+    )
+    try:
+        eval_command.run_command(options, settings, clients)
+    except eval_command.InvalidEvaluationError as error:
+        _fail_invalid(str(error))
+    except (
+        eval_command.FailedEvaluationError,
+        UnauthorizedContextError,
+        JudgeUnavailableError,
+        CorpusError,
+        ModelFilesError,
+        VectorStoreError,
+        RerankerError,
+        EvaluationStoreError,
+        CostLedgerError,
+        BudgetExceededError,
+        GenerationError,
+    ) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted; use `rag eval --resume` with the run ID to continue")
+    except Exception as error:
+        # The message of an unexpected error could quote the corpus.
+        _LOGGER.exception("eval.failed")
+        _fail(type(error).__name__)
+
+
 @app.command(name="budget")
 def budget_status(
     json_output: Annotated[
@@ -911,9 +980,13 @@ def _parse_as_of(value: str | None) -> date | None:
         _fail_invalid("invalid --as-of date; expected YYYY-MM-DD")
 
 
-def _create_llm_client(*, settings: Settings, api_key: str, cost_guard: CostGuard) -> LLMClient:
-    retry_cfg = settings.resilience.retry
-    cb_cfg = settings.resilience.circuit_breaker
+def _create_llm_client(
+    *,
+    settings: Settings,
+    api_key: str,
+    cost_guard: CostGuard,
+    reservations: CallReservations | None = None,
+) -> LLMClient:
     return AnthropicClient(
         api_key=api_key,
         model=settings.generation.model,
@@ -923,19 +996,86 @@ def _create_llm_client(*, settings: Settings, api_key: str, cost_guard: CostGuar
         max_output_tokens=settings.generation.max_output_tokens,
         cost_guard=cost_guard,
         prompt_version=settings.generation.prompt_version,
-        retry_policy=RetryPolicy(
-            max_attempts=retry_cfg.max_attempts,
-            base_delay_seconds=retry_cfg.base_delay_seconds,
-            max_delay_seconds=retry_cfg.max_delay_seconds,
-            jitter_ratio=retry_cfg.jitter_ratio,
-        ),
-        circuit_breaker=CircuitBreaker(
-            component="anthropic",
-            failure_threshold=cb_cfg.failure_threshold,
-            recovery_timeout_seconds=cb_cfg.recovery_timeout_seconds,
-            half_open_max_calls=cb_cfg.half_open_max_calls,
-        ),
+        retry_policy=_create_retry_policy(settings),
+        circuit_breaker=_create_circuit_breaker(settings),
+        reservations=reservations,
     )
+
+
+def _create_evaluation_transport(
+    *,
+    settings: Settings,
+    api_key: str,
+    cost_guard: CostGuard,
+    reservations: CallReservations,
+) -> AnthropicTransport:
+    """Return the transport of the baseline and the judge, which need more time than `ask`."""
+    return AnthropicTransport(
+        api_key=api_key,
+        api_base_url=str(settings.generation.api_base_url),
+        api_version=settings.generation.api_version,
+        timeout_seconds=settings.evaluation.timeout_seconds,
+        cost_guard=cost_guard,
+        reservations=reservations,
+        retry_policy=_create_retry_policy(settings),
+        circuit_breaker=_create_circuit_breaker(settings),
+    )
+
+
+def _create_retry_policy(settings: Settings) -> RetryPolicy:
+    retry = settings.resilience.retry
+    return RetryPolicy(
+        max_attempts=retry.max_attempts,
+        base_delay_seconds=retry.base_delay_seconds,
+        max_delay_seconds=retry.max_delay_seconds,
+        jitter_ratio=retry.jitter_ratio,
+    )
+
+
+def _create_circuit_breaker(settings: Settings) -> CircuitBreaker:
+    breaker = settings.resilience.circuit_breaker
+    return CircuitBreaker(
+        component="anthropic",
+        failure_threshold=breaker.failure_threshold,
+        recovery_timeout_seconds=breaker.recovery_timeout_seconds,
+        half_open_max_calls=breaker.half_open_max_calls,
+    )
+
+
+@contextmanager
+def _open_retriever(settings: Settings) -> Iterator[tuple[HybridRetriever, str]]:
+    """Return the configured retriever and the hash of its index, which must not be empty."""
+    client = qdrant_store.create_client(settings.qdrant)
+    try:
+        _, embedder = _create_encoder(settings.embedding.cache_dir, settings.embedding.model)
+        store = QdrantStore(
+            client,
+            settings.qdrant,
+            dimension=embedder.dimension,
+            collection_slug=embedder.collection_slug,
+        )
+        points = store.point_ids()
+        if not points:
+            raise VectorStoreError("the index is empty; run `rag ingest` first")
+        embedder.load()
+        config = settings.retrieval
+        reranker: Reranker | None = None
+        if config.reranker.enabled:
+            reranker = _create_reranker(settings.embedding.cache_dir, config.reranker.model)
+            reranker.load()
+        retriever = HybridRetriever(
+            embedder,
+            store,
+            mode=config.mode,
+            rrf_k=config.rrf_k,
+            prefetch_limit=config.prefetch_limit,
+            reranker=reranker,
+            reranker_candidates=config.reranker.candidates,
+            reranker_timeout_seconds=config.reranker.timeout_seconds,
+        )
+        yield retriever, compute_index_state_hash(points)
+    finally:
+        client.close()
 
 
 def _serialize_answer(result: AnswerResult) -> dict[str, object]:
