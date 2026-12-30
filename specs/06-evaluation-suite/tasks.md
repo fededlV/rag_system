@@ -98,10 +98,10 @@
 - **Risk Tier:** `high (RBAC, untrusted content, cost control)`
 - **Target Modules / Files:** `src/rag_system/evaluation/baseline.py`, `src/rag_system/generation/service.py`, `src/rag_system/generation/prompts.py`, `tests/unit/test_baseline.py`, `tests/contract/test_baseline_corpus.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the exact document set of each role, the identical prefix, the single cache mark, the reference date, and rejected citations.
-  - [ ] GREEN: they pass, and the existing service tests pass with unchanged assertions.
+  - [x] RED: tests fail for the exact document set of each role, the identical prefix, the single cache mark, the reference date, and rejected citations.
+  - [x] GREEN: they pass, and the existing service tests pass with unchanged assertions.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7a`: Judge adapter, schemas, and DeepEval isolation
 - **Covers Spec IDs:** `S1.1`, `S1.2`, `S4.1`, `S1.5`
