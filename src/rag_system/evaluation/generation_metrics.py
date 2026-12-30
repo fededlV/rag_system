@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -104,7 +106,8 @@ class MetricScorer:
 
     def _measure(self, name: str, measure: Callable[[Any], Any], test_case: Any) -> MetricOutcome:
         try:
-            score = measure(test_case)
+            with contextlib.redirect_stdout(sys.stderr):
+                score = measure(test_case)
         except JudgeError as error:
             return MetricOutcome(name, None, error.error_type)
         except GenerationError as error:
