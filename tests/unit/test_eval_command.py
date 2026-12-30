@@ -1,5 +1,6 @@
 """`rag eval`: options, order of the checks, exit codes, and resume (S1.3, S5.4, S6.1, S6.2)."""
 
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -311,3 +312,20 @@ def test_unexpected_error_does_not_show_its_message(
 
     assert (result.exit_code, "RuntimeError" in result.stderr) == (1, True)
     assert "private text" not in result.output
+
+
+def test_accepted_citation_outside_the_context_exits_1(api: FakeAnthropic) -> None:
+    api.statuses = [502]
+    first = paid("--system", "rag", "--judge", "none")
+    assert first.exit_code == 1
+    run_id = json.loads(first.stdout)["run_id"]
+    store = EvaluationStore(STORE)
+    case = next(item for item in store.case_results(run_id) if item.citation_count)
+    store.save_case(run_id, dataclasses.replace(case, valid_citation_count=0), [])
+
+    result = paid("--resume", run_id)
+
+    assert result.exit_code == 1
+    summary = json.loads(result.stdout)
+    assert (summary["status"], summary["invalid_citations"]) == ("completed", case.citation_count)
+    assert "outside the supplied context" in result.stderr
