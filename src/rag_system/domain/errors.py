@@ -50,3 +50,7 @@ class RateLimitError(Exception):
     def __init__(self, message: str, *, retry_after: float | None = None) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+
+
+class EvaluationStoreError(Exception):
+    """The evaluation store cannot be opened, read, or written safely."""
