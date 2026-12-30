@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/06-evaluation-suite/spec.md`
 - **Tasks:** `specs/06-evaluation-suite/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `claude`
 - **Created:** `2026-12-30`
 
@@ -34,6 +34,11 @@
 - **Round 3 (cross-vendor, 2026-12-30): `READY`** with 3 Minor findings. The human approved the spec together with the fixes of the first two: thresholds on `calibration` (`S7.4`) and the hash of the selected cases (`S5.3`, `S7.1`). The third lists claims that `T1`, `T6`, `T7a`, and `T12` verify.
 - **Human instruction (2026-12-30):** the final audit runs with Claude, because the Gemini quota is almost used up.
 - **Round 4 (Claude, 2026-12-30): `READY`** on the approved text (6 Important, 6 Minor, no Blocking). The reviewer was Claude because of the Gemini quota.
+
+- **Build evidence (2026-12-30, `T1` to `T11`, `$0` spent, `.rag/cost_ledger.jsonl` unchanged):**
+  - Lint, format, and `mypy --strict`: clean. Unit and contract tests: 1295 passed; coverage of the changed lines: 99%. `make scan`: exit `0`. `make e2e`: 34 passed.
+  - `rag eval` without `--confirm-paid` on the real dataset: exit `2`, nothing sent. Upper estimates of the pilot with the final judge: `$0.77` (baseline) and `$1.93` (RAG). They are upper limits by design; the run cap is what bounds the spend.
+  - Finding: a `budget.max_budget_usd` lower than the caps of `evaluation.*` is an invalid configuration for every command. `README.md` documents it.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
