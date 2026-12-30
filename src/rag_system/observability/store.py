@@ -285,7 +285,11 @@ class EvaluationStore:
 
     def set_status(self, run_id: str, status: RunStatus) -> None:
         with self._write() as connection:
-            connection.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+            updated = connection.execute(
+                "UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id)
+            )
+            if updated.rowcount != 1:
+                raise EvaluationStoreError(f"{self._path}: unknown run")
 
     def get_run(self, run_id: str) -> StoredRun | None:
         with self._read() as connection:
@@ -320,7 +324,7 @@ class EvaluationStore:
     ) -> None:
         """Replace the estimate of a call with the cost that is in the ledger."""
         with self._write() as connection:
-            connection.execute(
+            updated = connection.execute(
                 "UPDATE paid_calls SET status = 'settled', cost_usd = ?, estimated = ?,"
                 " input_tokens = ?, output_tokens = ?, cache_write_tokens = ?,"
                 " cache_read_tokens = ? WHERE call_id = ?",
@@ -334,6 +338,8 @@ class EvaluationStore:
                     call_id,
                 ),
             )
+            if updated.rowcount != 1:
+                raise EvaluationStoreError(f"{self._path}: unknown call")
 
     def run_spent(self, run_id: str) -> float:
         """Return the cost of every call of the run, with the reserved ones at their estimate."""

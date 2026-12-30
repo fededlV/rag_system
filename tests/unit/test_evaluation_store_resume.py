@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from rag_system.domain.errors import EvaluationStoreError
+from rag_system.domain.models import TokenUsage
 from rag_system.observability.store import CaseResult, EvaluationStore, JudgeScore
 from tests.unit.test_evaluation_store import IDENTITY
 
@@ -139,3 +140,10 @@ def test_interrupted_file_of_another_program_is_not_changed(tmp_path: Path, vers
         EvaluationStore(path).get_run("run")
 
     assert {item.name: item.read_bytes() for item in tmp_path.iterdir()} == before
+
+
+def test_update_of_an_unknown_run_or_call_is_an_error(store: EvaluationStore) -> None:
+    with pytest.raises(EvaluationStoreError, match="unknown run"):
+        store.set_status("missing", "completed")
+    with pytest.raises(EvaluationStoreError, match="unknown call"):
+        store.settle_call(99, usage=TokenUsage(1, 1), cost_usd=0.1, estimated=False)

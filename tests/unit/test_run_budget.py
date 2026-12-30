@@ -11,6 +11,7 @@ from rag_system.domain.errors import BudgetExceededError, CostLedgerError, Gener
 from rag_system.domain.models import Role
 from rag_system.evaluation.run_budget import RunBudget, RunReservations
 from rag_system.observability.store import EvaluationStore
+from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.policies import RetryPolicy
 from tests.unit.test_anthropic_transport import BODY, PAYLOAD, make_transport
 
@@ -121,3 +122,23 @@ def test_run_cap_is_inclusive_and_survives_a_new_process(store: EvaluationStore)
     resumed.reserve("judge", "m", 0.25)
 
     assert resumed.spent() == 0.5
+
+
+def test_interruption_while_the_ledger_records_a_paid_call_keeps_the_reservation(
+    tmp_path: Path, store: EvaluationStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupt(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(CostGuard, "record_usage", interrupt)
+    transport = make_transport(
+        tmp_path,
+        lambda request: httpx.Response(200, json=PAYLOAD),
+        reservations=RunReservations(make_budget(store), "generation"),
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        transport.send(BODY, **LIMITS)
+
+    assert store.paid_calls("run")[0].status == "reserved"
+    assert math.isclose(store.run_spent("run"), ESTIMATE, abs_tol=1e-12)

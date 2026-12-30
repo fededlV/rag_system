@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 import httpx
 
-from rag_system.domain.errors import CostLedgerError, GenerationError
+from rag_system.domain.errors import GenerationError
 from rag_system.domain.models import TokenUsage
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cost_guard import CostGuard
@@ -63,7 +63,7 @@ class _Billing:
         self._usage = TokenUsage(input_tokens=0, output_tokens=0)
         self._cost_usd = 0.0
         self._estimated = False
-        self._ledger_failed = False
+        self._unrecorded = False
 
     def reserve(self, estimated_cost_usd: float) -> None:
         if self._reservations is not None and self._reservation_id is None:
@@ -72,17 +72,16 @@ class _Billing:
             )
 
     def record(self, usage: TokenUsage, *, estimated: bool) -> tuple[float, float]:
-        try:
-            cost_usd, spent_usd = self._guard.record_usage(self._model, usage, estimated=estimated)
-        except CostLedgerError:
-            self._ledger_failed = True
-            raise
+        # An error or an interruption here leaves a paid call without its cost.
+        self._unrecorded = True
+        cost_usd, spent_usd = self._guard.record_usage(self._model, usage, estimated=estimated)
+        self._unrecorded = False
         self._usage, self._cost_usd, self._estimated = usage, cost_usd, estimated
         return cost_usd, spent_usd
 
     def close(self) -> None:
         # A cost that the ledger could not record stays reserved, so it still counts.
-        if self._reservations is None or self._reservation_id is None or self._ledger_failed:
+        if self._reservations is None or self._reservation_id is None or self._unrecorded:
             return
         self._reservations.settle(
             self._reservation_id,
