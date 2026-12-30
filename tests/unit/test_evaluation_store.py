@@ -79,17 +79,30 @@ def write_foreign(path: Path, kind: str) -> None:
     with closing(sqlite3.connect(path)) as connection:
         if kind == "tables of another application":
             connection.execute("CREATE TABLE response_cache (cache_key TEXT)")
+        elif kind == "another application with the same version":
+            connection.execute("CREATE TABLE runs (run_id TEXT)")
+            connection.execute("PRAGMA user_version = 1")
+        elif kind == "empty file of another application":
+            connection.execute("PRAGMA application_id = 7")
         else:
             connection.execute("PRAGMA user_version = 2")
         connection.commit()
 
 
 @pytest.mark.parametrize(
-    "kind", ["not a database", "tables of another application", "another version"]
+    "kind",
+    [
+        "not a database",
+        "tables of another application",
+        "another application with the same version",
+        "empty file of another application",
+        "another version",
+    ],
 )
 def test_foreign_file_is_rejected_and_not_modified(tmp_path: Path, kind: str) -> None:
     store = make_store(tmp_path)
     write_foreign(store.path, kind)
+    store.path.chmod(0o640)
     before = store.path.read_bytes()
 
     with pytest.raises(EvaluationStoreError, match=r"eval\.sqlite3"):
@@ -98,6 +111,7 @@ def test_foreign_file_is_rejected_and_not_modified(tmp_path: Path, kind: str) ->
         store.get_run("any")
 
     assert store.path.read_bytes() == before
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o640
 
 
 def test_unusable_path_is_a_store_error(tmp_path: Path) -> None:

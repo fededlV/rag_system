@@ -123,10 +123,12 @@ def test_writer_killed_during_a_transaction_is_rolled_back(store: EvaluationStor
     assert not journal.exists()
 
 
-def test_interrupted_file_of_another_program_is_not_changed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [0, 1])
+def test_interrupted_file_of_another_program_is_not_changed(tmp_path: Path, version: int) -> None:
     path = tmp_path / "other.sqlite3"
     with closing(sqlite3.connect(path)) as connection:
         connection.executescript("CREATE TABLE runs (status TEXT); INSERT INTO runs VALUES ('x');")
+        connection.execute(f"PRAGMA user_version = {version}")
     subprocess.run(  # noqa: S603 - a fixed command
         [sys.executable, "-c", _KILLED_WRITER, str(path)], check=False
     )

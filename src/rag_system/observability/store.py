@@ -20,9 +20,12 @@ from rag_system.domain.errors import EvaluationStoreError
 from rag_system.domain.models import TokenUsage
 
 SCHEMA_VERSION = 1
-# The header of a SQLite file, and the place of `user_version` in it.
+# "RAGE". A version number is common, so it does not identify the files of this project.
+APPLICATION_ID = 0x52414745
+# The header of a SQLite file, and the places of both numbers in it.
 _HEADER_BYTES = 100
 _VERSION_FIELD = slice(60, 64)
+_APPLICATION_FIELD = slice(68, 72)
 
 type CallKind = Literal["generation", "judge"]
 type ScoreSource = Literal["judge", "deterministic"]
@@ -439,7 +442,8 @@ class EvaluationStore:
                 connection.execute("PRAGMA foreign_keys = ON")
                 if empty:
                     connection.executescript(
-                        f"BEGIN; {_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+                        f"BEGIN; {_SCHEMA} PRAGMA application_id = {APPLICATION_ID};"
+                        f" PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
                     )
                 with connection:
                     yield connection
@@ -460,11 +464,12 @@ class EvaluationStore:
         """Return whether the database is empty, or fail if it belongs to something else."""
         self._recover()
         with closing(self._open_read_only()) as connection:
+            application = connection.execute("PRAGMA application_id").fetchone()[0]
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             objects = connection.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]
-        if version == 0 and objects == 0:
+        if application == 0 and version == 0 and objects == 0:
             return True
-        if version != SCHEMA_VERSION:
+        if application != APPLICATION_ID or version != SCHEMA_VERSION:
             raise EvaluationStoreError(
                 f"{self._path}: not an evaluation store with schema version {SCHEMA_VERSION}"
             )
@@ -481,6 +486,7 @@ class EvaluationStore:
             header = file.read(_HEADER_BYTES)
         if (
             header.startswith(b"SQLite format 3\x00")
+            and int.from_bytes(header[_APPLICATION_FIELD], "big") == APPLICATION_ID
             and int.from_bytes(header[_VERSION_FIELD], "big") == SCHEMA_VERSION
         ):
             with closing(sqlite3.connect(self._path)) as connection:
