@@ -26,10 +26,10 @@
 - **Risk Tier:** `high (generation/anthropic_client.py, cost control)`
 - **Target Modules / Files:** `src/rag_system/generation/anthropic_transport.py`, `src/rag_system/generation/anthropic_client.py`, `tests/unit/test_anthropic_transport.py`
 - **Acceptance Criteria:**
-  - [ ] RED: transport tests fail for a generic body, its token estimate, and the ledger entry.
-  - [ ] GREEN: they pass, and the existing client tests pass with unchanged assertions.
+  - [x] RED: transport tests fail for a generic body, its token estimate, and the ledger entry.
+  - [x] GREEN: they pass, and the existing client tests pass with unchanged assertions.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Supplied estimates, cache-write prices, call limit, and token count
 - **Covers Spec IDs:** `S2.1`, `S2.2`, `S2.4`

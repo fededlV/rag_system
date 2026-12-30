@@ -142,3 +142,13 @@ def test_retry_and_circuit_breaker_apply_to_a_generic_body(tmp_path: Path) -> No
     assert statuses == []
     assert delays == [1.0, 1.0]
     assert len(ledger(tmp_path)) == 1
+
+
+def test_only_the_transport_names_the_messages_endpoint() -> None:
+    users = [
+        path.name
+        for path in (ROOT / "src").rglob("*.py")
+        if "/v1/messages" in path.read_text(encoding="utf-8")
+    ]
+
+    assert users == ["anthropic_transport.py"]
