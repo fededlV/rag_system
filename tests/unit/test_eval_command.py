@@ -122,6 +122,12 @@ def test_confirmed_run_completes(api: FakeAnthropic, system: str) -> None:
     assert (run.identity.system, run.identity.split) == (system, "calibration")
     assert (run.identity.case_selection, run.identity.judge) == ("all", "routine")
     assert not Path(".rag/response_cache.sqlite3").exists()
+    retrieval = {
+        (case.recall is None, case.retrieval_ms is None)
+        for case in EvaluationStore(STORE).case_results(run.run_id)
+        if case.expected_behavior == "answer"
+    }
+    assert retrieval == {(system == "baseline", system == "baseline")}
 
 
 def test_final_judge_adds_the_second_model(api: FakeAnthropic) -> None:
@@ -267,6 +273,13 @@ def test_run_cap_stops_the_run_and_keeps_its_cases(
     run = EvaluationStore(STORE).get_run(run_id)
     assert run is not None
     assert run.status == "stopped_budget"
+    summary = json.loads(result.stdout)
+    assert (summary["run_id"], summary["status"]) == (run_id, "stopped_budget")
+    assert summary["case_count"] == len(api.generations)
+    assert summary["spent_usd"] > 0
+
+    plan = json.loads(run_eval("--resume", run_id, "--json").stdout)
+    assert plan["run_spent_usd"] == summary["spent_usd"]
     assert len(EvaluationStore(STORE).case_results(run_id)) == len(api.generations) > 0
 
 
@@ -340,6 +353,7 @@ def test_accepted_citation_outside_the_context_exits_1(api: FakeAnthropic) -> No
     api.statuses = [502]
     first = paid("--system", "rag", "--judge", "none")
     assert first.exit_code == 1
+    assert f"--resume {json.loads(first.stdout)['run_id']}" in first.stderr
     run_id = json.loads(first.stdout)["run_id"]
     store = EvaluationStore(STORE)
     case = next(item for item in store.case_results(run_id) if item.citation_count)

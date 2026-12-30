@@ -1,5 +1,6 @@
 """Traces that `rag ask` stores (S5.5 and S6.4 of 06-evaluation-suite)."""
 
+import json
 import re
 from pathlib import Path
 
@@ -137,3 +138,16 @@ def test_store_holds_no_text_of_the_request(workdir: Path, monkeypatch: pytest.M
     content = STORE.read_bytes()
     for marker in (b"sentinel-41c", b"sentinel-chunk-77", b"Grounded answer", b"Carllm", b"sk-ant"):
         assert marker not in content
+
+
+def test_answer_is_printed_before_its_trace_is_stored(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_ask(workdir, monkeypatch)
+
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(EvaluationStore, "save_trace", interrupt)
+
+    assert json.loads(ask("--json").stdout)["abstained"] is False

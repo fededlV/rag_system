@@ -6,7 +6,7 @@ import json
 import secrets
 import shutil
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
@@ -15,7 +15,7 @@ import typer
 
 from rag_system.cli.eval_systems import DATASET, Clients, PaidClients, open_system
 from rag_system.config import Settings
-from rag_system.domain.errors import PricingError
+from rag_system.domain.errors import EvaluationStoreError, PricingError
 from rag_system.evaluation.dataset import DatasetError, Split, load_dataset
 from rag_system.evaluation.generation_metrics import MetricScorer
 from rag_system.evaluation.plan import (
@@ -28,9 +28,9 @@ from rag_system.evaluation.run_budget import RunBudget
 from rag_system.evaluation.runner import EvaluationRunner
 from rag_system.evaluation.selection import CaseSelection, check_selection, select_cases
 from rag_system.observability.store import (
+    CaseResult,
     EvaluationStore,
     RunIdentity,
-    RunStatus,
     StoredRun,
 )
 from rag_system.resilience.cost_guard import CostGuard
@@ -87,7 +87,8 @@ def run_command(options: EvalOptions, settings: Settings, clients: Clients) -> N
     guard = clients.cost_guard(settings, pricing)
 
     if not options.confirm_paid:
-        _print_plan(plan, settings, pricing, guard, json_output=options.json_output)
+        run_spent = store.run_spent(stored.run_id) if stored is not None else None
+        _print_plan(plan, settings, pricing, guard, run_spent, json_output=options.json_output)
         raise InvalidEvaluationError("nothing was sent; add --confirm-paid to run it")
 
     api_key = _require_api_key(settings)
@@ -113,8 +114,16 @@ def run_command(options: EvalOptions, settings: Settings, clients: Clients) -> N
             scorers=scorers,
             budget=budget,
         )
-        status = runner.run(plan.cases)
-    _report_end(store, run_id, status, budget, json_output=options.json_output)
+        try:
+            runner.run(plan.cases)
+        except EvaluationStoreError:
+            raise
+        except Exception:
+            # The cases before the error are stored and paid.
+            _print_summary(store, run_id, budget, json_output=options.json_output)
+            raise
+    _print_summary(store, run_id, budget, json_output=options.json_output)
+    _check_results(store, run_id)
 
 
 def _load_pricing(settings: Settings) -> PricingTable:
@@ -225,6 +234,7 @@ def _print_plan(
     settings: Settings,
     pricing: PricingTable,
     guard: CostGuard,
+    run_spent: float | None,
     *,
     json_output: bool,
 ) -> None:
@@ -242,40 +252,52 @@ def _print_plan(
         "max_cost_per_call_usd": settings.evaluation.max_cost_per_call_usd,
         "max_run_cost_usd": settings.evaluation.max_run_cost_usd,
         "budget_remaining_usd": round(guard.budget_summary().remaining_usd, 6),
-        "estimate_source": "constant upper limits, not a token count",
+        "estimate_source": (
+            "constant upper limits for every selected case, not a token count; "
+            "excludes retries, and includes cases already stored"
+        ),
     }
+    if run_spent is not None:
+        values["run_spent_usd"] = round(run_spent, 6)
     if json_output:
         typer.echo(json.dumps(values, allow_nan=False))
     else:
         typer.echo("\n".join(f"{name}={value}" for name, value in values.items()))
 
 
-def _report_end(
-    store: EvaluationStore,
-    run_id: str,
-    status: RunStatus,
-    budget: RunBudget,
-    *,
-    json_output: bool,
+def _print_summary(
+    store: EvaluationStore, run_id: str, budget: RunBudget, *, json_output: bool
 ) -> None:
     results = store.case_results(run_id)
-    invalid = sum(item.citation_count - item.valid_citation_count for item in results)
+    run = store.get_run(run_id)
     values = {
         "run_id": run_id,
-        "status": status,
+        "status": run.status if run is not None else None,
         "case_count": len(results),
         "generation_errors": sum(item.error_type is not None for item in results),
         "judge_errors": sum(item.error_type is not None for item in store.judge_scores(run_id)),
-        "invalid_citations": invalid,
+        "invalid_citations": _count_invalid_citations(results),
         "spent_usd": round(budget.spent(), 6),
     }
     if json_output:
         typer.echo(json.dumps(values, allow_nan=False))
     else:
         typer.echo("\n".join(f"{name}={value}" for name, value in values.items()))
+
+
+def _count_invalid_citations(results: Sequence[CaseResult]) -> int:
+    return sum(item.citation_count - item.valid_citation_count for item in results)
+
+
+def _check_results(store: EvaluationStore, run_id: str) -> None:
+    run = store.get_run(run_id)
+    problems = []
+    invalid = _count_invalid_citations(store.case_results(run_id))
     if invalid:
-        raise FailedEvaluationError(f"{invalid} citation(s) are outside the supplied context")
-    if status != "completed":
-        raise FailedEvaluationError(
+        problems.append(f"{invalid} citation(s) are outside the supplied context")
+    if run is None or run.status != "completed":
+        problems.append(
             f"the run has cases with errors; use `rag eval --resume {run_id} --confirm-paid`"
         )
+    if problems:
+        raise FailedEvaluationError("; ".join(problems))

@@ -965,11 +965,11 @@ def ask_question(
         if client is not None:
             client.close()
 
-    _save_trace(settings, _answer_trace(result, cleaned))
     if json_output:
         typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
     else:
         typer.echo(_format_answer(result, settings.budget.warn_threshold_ratio))
+    _save_trace(settings, _answer_trace(result, cleaned))
 
 
 def _answer_trace(result: AnswerResult, question: str) -> Trace:
