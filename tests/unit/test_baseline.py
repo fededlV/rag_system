@@ -240,3 +240,15 @@ def test_blocked_question_is_not_sent(tmp_path: Path) -> None:
 def test_corpus_without_documents_for_a_role_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(CorpusError, match="viewer"):
         make_baseline(tmp_path, FakeApi(), documents=DOCUMENTS[1:3])
+
+
+def test_plain_string_is_not_a_role(tmp_path: Path) -> None:
+    # A `Role` is also a string, so the mapping of documents would accept its value.
+    api = FakeApi()
+    baseline = make_baseline(tmp_path, api)
+
+    with pytest.raises(TypeError):
+        baseline.documents("admin")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        baseline.answer("What?", "admin", prefix_tokens=TOKENS)  # type: ignore[arg-type]
+    assert api.bodies == []
