@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (cost control, untrusted content, telemetry)`
 - **Target Modules / Files:** `src/rag_system/evaluation/judge.py`, `src/rag_system/evaluation/judge_schema.py`, `tests/unit/test_judge.py`, `tests/unit/test_judge_schema.py`, `tests/contract/test_deepeval_isolation.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the request body, each schema and removed keyword, the lazy import, and any connection attempt.
-  - [ ] GREEN: they pass with a fake transport.
+  - [x] RED: tests fail for the request body, each schema and removed keyword, the lazy import, and any connection attempt.
+  - [x] GREEN: they pass with a fake transport.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7b`: Metrics and judge failures
 - **Covers Spec IDs:** `S4.2`, `S4.3`, `S4.4`, `S4.5`
