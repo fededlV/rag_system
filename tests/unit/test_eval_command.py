@@ -133,6 +133,28 @@ def test_final_judge_adds_the_second_model(api: FakeAnthropic) -> None:
     assert models.count("claude-sonnet-5-6") == 2
 
 
+@pytest.mark.parametrize(("system", "generation_seconds"), [("rag", 30.0), ("baseline", 120.0)])
+def test_each_kind_of_call_has_its_timeout(
+    api: FakeAnthropic, monkeypatch: pytest.MonkeyPatch, system: str, generation_seconds: float
+) -> None:
+    timeouts: dict[str, set[float]] = {"generation": set(), "judge": set()}
+
+    def handle(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        generations, judgements = len(api.generations), len(api.judgements)
+        status, body = api.respond(request.url.path, request.read())
+        seconds = request.extensions["timeout"]["read"]
+        if len(api.generations) > generations:
+            timeouts["generation"].add(seconds)
+        elif len(api.judgements) > judgements:
+            timeouts["judge"].add(seconds)
+        return httpx.Response(status, json=body)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+
+    assert paid("--system", system).exit_code == 0
+    assert timeouts == {"generation": {generation_seconds}, "judge": {120.0}}
+
+
 def test_judge_none_makes_no_judge_call(api: FakeAnthropic) -> None:
     assert paid("--system", "rag", "--judge", "none").exit_code == 0
     assert api.judgements == []
