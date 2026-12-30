@@ -40,6 +40,11 @@
   - `rag eval` without `--confirm-paid` on the real dataset: exit `2`, nothing sent. Upper estimates of the pilot with the final judge: `$0.77` (baseline) and `$1.93` (RAG). They are upper limits by design; the run cap is what bounds the spend.
   - Finding: a `budget.max_budget_usd` lower than the caps of `evaluation.*` is an invalid configuration for every command. `README.md` documents it.
 
+- **Audit round 1 (Claude, 2026-12-30): `FAIL`**, only because `S8.2` to `S8.4` need the paid runs. The security part is `PASS`, the other criteria are met, and there is no Blocking defect in `T1` to `T11`. All NonBlocking findings are fixed:
+  - A process killed during a transaction made the store unusable, so `--resume` could not continue a paid run. It was reproduced with a killed writer and fixed: the store rolls the transaction back, and only in a file that is its own.
+  - `FullCorpusBaseline` rejects a plain string as a role, the exit code for an accepted citation outside the context has a test, and `README.md` names the right cap for each call.
+  - `make lint`, `make scan`, and `make e2e` (34 passed) ran on the fixed code, with 1299 unit and contract tests and 99% coverage of the changed lines.
+
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
@@ -66,6 +71,8 @@
 | challenge-r4 | claude | sonnet | 045c67cc-fdcf-4726-9329-d55ff2ac5738 | - | 2026-12-30 |
 | audit-r1-security | claude | opus | c822a98a-1167-4055-a54b-3fe890feaded | - | 2026-12-30 |
 | audit-r1 | claude | opus | 8a86bb95-9135-4ca0-86ad-2f1ba5609702 | - | 2026-12-30 |
+| audit-r2-security | claude | opus | bf0c8943-e2b7-4a4b-8d70-4d55829a0ceb | - | 2026-12-30 |
+| audit-r2 | claude | opus | b310a764-07a3-4490-9b14-3599035f760a | - | 2026-12-30 |
 
 ---
 
@@ -79,6 +86,8 @@
 | challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | audit-r1-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | - |
+| audit-r2-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 
 ---
 
