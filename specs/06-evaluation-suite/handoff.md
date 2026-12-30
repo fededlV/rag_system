@@ -45,6 +45,10 @@
   - `FullCorpusBaseline` rejects a plain string as a role, the exit code for an accepted citation outside the context has a test, and `README.md` names the right cap for each call.
   - `make lint`, `make scan`, and `make e2e` (34 passed) ran on the fixed code, with 1299 unit and contract tests and 99% coverage of the changed lines.
 
+- **Audit round 2 (Claude, 2026-12-30): `FAIL`** (1 Blocking, 2 NonBlocking). The security part is `PASS`. All findings are fixed:
+  - Blocking (`S5.1`): a SQLite file of another application with `user_version` 1 was accepted and its header and mode were changed. Three tests reproduced it. The store now sets `PRAGMA application_id` and requires it before any change, also to roll back a journal.
+  - NonBlocking: a test asserts the timeout of each kind of call, and the output of `make test-diff`, `make scan`, and `make e2e` on the audited commit goes to the audit as evidence.
+
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
@@ -79,6 +83,8 @@
 | audit-r1 | claude | opus | 8a86bb95-9135-4ca0-86ad-2f1ba5609702 | - | 2026-12-30 |
 | audit-r2-security | claude | opus | bf0c8943-e2b7-4a4b-8d70-4d55829a0ceb | - | 2026-12-30 |
 | audit-r2 | claude | opus | b310a764-07a3-4490-9b14-3599035f760a | - | 2026-12-30 |
+| audit-r3-security | claude | opus | d90b9bdf-d8eb-4edd-897b-5be45064f777 | - | 2026-12-30 |
+| audit-r3 | claude | opus | 9caad07f-4b41-432c-a006-efc7017418b4 | - | 2026-12-30 |
 
 ---
 
@@ -94,6 +100,8 @@
 | audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | - |
 | audit-r2-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
+| audit-r3-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 
 ---
 
