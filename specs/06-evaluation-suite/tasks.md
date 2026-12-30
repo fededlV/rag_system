@@ -134,10 +134,10 @@
 - **Risk Tier:** `high (RBAC)`
 - **Target Modules / Files:** `src/rag_system/evaluation/selection.py`, `src/rag_system/evaluation/guard.py`, `evals/final_subset.json`, `tests/unit/test_eval_guard.py`, `tests/contract/test_eval_selection.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the pilot and final cases, and for an unauthorized chunk, document, and gold document.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for the pilot and final cases, and for an unauthorized chunk, document, and gold document.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8b`: Evaluation runner with resume
 - **Covers Spec IDs:** `S4.3`, `S5.4`, `S6.1`, `S6.3`, `S1.5`
