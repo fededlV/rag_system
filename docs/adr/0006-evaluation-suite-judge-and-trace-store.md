@@ -17,7 +17,7 @@ Phase 6 must score generated answers, compare RAG with a baseline that receives 
 
 ## Alternatives Considered
 
-1. **DeepEval in an isolated group (chosen):** known metrics that reviewers recognize, at the price of a large development tree and an older `huggingface-hub` and `rich` in the lock file.
+1. **DeepEval in an isolated group (chosen):** known metrics that reviewers recognize, at the price of a large development tree and older versions of `huggingface-hub`, `rich`, and `click` in the lock file.
 2. **Own implementation of the three metrics:** about six prompts and no new dependency, but the project would have to justify and maintain its own metric definitions. It is the fallback if DeepEval becomes a burden.
 3. **The Anthropic model class of DeepEval:** less code, but its calls would bypass the cost guard and the ledger.
 4. **Storing answers and judge reasons:** easier to debug, but it would write compensation data to disk. A case can be reproduced with `rag ask`.

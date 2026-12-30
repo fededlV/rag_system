@@ -32,7 +32,7 @@
 - **Status:** `[x] done`
 
 ### `T3`: Supplied estimates, cache-write prices, call limit, and token count
-- **Covers Spec IDs:** `S2.1`, `S2.2`, `S2.4`
+- **Covers Spec IDs:** `S2.1`, `S2.2`, `S2.4`, `S1.5`
 - **Dependencies:** `T2`
 - **Route:** `worker`
 - **Risk Tier:** `high (cost control)`
@@ -92,7 +92,7 @@
 - **Status:** `[ ] pending`
 
 ### `T6`: Baseline without retrieval
-- **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`
+- **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`, `S1.5`
 - **Dependencies:** `T3`, `T5a`
 - **Route:** `worker`
 - **Risk Tier:** `high (RBAC, untrusted content, cost control)`
@@ -104,7 +104,7 @@
 - **Status:** `[ ] pending`
 
 ### `T7a`: Judge adapter, schemas, and DeepEval isolation
-- **Covers Spec IDs:** `S1.1`, `S1.2`, `S4.1`
+- **Covers Spec IDs:** `S1.1`, `S1.2`, `S4.1`, `S1.5`
 - **Dependencies:** `T3`
 - **Route:** `worker`
 - **Risk Tier:** `high (cost control, untrusted content, telemetry)`
@@ -140,7 +140,7 @@
 - **Status:** `[ ] pending`
 
 ### `T8b`: Evaluation runner with resume
-- **Covers Spec IDs:** `S4.3`, `S5.4`, `S6.1`, `S6.3`
+- **Covers Spec IDs:** `S4.3`, `S5.4`, `S6.1`, `S6.3`, `S1.5`
 - **Dependencies:** `T4b`, `T7b`, `T8a`
 - **Route:** `worker`
 - **Risk Tier:** `high (RBAC, cost control)`

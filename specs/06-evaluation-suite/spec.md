@@ -7,6 +7,7 @@
 - **Status:** `Approved`
 - **Approved By:** `Federico de la Vega`
 - **Approval Date:** `2026-12-30`
+- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30
 - **Review Gate:** `auto`
 - **Baseline Commit:** `9838974b1befaf8125dd532421c0b5d6ee5d63d2`
 - **Created:** `2026-12-30`
@@ -29,7 +30,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - `A4` **(Cache writes are underestimated):** `CostGuard.check_budget` prices all estimated input at the base rate, but a cache write costs 1.25 times that rate.
 - `A5` **(Outdated price):** `configs/pricing.yaml` lists cache reads of `claude-sonnet-5-6` at `$0.20` per MTok. The official pricing page lists `$0.10`. The other prices used in this phase match.
 - `A6` **(DeepEval 4.3.7, inspected and probed with a fake judge and blocked network):**
-  1. `docs/ARCHITECTURE.md` section 3 already selects DeepEval. It resolves with the current dependencies, `pip-audit --strict` reports no known vulnerability, and a virtual environment with it uses 119 MB. It moves two locked transitive packages back: `huggingface-hub` (`2.8.0` to `1.16.1`) and `rich` (`15.0.0` to `14.3.4`).
+  1. `docs/ARCHITECTURE.md` section 3 already selects DeepEval. It resolves with the current dependencies, `pip-audit --strict` reports no known vulnerability, and a virtual environment with it uses 119 MB. It moves three locked transitive packages back: `huggingface-hub` (`2.8.0` to `1.16.1`), `rich` (`15.0.0` to `14.3.4`), and `click` (`8.5.1` to `8.3.3`).
   2. It sends usage events to PostHog by default. With `DEEPEVAL_TELEMETRY_OPT_OUT=1` set before the import, the probe recorded no connection attempt from Python sockets.
   3. It registers a `pytest` plugin that loads in every test run unless it is disabled with `-p no:deepeval`.
   4. With `include_reason=False`, `async_mode=False`, and fixed `evaluation_steps`, one case needs 6 judge calls: `Faithfulness` 3, `Answer Relevancy` 2, and `GEval` 1.
@@ -45,11 +46,11 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S1.1` (DeepEval isolation):**
   - **Given:** `pyproject.toml`.
   - **When:** the project is installed and its wheel is built.
-  - **Then:** `deepeval>=4.3.7,<4.4` is only in the dependency group `eval`; `tool.uv.default-groups` is `["dev", "eval"]`, so CI tests the adapter; the wheel metadata does not mention `deepeval`; `pytest` runs with `-p no:deepeval`. Only `evaluation/judge.py` imports `deepeval`, inside a function, and other modules get the DeepEval classes from it: a test that imports `rag_system.cli.main` in a new process finds no `deepeval` module loaded.
+  - **Then:** `deepeval>=4.3.7,<4.4` is only in the dependency group `eval`; `tool.uv.default-groups` is `["dev", "eval"]`, so CI tests the adapter; `Requires-Dist` in the wheel metadata does not list `deepeval`; `pytest` runs with `-p no:deepeval`. Only `evaluation/judge.py` imports `deepeval`, inside a function, and other modules get the DeepEval classes from it: a test that imports `rag_system.cli.main` in a new process finds no `deepeval` module loaded.
 - **`S1.2` (no third-party telemetry):**
-  - **Given:** an environment that enables DeepEval telemetry or defines `CONFIDENT_API_KEY`.
+  - **Given:** an environment that enables DeepEval telemetry or defines `CONFIDENT_API_KEY`, and a legacy key file `.deepeval/.deepeval` that holds that key and an evaluation mode.
   - **When:** `evaluation/judge.py` loads DeepEval and scores a case with a fake judge in a new process.
-  - **Then:** before the import it sets `DEEPEVAL_TELEMETRY_OPT_OUT=1`, `DEEPEVAL_DISABLE_DOTENV=1`, and `DEEPEVAL_FILE_SYSTEM=READ_ONLY`, and removes `CONFIDENT_API_KEY`. An audit hook records no `socket.connect` and no `socket.getaddrinfo` until the process exits.
+  - **Then:** before the import it sets `DEEPEVAL_TELEMETRY_OPT_OUT=1`, `DEEPEVAL_DISABLE_DOTENV=1`, `DEEPEVAL_DISABLE_LEGACY_KEYFILE=1`, and `DEEPEVAL_FILE_SYSTEM=READ_ONLY`, and removes `CONFIDENT_API_KEY`. `CONFIDENT_API_KEY` is still absent after the import. An audit hook records no `socket.connect` and no `socket.getaddrinfo` until the process exits.
 - **`S1.3` (settings):**
   - **Given:** these settings, each with a `RAG_EVALUATION__<KEY>` override:
 
@@ -73,6 +74,17 @@ Checked on 2026-12-30 against `main` (`9838974`):
   - **Given:** `configs/pricing.yaml`.
   - **When:** it is loaded.
   - **Then:** `cache_read_per_mtok` of `claude-sonnet-5-6` is `0.10`, and a test compares every price of both models with literal values.
+
+- **`S1.5` (limits by call type):**
+  - **Given:** the three types of paid calls of `rag eval`.
+  - **When:** each request is sent.
+  - **Then:** these limits apply:
+
+    | Call | Cap for each call | Timeout | `max_tokens` |
+    | :--- | :--- | :--- | :--- |
+    | RAG generation | `budget.max_cost_per_query_usd` | `generation.timeout_seconds` | `generation.max_output_tokens` |
+    | Baseline generation | `evaluation.max_cost_per_call_usd` | `evaluation.timeout_seconds` | `generation.max_output_tokens` |
+    | Judge | `evaluation.max_cost_per_call_usd` | `evaluation.timeout_seconds` | `evaluation.judge_max_output_tokens` |
 
 ### `S2`: Shared transport and cost control
 
@@ -117,17 +129,17 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S4.1` (adapter):**
   - **Given:** `AnthropicJudge`, an implementation of `DeepEvalBaseLLM` over `AnthropicTransport`.
   - **When:** DeepEval asks for a response with a Pydantic schema.
-  - **Then:** the request has `output_config.format` with a JSON schema and `output_config.effort`, and has no `temperature`, `thinking`, or `citations`. The schema transformation sets `additionalProperties: false` on each object, makes every property required, and removes `title`, `default`, and every numeric, length, or array-size limit. A contract test covers every schema that the three metrics use, and fails on a keyword outside an explicit allowlist. The response is validated with the Pydantic class.
+  - **Then:** the request has `output_config.format` with a JSON schema and `output_config.effort`, and has no `temperature`, `thinking`, or `citations`. The schema transformation sets `additionalProperties: false` on each object, makes every property required, and removes `title`, `default`, and every numeric, length, or array-size limit. A contract test covers every schema that the three metrics use, and fails on a keyword outside an explicit allowlist. The response is validated with the Pydantic class. A request without a schema raises an error before any call, and the adapter never raises `TypeError`, because DeepEval would then repeat the call without the schema.
 - **`S4.2` (metrics):**
   - **Given:** a case with `expected_behavior == "answer"` that the system answered.
   - **When:** it is scored.
-  - **Then:** a RAG answer gets `faithfulness` (with `penalize_ambiguous_claims=True`, against the exact chunks sent to the model), `answer_relevancy`, and `answer_correctness` (`GEval` with fixed `evaluation_steps` against `expected_answer`), in 6 calls for each judge. A baseline answer gets `answer_relevancy` and `answer_correctness` from the routine judge, in 3 calls, and only `answer_correctness` from the final judge, in 1 call, to limit the cost of Sonnet. Baseline faithfulness is not measured, because a truth extraction over the whole corpus would not be comparable, and the report prints `n/a (not measured)`. Scores are in `0.0..1.0`.
+  - **Then:** a RAG answer gets `faithfulness` (with `penalize_ambiguous_claims=True` and `eval_mode="llm"`, against the exact chunks sent to the model), `answer_relevancy` (with `eval_mode="llm"`), and `answer_correctness` (`GEval` with fixed `evaluation_steps` against `expected_answer`), in 6 calls for each judge. A baseline answer gets `answer_relevancy` and `answer_correctness` from the routine judge, in 3 calls, and only `answer_correctness` from the final judge, in 1 call, to limit the cost of Sonnet. Baseline faithfulness is not measured, because a truth extraction over the whole corpus would not be comparable, and the report prints `n/a (not measured)`. Scores are in `0.0..1.0`.
 - **`S4.3` (no paid judging of abstentions):**
   - **Given:** a case where the system abstained or the dataset expects an abstention.
   - **When:** it is scored.
   - **Then:** The judge is not called. A false abstention gets `answer_correctness = 0.0` with the source `deterministic`, and no value for the other two metrics. The report shows correctness over all answer cases and over answered cases only.
 - **`S4.4` (judge failures are never scores):**
-  - **Given:** a judge call that ends in `refusal`, `max_tokens`, `schema_enforcement_failed`, invalid JSON, an empty list of truths, claims, verdicts, or statements, a score outside its range, or a `GenerationError`.
+  - **Given:** a judge call that ends in `refusal`, `max_tokens`, `schema_enforcement_failed`, invalid JSON, an empty list of truths, claims, verdicts, or statements, a number of verdicts different from the number of claims or statements, a score outside its range, or a `GenerationError`.
   - **When:** the metric is stored.
   - **Then:** its score is null with a static `error_type`, and it does not enter any mean. Each mean is printed with `scored/eligible`. If a metric has fewer than 90% of its eligible cases scored, the report marks it `INCOMPLETE` and does not compare it with a threshold. The errors listed in `S6.3` stop the run instead.
 - **`S4.5` (judges):**
@@ -138,7 +150,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 ### `S5`: SQLite store
 
 - **`S5.1` (creation):**
-  - **Given:** `EvaluationStore` in `observability/store.py`, with tables for runs, paid calls, case results, judge scores, and traces.
+  - **Given:** `EvaluationStore` in `observability/store.py`, with tables for runs, paid calls, case results, judge scores, and traces. A paid call has its kind (`generation` or `judge`), model, case ID, role, token counts, cost, and status.
   - **When:** it is first used for writing.
   - **Then:** it creates the file with mode `0600` and its parent directory, sets `PRAGMA user_version = 1`, enables foreign keys, and uses parameterized statements. It initializes an existing file only if `user_version` is `0` and `sqlite_master` is empty. A file with another version, with tables of another application, or that is not a database raises `EvaluationStoreError`, and its bytes do not change.
 - **`S5.2` (content rule):**
@@ -148,11 +160,11 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S5.3` (run identity):**
   - **Given:** a run.
   - **When:** it starts.
-  - **Then:** Its row holds the run ID, UTC start time, system, split, case selection, SHA-256 of the ordered selected case IDs, generation and judge models, prompt version and SHA-256, dataset SHA-256, corpus SHA-256, `index_state_hash` (null for the baseline), retrieval settings, the prefix token count of the four roles (null for RAG), pricing SHA-256, DeepEval version, Git commit, and a flag for uncommitted changes. Its status is `running`, `completed`, `stopped_budget`, or `failed`.
+  - **Then:** Its row holds the run ID, UTC start time, system, split, case selection, SHA-256 of the ordered selected case IDs, generation and judge models, both output limits, judge effort, SHA-256 of the judge `evaluation_steps`, prompt version and SHA-256, dataset SHA-256, corpus SHA-256, `index_state_hash` (null for the baseline), retrieval settings, the prefix token count of the four roles (null for RAG), pricing SHA-256, DeepEval version, Git commit, and a flag for uncommitted changes. Its status is `running`, `completed`, `completed_with_errors`, `stopped_budget`, or `failed`.
 - **`S5.4` (durability and resume):**
   - **Given:** a run that stopped after `N` cases.
   - **When:** `rag eval --resume <run_id> --confirm-paid` runs.
-  - **Then:** each case was committed in one transaction right after it finished. The successful cases are not generated or judged again. Cases that did not finish, and cases stored with a generation error, run again from their start, and the new result replaces the stored error. All earlier spend stays in the ledger and in `R` (`S2.3`). The system, split, case selection, and judge come from the stored run. If one of those options is given with another value, or any other identity field of `S5.3` except the run ID, start time, and Git fields is different, it exits `2` with the names of the different fields and makes no paid call. A `completed` or unknown run also exits `2`.
+  - **Then:** each case was committed in one transaction right after it finished. The successful cases are not generated or judged again. Cases that did not finish, and cases stored with a generation error, run again from their start, and the new result replaces the stored error. A case with a failed judge metric runs again from its start as well, because its answer was not stored. All earlier spend stays in the ledger and in `R` (`S2.3`). The system, split, case selection, and judge come from the stored run. If one of those options is given with another value, or any other identity field of `S5.3` except the run ID, start time, and Git fields is different, it exits `2` with the names of the different fields and makes no paid call. A `completed` or unknown run also exits `2`.
 - **`S5.5` (failure policy):**
   - **Given:** a store that cannot be written.
   - **When:** `rag eval` starts.
@@ -163,9 +175,9 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S6.1` (`rag eval`):**
   - **Given:** `rag eval --system rag|baseline [--split calibration|report] [--cases all|pilot|final] [--judge routine|final|none] [--resume ID] [--confirm-paid] [--json]`. Without `--resume`, `--system` is required, and the other defaults are `calibration`, `all`, and `routine`. With `--resume`, these four options are optional and have no default (`S5.4`).
   - **When:** it runs without `--confirm-paid`.
-  - **Then:** it prints the number of cases, the maximum number of generation and judge calls, an upper cost estimate, the caps, and the remaining budget, makes no HTTP request to Anthropic, and exits `2`. The estimate states that the baseline input is counted from bytes at this stage.
+  - **Then:** it prints the number of cases, the maximum number of generation and judge calls, an upper cost estimate, the caps, and the remaining budget, makes no HTTP request to Anthropic, and exits `2`. The estimate states that it does not come from a token count.
   - **When:** it runs with `--confirm-paid`.
-  - **Then:** it checks, in this order, configuration, pricing, dataset, API key, ledger, store, and index or corpus, before the first paid call. It never reads or writes the response cache. Retrieval runs once for each case, and its result is passed to the answer function. Between both steps, a guard checks every chunk or document against `allowed_levels(role)` and, for `rbac_denied` cases, against `gold_doc_ids`. If one is unauthorized, the run gets the status `failed` and the command exits `1` before that case sends any request to Anthropic. The command exits `0` when the run completes, `1` for a runtime error, a stopped run, or an accepted citation outside the supplied context, and `2` for invalid arguments or configuration.
+  - **Then:** it checks, in this order, configuration, pricing, dataset, API key, ledger, store, and index or corpus, before the first paid call. It never reads or writes the response cache. Retrieval runs once for each case, and its result is passed to the answer function. Between both steps, a guard checks every chunk or document against `allowed_levels(role)` and, for `rbac_denied` cases, against `gold_doc_ids`. If one is unauthorized, the run gets the status `failed` and the command exits `1` before that case sends any request to Anthropic. The estimate is the sum over all planned calls of the maximum input of each call type (constants in code), at the cache-write rate for baseline generation, plus the maximum output, and the run cap is printed beside it. The command exits `0` when the run ends as `completed`, `1` for `completed_with_errors`, a runtime error, a stopped run, or an accepted citation outside the supplied context, and `2` for invalid arguments or configuration.
 - **`S6.2` (case selections):**
   - **Given:** `--cases`.
   - **When:** it is `pilot`.
@@ -174,11 +186,11 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S6.3` (errors during a run):**
   - **Given:** an error while a case is retrieved, generated, or judged.
   - **When:** the runner handles it.
-  - **Then:** `CircuitOpenError` (a subclass of `GenerationError`, so it is checked first), `CostLedgerError`, `VectorStoreError`, `EvaluationStoreError`, and `KeyboardInterrupt` stop the run with the status `failed`, and `BudgetExceededError` stops it with `stopped_budget`; the current case is not stored. Any other `GenerationError` during generation stores the case with a static `error_type` and its retrieval metrics, and the run continues. That case counts in the error rate, is not an abstention, and enters no judge mean. The report shows the count.
+  - **Then:** `CircuitOpenError` (a subclass of `GenerationError`, so it is checked first), `CostLedgerError`, `VectorStoreError`, `EvaluationStoreError`, and `KeyboardInterrupt` stop the run with the status `failed`, and `BudgetExceededError` stops it with `stopped_budget`; the current case is not stored. A `GenerationError` for HTTP `400`, `401`, `403`, or `404`, in generation or judging, also stops the run as `failed`. Any other `GenerationError` during generation stores the case with a static `error_type` and its retrieval metrics, and the run continues. That case counts in the error rate, is not an abstention, and enters no judge mean. The report shows the count. A run that processes all its cases and has a case or metric in error ends as `completed_with_errors`.
 - **`S6.4` (traces of `rag ask`):**
   - **Given:** `evaluation.trace_enabled`.
   - **When:** `rag ask` ends after its configuration checks.
-  - **Then:** it stores one trace with time, role, language, model, prompt version, abstained, degraded, cached, counts of chunks and citations, tokens, cost, retrieval and generation milliseconds, and error type. A cache hit has null durations for the stages that did not run.
+  - **Then:** it stores one trace with time, role, language, model, prompt version, abstained, degraded, cached, counts of chunks and citations, tokens, cost, retrieval and generation milliseconds, and error type. A `VectorStoreError`, `ModelFilesError`, `BudgetExceededError`, `CostLedgerError`, or `GenerationError` stores a trace with that error type and null values for the data that does not exist. A question rejected by a guardrail stores no trace. A cache hit has null durations for the stages that did not run.
 - **`S6.5` (`rag stats`):**
   - **Given:** stored traces.
   - **When:** `rag stats [--days N] [--json]` runs.
@@ -189,8 +201,8 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S7.1` (`rag eval-report`):**
   - **Given:** `rag eval-report --rag RUN --baseline RUN [--final-rag RUN --final-baseline RUN]`.
   - **When:** it runs.
-  - **Then:** it writes `<reports_dir>/<rag_run_id>.json` and `.md` with no network access, and two executions produce byte-identical files. It exits `2` with the reason and writes nothing if a run is unknown or not `completed`, if a run has the wrong `system` for its option, if only one `--final-*` option is given, or if the runs are not comparable:
-    - Inside each pair, both runs match in dataset, corpus, split, case selection, hash of the selected case IDs, generation model, prompt, pricing, DeepEval version, and judge models.
+  - **Then:** it writes `<reports_dir>/<rag_run_id>.json` and `.md` with no network access, and two executions produce byte-identical files. It exits `2` with the reason and writes nothing if a run is unknown, or its status is not `completed` or `completed_with_errors`, if a run has the wrong `system` for its option, if only one `--final-*` option is given, or if the runs are not comparable:
+    - Inside each pair, both runs match in dataset, corpus, split, case selection, hash of the selected case IDs, generation model, output limits, prompt, pricing, DeepEval version, judge models, judge effort, and judge steps.
     - The final pair matches the main pair in all of those fields except case selection, its hash, and judge models. It has the selection `final` and the judge option `final`, and the same routine judge model. `--final-rag` also matches `--rag` in `index_state_hash` and retrieval settings.
 - **`S7.2` (content):**
   - **Given:** a report.
@@ -229,7 +241,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 - **`S8.3` (full runs, gate 2):**
   - **Given:** explicit human approval of the projected cost.
   - **When:** prompts, judge steps, settings, and thresholds are frozen in a commit.
-  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$1.75`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
+  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. Each run uses `RAG_EVALUATION__MAX_RUN_COST_USD` set to the lower of `1.00` and `1.75` minus the spend of the phase so far (plus, on resume, the earlier spend of that run), and `handoff.md` records each value. A run that ends as `completed_with_errors` is resumed at most once. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$1.75`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
 - **`S8.4` (publication):**
   - **Given:** the measured results.
   - **When:** the phase closes.

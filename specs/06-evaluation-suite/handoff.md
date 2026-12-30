@@ -35,7 +35,7 @@
 - **Human instruction (2026-12-30):** the final audit runs with Claude, because the Gemini quota is almost used up.
 - **Round 4 (Claude, 2026-12-30): `READY`** on the approved text (6 Important, 6 Minor, no Blocking). The reviewer was Claude because of the Gemini quota.
 
-### Proposed Amendment 1 (pending human approval; needed from `T3`)
+### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
 | :--- | :--- | :--- |
