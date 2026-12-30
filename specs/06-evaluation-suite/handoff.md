@@ -60,6 +60,10 @@
   - Accepted without a change: two processes that resume the same run at the same time can pay for the same case. The run cap and the project cap still count both, and the user must confirm each one. A settlement error replaces the original error of a call, and its reservation still counts.
   - The commits after `8963c16` are not reviewed by Gentle AI, except the correction.
 
+- **Audit round 4 (`audit-r5`, Claude, 2026-12-30): `PASS`** on the code after the Gentle AI review. It replaces round 3 and needs `ai-workflow review confirm` by the human. Two NonBlocking findings are open, to fix before `T13`, because a change now makes the audit stale:
+  - Equal routine and final judge models are rejected only after the first case was paid. The default configuration is not affected.
+  - A store in a directory without search permission makes `rag stats` print a traceback, with the right exit code.
+
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
@@ -98,6 +102,8 @@
 | audit-r3 | claude | opus | 9caad07f-4b41-432c-a006-efc7017418b4 | - | 2026-12-30 |
 | audit-r4-security | claude | opus | d5bc7186-30f3-4943-8b78-ab694228690c | - | 2026-12-30 |
 | audit-r4 | claude | opus | 40080ddf-9b03-4b6a-bf43-82c0ce69b779 | - | 2026-12-30 |
+| audit-r5-security | claude | opus | 31241112-faeb-4cb0-b806-2f3c7857bc7a | - | 2026-12-30 |
+| audit-r5 | claude | opus | 6c7190af-42cd-4942-bdfe-72398ed0e39d | - | 2026-12-30 |
 
 ---
 
@@ -117,6 +123,8 @@
 | audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 | audit-r4-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r5-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r5 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
