@@ -13,18 +13,10 @@ from rag_system.evaluation.run_budget import RunBudget, RunReservations
 from rag_system.observability.store import EvaluationStore
 from rag_system.resilience.policies import RetryPolicy
 from tests.unit.test_anthropic_transport import BODY, PAYLOAD, make_transport
-from tests.unit.test_evaluation_store import IDENTITY
 
 # 100,000 cache-write tokens and 300 output tokens of Haiku.
 ESTIMATE = 0.0125 + 0.00015
 LIMITS: dict[str, Any] = {"estimated_input_tokens": 0, "estimated_cache_write_tokens": 100_000}
-
-
-@pytest.fixture
-def store(tmp_path: Path) -> EvaluationStore:
-    store = EvaluationStore(tmp_path / "eval.sqlite3")
-    store.create_run("run", IDENTITY, git_commit=None, git_dirty=False)
-    return store
 
 
 def make_budget(store: EvaluationStore, cap: float = 1.0) -> RunBudget:
