@@ -16,6 +16,7 @@ from typing import Annotated, NoReturn, cast
 import httpx
 import typer
 
+from rag_system.cli import stats
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
     BudgetExceededError,
@@ -52,7 +53,7 @@ from rag_system.resilience.cache import (
 )
 from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
-from rag_system.resilience.pricing import load_pricing
+from rag_system.resilience.pricing import PricingTable, load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
 from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
@@ -64,6 +65,7 @@ REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 16, 0)
 _EMBEDDER_KEYS = ("e5-small", "bge-m3")
 _DOWNLOAD_CHOICES = (*model_files.ALL_MODEL_KEYS, "all")
+MAXIMUM_DAYS = 36_500
 START_COMMAND = "docker compose up -d --wait"
 LOGS_COMMAND = "docker compose logs qdrant"
 
@@ -590,13 +592,7 @@ def budget_status(
     except PricingError as error:
         _fail_invalid(f"Pricing: {error}")
 
-    cost_guard = CostGuard(
-        pricing=pricing,
-        ledger_path=settings.budget.ledger_path,
-        max_budget_usd=settings.budget.max_budget_usd,
-        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
-        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
-    )
+    cost_guard = _create_cost_guard(settings, pricing)
     try:
         summary = cost_guard.budget_summary()
     except CostLedgerError as error:
@@ -624,6 +620,41 @@ def budget_status(
             f"warning={warning_str} calls={summary.call_count} "
             f"estimated_calls={summary.estimated_call_count}"
         )
+
+
+@app.command(name="stats")
+def show_stats(
+    days: Annotated[
+        int | None, typer.Option("--days", help="Include only the last N days. Default: all.")
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print the metrics as a single JSON object.")
+    ] = False,
+) -> None:
+    """Show latency, cost, and outcome rates of the stored `rag ask` requests."""
+    if days is not None and not 1 <= days <= MAXIMUM_DAYS:
+        _fail_invalid(f"--days must be between 1 and {MAXIMUM_DAYS}")
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        budget = _create_cost_guard(settings, load_pricing(settings.budget.pricing_file))
+        summary = budget.budget_summary()
+        result = stats.load_stats(EvaluationStore(settings.evaluation.store_path), days)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+    except (CostLedgerError, EvaluationStoreError) as error:
+        _fail(str(error))
+    typer.echo((stats.format_json if json_output else stats.format_text)(result, summary))
+
+
+def _create_cost_guard(settings: Settings, pricing: PricingTable) -> CostGuard:
+    return CostGuard(
+        pricing=pricing,
+        ledger_path=settings.budget.ledger_path,
+        max_budget_usd=settings.budget.max_budget_usd,
+        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
+        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
+    )
 
 
 @app.command(name="ask")
@@ -678,13 +709,7 @@ def ask_question(
         _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
 
     # Steps 5-8: Ledger check, cache lookup before model load, then retrieval + generation on miss.
-    cost_guard = CostGuard(
-        pricing=pricing,
-        ledger_path=settings.budget.ledger_path,
-        max_budget_usd=settings.budget.max_budget_usd,
-        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
-        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
-    )
+    cost_guard = _create_cost_guard(settings, pricing)
     client = None
     try:
         spent = cost_guard.total_spent()

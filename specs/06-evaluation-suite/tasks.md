@@ -86,10 +86,10 @@
 - **Risk Tier:** `high (observability/**)`
 - **Target Modules / Files:** `src/rag_system/evaluation/operations.py`, `src/rag_system/observability/store.py`, `src/rag_system/cli/stats.py`, `src/rag_system/cli/main.py`, `tests/unit/test_stats_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for no traces, a missing or corrupt store, null latencies, `--days`, and hand-calculated percentiles.
-  - [ ] GREEN: they pass, and the command creates no file.
+  - [x] RED: tests fail for no traces, a missing or corrupt store, null latencies, `--days`, and hand-calculated percentiles.
+  - [x] GREEN: they pass, and the command creates no file.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Baseline without retrieval
 - **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`, `S1.5`
