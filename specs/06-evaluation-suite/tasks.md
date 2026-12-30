@@ -182,10 +182,10 @@
 - **Risk Tier:** `medium (published results)`
 - **Target Modules / Files:** `src/rag_system/evaluation/projection.py`, `src/rag_system/evaluation/report_files.py`, `src/rag_system/cli/eval.py`, `src/rag_system/cli/main.py`, `tests/unit/test_eval_report_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the price tiers, a prompt over the context limit, the exit codes, and files that are not identical.
-  - [ ] GREEN: they pass, and two executions produce identical bytes.
+  - [x] RED: tests fail for the price tiers, a prompt over the context limit, the exit codes, and files that are not identical.
+  - [x] GREEN: they pass, and two executions produce identical bytes.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: End-to-end test with a fake API and full free verification
 - **Covers Spec IDs:** `S5.2`, `S8.1`

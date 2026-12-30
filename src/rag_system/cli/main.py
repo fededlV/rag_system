@@ -37,9 +37,11 @@ from rag_system.domain.errors import (
 from rag_system.domain.models import AnswerResult, RetrievalMode, Role
 from rag_system.domain.ports import Embedder, LLMClient, Reranker, ResponseCache, Tokenizer
 from rag_system.evaluation.abstention import SplitAbstentionReport, evaluate_abstention
+from rag_system.evaluation.comparison import ReportError, load_runs
 from rag_system.evaluation.dataset import DatasetError, load_dataset
 from rag_system.evaluation.ir_metrics import MetricSummary
 from rag_system.evaluation.judge import JudgeUnavailableError
+from rag_system.evaluation.report_files import build_report, write_report
 from rag_system.evaluation.retrieval_runner import (
     SplitRetrievalReport,
     SplitSelection,
@@ -645,6 +647,49 @@ def evaluate(
         # The message of an unexpected error could quote the corpus.
         _LOGGER.exception("eval.failed")
         _fail(type(error).__name__)
+
+
+@app.command(name="eval-report")
+def evaluation_report(
+    rag: Annotated[str, typer.Option("--rag", help="ID of the main RAG run.")],
+    baseline: Annotated[str, typer.Option("--baseline", help="ID of the main baseline run.")],
+    final_rag: Annotated[
+        str | None, typer.Option("--final-rag", help="ID of the RAG run with the final judge.")
+    ] = None,
+    final_baseline: Annotated[
+        str | None,
+        typer.Option("--final-baseline", help="ID of the baseline run with the final judge."),
+    ] = None,
+) -> None:
+    """Compare stored runs in a JSON and a Markdown file ($0, no network)."""
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        pricing = load_pricing(settings.budget.pricing_file)
+        store = EvaluationStore(settings.evaluation.store_path)
+        if not store.exists():
+            raise ReportError(f"{store.path}: there are no stored runs")
+        runs = load_runs(
+            store,
+            rag=rag,
+            baseline=baseline,
+            final_rag=final_rag,
+            final_baseline=final_baseline,
+        )
+        report = build_report(runs, pricing)
+        paths = write_report(report, settings.evaluation.reports_dir)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+    except ReportError as error:
+        _fail_invalid(str(error))
+    except EvaluationStoreError as error:
+        _fail(str(error))
+    except OSError as error:
+        _fail(f"cannot write the report ({type(error).__name__})")
+    for path in paths:
+        typer.echo(path)
+    if report.blocked:
+        _fail("a blocking threshold did not pass; see the report")
 
 
 @app.command(name="budget")
