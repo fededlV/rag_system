@@ -51,7 +51,7 @@ uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 20
 ```
 
 - **Role flag:** `--role` (`viewer`, `sales`, `hr`, `admin`) is a local operator demonstration flag, not authentication. The Phase 7 REST API will derive roles from verified server-side credentials.
-- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`1024`).
+- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`4096`).
 - **Retrieval evaluation (`$0` LLM cost):**
 
 ```bash

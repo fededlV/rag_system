@@ -30,7 +30,7 @@ type JudgeOption = Literal["routine", "final", "none"]
 
 # Upper limits for the estimate. The real corpus and prompts are below them.
 MAX_RAG_INPUT_TOKENS = 8_000
-MAX_BASELINE_INPUT_TOKENS = 130_000
+MAX_BASELINE_INPUT_TOKENS = 200_000
 MAX_JUDGE_INPUT_TOKENS = 10_000
 
 

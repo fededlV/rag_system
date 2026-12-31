@@ -265,7 +265,10 @@ class EvaluationStore:
         return self._path
 
     def exists(self) -> bool:
-        return self._path.exists()
+        try:
+            return self._path.exists()
+        except OSError as error:
+            raise self._failure(error) from None
 
     def prepare(self) -> None:
         """Create or check the database, and verify that it can be written."""

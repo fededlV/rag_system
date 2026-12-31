@@ -190,3 +190,15 @@ def test_every_identity_field_is_compared(field: str) -> None:
 
     assert IDENTITY.differences(IDENTITY) == ()
     assert IDENTITY.differences(dataclasses.replace(IDENTITY, **{field: value})) == (field,)
+
+
+def test_folder_that_cannot_be_searched_is_a_store_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(self: Path, **_: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "stat", fail)
+
+    with pytest.raises(EvaluationStoreError, match="PermissionError"):
+        make_store(tmp_path).exists()

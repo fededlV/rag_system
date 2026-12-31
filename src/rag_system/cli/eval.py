@@ -84,6 +84,11 @@ def run_command(options: EvalOptions, settings: Settings, clients: Clients) -> N
     else:
         chosen = {name: value or _DEFAULTS.get(name) for name, value in chosen.items()}
     plan = _build_plan(chosen, settings)
+    models = plan.judge_models(settings)
+    if len(set(models)) != len(models):
+        raise InvalidEvaluationError(
+            "evaluation.final_judge_model must differ from evaluation.routine_judge_model"
+        )
     guard = clients.cost_guard(settings, pricing)
 
     if not options.confirm_paid:
@@ -99,7 +104,7 @@ def run_command(options: EvalOptions, settings: Settings, clients: Clients) -> N
     run_id = options.resume or _new_run_id(plan.system)
     budget = RunBudget(store, run_id, settings.evaluation.max_run_cost_usd)
     paid = PaidClients(settings, clients, api_key, guard, budget)
-    scorers = [MetricScorer(paid.judge(model)) for model in plan.judge_models(settings)]
+    scorers = [MetricScorer(paid.judge(model)) for model in models]
     with open_system(plan, settings, clients, paid) as (system, identity):
         if stored is None:
             commit, dirty = _git_state()

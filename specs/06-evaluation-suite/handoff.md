@@ -91,6 +91,16 @@
 | :--- | :--- | :--- |
 | `E10` | `S8.2`, `S8.3`, `S8.4` | They say `Route: human-only`, as `T12` and `T13` already do in `tasks.md`, so the audit of `T1` to `T11` can pass before the paid runs. The audit is repeated after `T13`, and the phase is not `Complete` before it passes. No spending limit or threshold changes. |
 
+### Amendment 3 (approved by the human on 2026-12-30, in `spec.md`)
+
+| ID | Criteria | Change |
+| :--- | :--- | :--- |
+| `E11` | `S1.3` | `generation.max_output_tokens` goes from `1024` to `4096`, also for `rag ask`: 2 of the 4 answers of the stopped pilot were cut at exactly 1,024 tokens. |
+| `E12` | `S1.3` | `evaluation.max_cost_per_call_usd` goes from `0.10` to `0.15`: the estimate of the `admin` call of the baseline was `$0.117166` with 1,024 output tokens. |
+| `E13` | `S8.2` | The limit of the pilot goes from `$0.50` to `$0.60`, which includes the `$0.104039` of the stopped attempt. The cap of the repeated baseline run is `$0.30`. |
+
+Fixed with it, without a change of the criteria: the constant upper limit of the baseline prompt goes from 130,000 to 200,000 tokens, because the measured `admin` prefix has 183,259; equal judge models are rejected before any request; a store folder that cannot be searched is a store error; `rag ask` stores the trace of a paid answer that cannot be printed.
+
 ---
 
 ## 3. Delegation Sessions

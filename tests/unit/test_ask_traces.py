@@ -151,3 +151,19 @@ def test_answer_is_printed_before_its_trace_is_stored(
     monkeypatch.setattr(EvaluationStore, "save_trace", interrupt)
 
     assert json.loads(ask("--json").stdout)["abstained"] is False
+
+
+def test_paid_answer_keeps_its_trace_when_it_cannot_be_printed(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_ask(workdir, monkeypatch)
+
+    def fail(*_: object) -> str:
+        raise BrokenPipeError
+
+    monkeypatch.setattr(cli_main, "_format_answer", fail)
+
+    assert ask().exit_code != 0
+
+    (trace,) = traces()
+    assert (trace.cost_usd, trace.error_type) == (0.00002, None)

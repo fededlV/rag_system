@@ -50,14 +50,14 @@ def make_plan(system: SystemName, judge: JudgeOption) -> RunPlan:
         ("rag", "none", 0, 3 * (8_000 * 0.1 + 1_024 * 0.5)),
         # 2 answer cases with 6 calls of 10,000 input and 4,096 output tokens.
         ("rag", "routine", 12, 3 * (8_000 * 0.1 + 1_024 * 0.5) + 12 * (1_000 + 4_096 * 0.5)),
-        # 130,000 tokens are in the long-context tier, five times more expensive.
-        ("baseline", "none", 0, 3 * (130_000 * 0.625 + 1_024 * 2.5)),
+        # 200,000 tokens are in the long-context tier, five times more expensive.
+        ("baseline", "none", 0, 3 * (200_000 * 0.625 + 1_024 * 2.5)),
         # 3 routine calls and 1 Sonnet call for each answer case.
         (
             "baseline",
             "final",
             8,
-            3 * (130_000 * 0.625 + 1_024 * 2.5)
+            3 * (200_000 * 0.625 + 1_024 * 2.5)
             + 6 * (1_000 + 4_096 * 0.5)
             + 2 * (10_000 * 2 + 4_096 * 10),
         ),

@@ -365,3 +365,18 @@ def test_accepted_citation_outside_the_context_exits_1(api: FakeAnthropic) -> No
     summary = json.loads(result.stdout)
     assert (summary["status"], summary["invalid_citations"]) == ("completed", case.citation_count)
     assert "outside the supplied context" in result.stderr
+
+
+def test_final_judge_equal_to_the_routine_one_stops_before_any_request(
+    api: FakeAnthropic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Both judges would store their scores under the same model name.
+    monkeypatch.setenv("RAG_EVALUATION__FINAL_JUDGE_MODEL", "claude-haiku-5-5")
+
+    result = paid("--system", "rag", "--judge", "final")
+
+    assert result.exit_code == 2
+    assert "evaluation.final_judge_model" in result.stderr
+    assert api.paths == []
+    assert not Path(".rag").exists()
+    assert paid("--system", "rag", "--judge", "routine").exit_code == 0
