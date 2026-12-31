@@ -7,7 +7,7 @@
 - **Status:** `Approved`
 - **Approved By:** `Federico de la Vega`
 - **Approval Date:** `2026-12-30`
-- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30; Amendment 2 (`E10` in `handoff.md`), approved by the human on 2026-12-30; Amendment 3 (`E11` to `E13` in `handoff.md`), approved by the human on 2026-12-30
+- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30; Amendment 2 (`E10` in `handoff.md`), approved by the human on 2026-12-30; Amendment 3 (`E11` to `E13` in `handoff.md`), approved by the human on 2026-12-30; Amendment 4 (`E14` in `handoff.md`), approved by the human on 2026-12-31
 - **Review Gate:** `auto`
 - **Baseline Commit:** `9838974b1befaf8125dd532421c0b5d6ee5d63d2`
 - **Created:** `2026-12-30`
@@ -236,8 +236,8 @@ Checked on 2026-12-30 against `main` (`9838974`):
   - **Then:** All pass with fakes and without a request to Anthropic.
 - **`S8.2` (pilot, gate 1):**
   - **Route: human-only**
-  - **Given:** explicit human approval of the pilot, with a limit of `$0.60` that includes the `$0.104039` of the stopped first attempt.
-  - **When:** `rag eval --cases pilot --judge final --confirm-paid` runs on `calibration`, first for the baseline with `RAG_EVALUATION__MAX_RUN_COST_USD=0.30`, and then for RAG with that variable set to `0.60` minus the measured cost of both baseline runs, so that all the runs together cannot exceed the limit.
+  - **Given:** explicit human approval of the pilot, with a limit of `$0.67` that includes the `$0.104039` of the stopped first attempt.
+  - **When:** `rag eval --cases pilot --judge final --confirm-paid` runs on `calibration`, first for the baseline with `RAG_EVALUATION__MAX_RUN_COST_USD=0.30`, and then for RAG with that variable set to `0.67` minus the measured cost of both baseline runs, so that all the runs together cannot exceed the limit.
   - **Then:** `handoff.md` records the calls, tokens, and cost for each case, system, and judge, the token count of all four roles, and a new projection for `S8.3`. `docs/ARCHITECTURE.md` section 5 gets the measured figures. Work stops until the human decides. If the projection for the whole phase exceeds `$1.75`, the human chooses between a higher limit and a smaller scope; the agent does not choose.
 - **`S8.3` (full runs, gate 2):**
   - **Route: human-only**
@@ -264,7 +264,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 | **Accessibility** | N/A: command line and Markdown only. |
 | **Privacy/PII** | No question, answer, corpus text, judge text, query hash, or cited document name in the store, reports, or logs (`S5.2`). |
 | **Availability** | A trace failure never affects `rag ask`. An interrupted evaluation resumes without paying for completed cases. |
-| **Cost** | `$0` for build and automated tests. At most `$0.60` for the pilot and `$1.75` for the whole phase, with two human gates. |
+| **Cost** | `$0` for build and automated tests. At most `$0.67` for the pilot and `$1.75` for the whole phase, with two human gates. |
 | **Compatibility** | Python 3.12. No new runtime dependency. The output of `rag ask`, `rag budget`, `rag eval-retrieval`, and `rag eval-abstention` does not change. |
 
 ## 5. Risks, Edge Cases & Failure Modes

@@ -117,6 +117,12 @@
 
 Fixed with it, without a change of the criteria: the constant upper limit of the baseline prompt goes from 130,000 to 200,000 tokens, because the measured `admin` prefix has 183,259; equal judge models are rejected before any request; a store folder that cannot be searched is a store error; `rag ask` stores the trace of a paid answer that cannot be printed.
 
+### Amendment 4 (approved by the human on 2026-12-31, in `spec.md`)
+
+| ID | Criteria | Change |
+| :--- | :--- | :--- |
+| `E14` | `S8.2` | The limit of the pilot goes from `$0.60` to `$0.67`, with the `$0.553989` already spent, to resume `rag-20261231T002310Z-137cf8` for its missing `admin` case. The cap of that run is `$0.327`: `$0.67` minus the `$0.342002` of both baseline runs. |
+
 ---
 
 ## 3. Delegation Sessions

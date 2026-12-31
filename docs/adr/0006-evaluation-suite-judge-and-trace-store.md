@@ -14,6 +14,7 @@ Phase 6 must score generated answers, compare RAG with a baseline that receives 
 - **Own judge adapter:** the judge uses the same `httpx` transport as the generator, so that retries, the circuit breaker, and the cost ledger apply to each judge call.
 - **Baseline through `search_result` blocks:** the baseline reuses the prompt, citation checks, and permission function of RAG, with prompt caching over the documents of each role. The free token-counting endpoint replaces the byte estimate.
 - **SQLite for results and traces, JSONL for spend:** the store holds metadata and scores only. The ledger of `ADR-0003` stays the only source of spend.
+- **Longer answers:** `generation.max_output_tokens` is `4096` and replaces the `1024` of `ADR-0003`, because 2 of the 4 answers of the first pilot were cut at that limit.
 
 ## Alternatives Considered
 

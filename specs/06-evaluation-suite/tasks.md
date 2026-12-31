@@ -207,7 +207,7 @@
 - **Target Modules / Files:** `specs/06-evaluation-suite/handoff.md`, `docs/ARCHITECTURE.md`
 - **Acceptance Criteria:**
   - [ ] GATE: the human approves the pilot after the audit of the code.
-  - [ ] DONE: both pilot runs finish within `$0.60`, including the stopped first attempt, the measured costs and new projection are recorded, and work stops.
+  - [ ] DONE: both pilot runs finish within `$0.67`, including the stopped first attempt, the measured costs and new projection are recorded, and work stops.
 - **Verification Command:** `uv run --no-sync rag budget --json`
 - **Status:** `[ ] pending`
 
