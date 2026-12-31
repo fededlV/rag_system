@@ -151,6 +151,8 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 
 El corpus permitido ocupa 25.081 tokens para `viewer`, 129.317 para `sales`, 79.023 para `hr` y 183.259 para `admin`. Escribir en caché el prefijo de `admin` cuesta ~\$0,115 porque supera los 100.000 tokens. Con estas cifras, las corridas completas de la Fase 6 costarían ~\$1,50 y la fase ~\$2,10, por encima de los \$1,75 asignados al principio a evaluación y baseline. El 2026-12-31 se aprobó subir ese límite a \$2,30, con el piloto incluido.
 
+**Costo real de la Fase 6:** \$2,232 de \$2,30. Las cuatro corridas completas costaron \$1,628: baseline `all` \$0,364, RAG `all` \$0,050, baseline `final` \$0,363 y RAG `final` \$0,851. Esta última superó la proyección (\$0,72) porque se reanudó una vez para repetir 3 casos con fallos del juez.
+
 > **Precio por tramo:** en Haiku 5.5, un prompt de más de 100.000 tokens paga \$0,50 / \$2,50 por MTok. El *Cost Guard* debe contemplar ambos tramos y las tarifas de caché.
 
 > **Por qué Sonnet 5.6 en la evaluación final:** evita el sesgo de que **Haiku 5.5** sea el único que corrige sus propias respuestas y da una medida más confiable antes de cerrar una versión.
@@ -215,6 +217,7 @@ rag_system/
 │   │   └── reranker.py             # Cross-Encoder desacoplado con fallback
 │   ├── generation/
 │   │   ├── prompts.py              # Prompts versionados (sistema, citas, abstención)
+│   │   ├── anthropic_transport.py  # Único emisor de pedidos pagos: retries, circuit breaker y ledger
 │   │   ├── anthropic_client.py     # Adaptador Anthropic con tracking de tokens y costo
 │   │   └── service.py              # Gate de evidencia, generación, validación de citas
 │   ├── resilience/
@@ -225,10 +228,14 @@ rag_system/
 │   │   └── store.py                # Persistencia SQLite de trazas y corridas de evaluación
 │   ├── evaluation/
 │   │   ├── ir_metrics.py           # Recall@k, Precision@k, Hit Rate@k, MRR, nDCG@k
-│   │   ├── deepeval_runner.py      # Faithfulness, Relevancy, Correctness (juez configurable)
+│   │   ├── judge.py                # Juez de Anthropic para DeepEval, con telemetría desactivada
+│   │   ├── generation_metrics.py   # Faithfulness, Relevancy, Correctness (juez configurable)
+│   │   ├── runner.py               # Corridas durables y reanudables, con tope de gasto
 │   │   ├── baseline.py             # Baseline sin RAG (corpus permitido completo en contexto)
 │   │   ├── abstention.py           # Evaluación determinista de abstención correcta
-│   │   └── service.py              # Agregación p50/p95, costo/consulta, tasa de errores
+│   │   ├── aggregates.py           # Agregación p50/p95, costo/consulta, tasa de errores
+│   │   ├── operations.py           # Métricas operativas de `rag stats`
+│   │   └── report.py               # Umbrales y comparación entre RAG y baseline
 │   ├── cli/
 │   │   └── main.py                 # CLI con Typer (ingest, query, eval, stats)
 │   └── api/
@@ -408,6 +415,22 @@ Se ratifican en la spec de cada fase, con las primeras mediciones a la vista. Un
 ### Baseline sin RAG
 
 Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el contexto?** Se ejecuta el mismo golden dataset con Haiku 5.5 y todos los documentos permitidos para el rol en el prompt, con prompt caching. Se comparan correctitud, citas, abstención, latencia, costo por consulta y comportamiento al crecer el corpus. **El resultado se publica aunque no favorezca a RAG.**
+
+**Resultado (2026-12-31, partición `report`, [reporte completo](../evals/reports/rag-20261231T224013Z-175e32.md)):** con este corpus, que entra completo en el contexto, el baseline responde mejor y RAG cuesta mucho menos.
+
+| Métrica | RAG | Baseline | Mejor |
+|---|---:|---:|---|
+| Corrección (22 casos, juez Haiku) | 0,718 | 0,941 | Baseline |
+| Corrección (15 casos, juez Sonnet) | 0,827 | 0,960 | Baseline |
+| Abstenciones falsas | 4 de 22 | 0 de 22 | Baseline |
+| Abstenciones correctas | 10 de 10 | 10 de 10 | Empate |
+| Costo medio de generación por consulta | \$0,00045 | \$0,01088 | RAG |
+| Latencia total p50 / p95 | 3,2 s / 5,8 s | 3,5 s / 6,4 s | RAG |
+
+- **Umbrales:** se cumplen los dos bloqueantes y todos los objetivos, salvo `Faithfulness` (0,817 con el juez de rutina, por debajo de 0,85).
+- **Causa principal:** no es el retrieval (`Recall@5` de 1,0). RAG pierde por 4 abstenciones falsas, por las preguntas temporales y por una pregunta que combina varios documentos. En 2 de esas abstenciones el gate de evidencia frenó la pregunta antes de generar.
+- **Límite conocido:** cuando dos chunks empatan en el último puesto de RRF, Qdrant puede devolver cualquiera de los dos. Ocurre en 1 de las 22 preguntas y explica el `Recall@5` de 0,967 en la corrida con el juez final.
+- **Alcance:** la muestra es chica y los resultados son descriptivos, sin afirmar significancia estadística.
 
 ### Juez LLM en DeepEval
 

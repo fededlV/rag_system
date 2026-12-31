@@ -1,6 +1,6 @@
 # ADR-0006: DeepEval Behind an Anthropic Judge, a Cached Full-Corpus Baseline & a Metadata-Only SQLite Store
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
 - **Related Spec:** `specs/06-evaluation-suite/spec.md`
 
@@ -26,5 +26,6 @@ Phase 6 must score generated answers, compare RAG with a baseline that receives 
 
 ## Consequences
 
+- **Result (2026-12-31):** both blocking thresholds pass. The baseline is better in answer correctness (0.941 against 0.718) and RAG is about 24 times cheaper for each query. The goal for faithfulness is missed (0.817, below 0.85).
 - **Positive:** every paid call has the same controls; both systems follow the same rules; a resumed run does not pay again for completed cases.
 - **Negative / Risks:** an unfinished or failed case is repeated from its start on resume, so its calls are paid again, and all of them count toward the run cap. Results depend on the DeepEval version, which each run records. A bad score cannot be explained from the store alone. The baseline is a path to the corpus outside Qdrant, so its permission tests are critical.

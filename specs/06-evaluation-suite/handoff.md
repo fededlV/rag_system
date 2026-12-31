@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`, `T12`
-- **Pending Tasks:** `T13`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`, `T12`, `T13`
+- **Pending Tasks:** none
 
 ---
 
@@ -144,6 +144,31 @@
   - **Decision of the human on the projection (2026-12-31):** a higher limit, `$2.30` for the phase (amendment 5), with the scope unchanged. This does not approve `T13`.
 - **`T13`, gate 2 (2026-12-31): approved by the human** for the four paid runs, with a projection of `$1.50` and at most `$1.695800`, which is `$2.30` minus the `$0.604200` of the pilot.
   - **Frozen commit:** `ded6598`. Prompts, judge steps, settings, and thresholds do not change after it. The runs start from the next commit, which only adds this record.
+  - All runs used commit `32277c9` without uncommitted changes. Each cap is the value of `RAG_EVALUATION__MAX_RUN_COST_USD`; on resume it includes the earlier spend of that run:
+
+    | Run | ID | Cap | Judge failures | Cap on resume | Total cost |
+    | :--- | :--- | ---: | ---: | ---: | ---: |
+    | baseline, `all`, `routine` | `baseline-20261231T223537Z-1c6a87` | `$1.000000` | 2 of 66 | `$0.591175` | `$0.363791` |
+    | RAG, `all`, `routine` | `rag-20261231T224013Z-175e32` | `$1.000000` | 1 | `$0.274733` | `$0.050084` |
+    | baseline, `final`, `final` | `baseline-20261231T224544Z-4639e0` | `$1.000000` | 0 | - | `$0.363395` |
+    | RAG, `final`, `final` | `rag-20261231T224920Z-f2b054` | `$0.935935` | 3 | `$0.918530` | `$0.850677` |
+
+  - **Total spend of the phase: `$2.232146`**, within `$2.30`. No call has an estimated cost.
+  - **Resumes:** the same rule for all runs: after the four first passes, each run with errors was resumed once. All the failures were `verdict_count_mismatch` of the Haiku judge (5 in `answer_relevancy`, 1 in `faithfulness`), and no generation failed. The 6 cases ran again from their start (`S5.4`), which replaced their scores. No `answer_correctness` score changed. The other scores that existed before and changed are, for RAG `all`, `rep-techdrive-carllm-tier-es` (Haiku faithfulness 1.00 to 0.86), and for RAG `final`:
+
+    | Case | Judge | Metric | Before | After |
+    | :--- | :--- | :--- | ---: | ---: |
+    | `rep-avery-founder-salary-en` | Haiku | faithfulness | 0.50 | 0.67 |
+    | `rep-avery-founder-salary-en` | Sonnet | faithfulness | 0.75 | 1.00 |
+    | `rep-avery-founder-salary-en` | Sonnet | answer_relevancy | 0.78 | 0.75 |
+    | `rep-drivesmart-contract-id-es` | Sonnet | answer_relevancy | 0.78 | 1.00 |
+    | `rep-missing-belvedere-start-date-en` | Haiku | answer_relevancy | 0.70 | 0.89 |
+    | `rep-missing-belvedere-start-date-en` | Sonnet | faithfulness | 0.82 | 0.50 |
+    | `rep-missing-belvedere-start-date-en` | Sonnet | answer_relevancy | 0.91 | 1.00 |
+
+  - **Thresholds:** both blocking ones pass. The goals pass, except faithfulness: 0.817 with the routine judge, below 0.85.
+  - **Found after the runs, not fixed because the settings are frozen:** `rep-avery-founder-salary-es` has `Recall@5` 1.0 in one run and 0.5 in the other. Two chunks have the same RRF score (`0.016129`) in the fifth position, and Qdrant returns either one: 13 and 12 times in 25 free repetitions. The other 21 questions always return the same set of chunks, and some of them in another order. A stable tie-break belongs to a new change, because it touches retrieval.
+  - `.env.example` and `docs/product-brief.md` changed outside the `Surfaces` of the spec, as audit round 11 noted. Both are documentation without effect at runtime. The tree in `docs/ARCHITECTURE.md` section 6 is corrected.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 

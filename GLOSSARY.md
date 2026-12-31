@@ -30,12 +30,15 @@
 - **Reranker:** An optional model that reorders the retrieved chunks. It is off unless it measurably improves the results.
 - **Citation:** A reference from an answer to the exact retrieved passage that supports it.
 - **Abstention:** The explicit answer that there is not enough evidence. It does not reveal whether restricted content exists.
+- **False abstention:** An abstention on a question that has an expected answer. It scores `0` in `answer_correctness`.
 - **Evidence gate:** The check that decides, before any paid call, whether the retrieved evidence is enough to answer.
 - **Golden dataset:** The reviewed questions with their expected documents, answers, and abstentions, used to measure the system.
 - **Evidence quote:** A single-line verbatim passage (`<= 300` characters) copied from a corpus document (`{doc_id, quote}`) in the golden dataset; `gold_doc_ids` is derived from its distinct `doc_id` values.
 - **Case pair:** Two golden dataset cases sharing a `pair_id` — one in Spanish (`es`) and one in English (`en`) — with identical `role`, `category`, `split`, `evidence`, and `as_of_date`, so language gaps compare the exact same questions.
 - **Calibration and report splits:** The two disjoint partitions of the golden dataset. Thresholds and retrieval parameters may only be tuned on `calibration`; system quality metrics are reported exclusively on `report`.
 - **Baseline without RAG:** The same questions answered with every permitted document in the prompt and no retrieval.
+- **Cache write and cache read:** The first call with the documents of a role stores that prompt prefix in the cache of the API at a higher price. Later calls read it at a lower one.
+- **Growth projection:** The calculated input cost of the baseline if the corpus were 2, 5, or 10 times as large. It is not a measurement.
 - **Judge:** The model that scores generated answers. The *routine* judge is the model that generates the answers, and the *final* judge is a more capable one.
 - **Judge metrics:** `faithfulness` (share of claims that the supplied passages support), `answer_relevancy` (share of statements that address the question), and `answer_correctness` (agreement with the expected answer).
 - **Run (evaluation):** One execution of a selection of cases with one system. Its identity holds everything that must be equal to resume it or to compare it.

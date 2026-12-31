@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; paid results pending). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
+> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; [results published](#results-rag-against-the-whole-corpus-in-the-prompt)). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -170,7 +170,36 @@ uv run rag stats --days 7                                           # Latency, c
 | `evaluation.max_cost_per_call_usd` | `0.15` | `RAG_EVALUATION__MAX_COST_PER_CALL_USD` |
 | `evaluation.max_run_cost_usd` | `1.00` | `RAG_EVALUATION__MAX_RUN_COST_USD` |
 
-No paid evaluation has been published yet. Its results will be in `evals/reports/`.
+### Results: RAG against the whole corpus in the prompt
+
+**On this corpus, which fits in the context of the model, the baseline without retrieval answers better, and RAG costs much less.** Measured on 2026-12-31 over the `report` split, with `claude-haiku-5-5` for the answers of both systems. The full report is [`evals/reports/rag-20261231T224013Z-175e32.md`](evals/reports/rag-20261231T224013Z-175e32.md).
+
+| Metric | RAG | Baseline | Better |
+| :--- | ---: | ---: | :--- |
+| Answer correctness, 22 cases, Haiku judge | 0.718 | 0.941 | baseline |
+| Answer correctness of the answered cases only, Haiku judge | 0.878 (18) | 0.941 (22) | baseline |
+| Answer correctness, 15 cases, Sonnet judge | 0.827 | 0.960 | baseline |
+| Answer correctness, the same 15 cases, Haiku judge | 0.800 | 0.907 | baseline |
+| False abstentions | 4 of 22 | 0 of 22 | baseline |
+| Answer relevancy, Haiku judge | 0.970 | 0.936 | RAG |
+| Correct abstentions | 10 of 10 | 10 of 10 | tie |
+| Generation errors | 0 of 32 | 0 of 32 | tie |
+| Mean generation cost for each query | `$0.00045` | `$0.01088` | RAG |
+| The same, without the call that writes the cache of each role | `$0.00038` | `$0.00472` | RAG |
+| Total latency, p50 / p95 | 3.2 s / 5.8 s | 3.5 s / 6.4 s | RAG |
+
+- **Safety:** both blocking thresholds pass. No system received an unauthorized chunk or document, and every citation points to the supplied context.
+- **Retrieval is not the main cause of the lower correctness:** `Recall@5` is 1.0 in the main run. RAG loses on 4 false abstentions, on the temporal questions, and on one question that needs several documents. In 2 of those abstentions the evidence gate stopped the question before any generation call.
+- **Missed goal:** the faithfulness of RAG is 0.817 with the routine judge, below the goal of 0.85. The final judge gives 0.884 on its 15 cases, but it does not decide.
+- **Growth:** at 10 times the current size, the documents of `sales` and `admin` no longer fit in the context of 1,000,000 tokens. This is a projection, not a measurement.
+
+Limits of these numbers:
+
+- The sample is small: 32 cases, 22 of them with an expected answer. The results are descriptive and support no claim of statistical significance.
+- The routine judge is the model that writes the answers, so it can favor its own style. The faithfulness of the baseline was not measured.
+- The latency and cost of RAG include the questions that the evidence gate stops without a generation call. For generated answers only, the p50 of generation is 3.7 s for RAG and 3.5 s for the baseline.
+- Answers change between runs: 3 of the 15 cases in both RAG runs were answered in one and abstained in the other.
+- Retrieval is not fully deterministic: when two chunks tie in the last position of RRF, either one can enter the context. This happens in 1 of the 22 questions, and lowers `Recall@5` to 0.967 in the run of the final judge.
 
 ## Development
 
