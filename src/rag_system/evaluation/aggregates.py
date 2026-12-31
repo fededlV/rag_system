@@ -203,13 +203,15 @@ def _latency(values: Sequence[float | None]) -> Latency:
 
 
 def _generation_costs(data: RunData) -> tuple[dict[str, float], frozenset[str]]:
-    """Return the cost of each case, and the cases with the first call of each role."""
+    """Return the cost of each case, and the cases with the first billed call of each role."""
     costs = {case.case_id: 0.0 for case in data.cases}
     first: dict[str, str] = {}
     for call in data.calls:
         if call.kind == "generation" and call.case_id in costs:
             costs[call.case_id] += call.cost_usd
-            first.setdefault(call.role, call.case_id)
+            # A rejected call costs nothing and writes no cache.
+            if call.cost_usd > 0:
+                first.setdefault(call.role, call.case_id)
     return costs, frozenset(first.values())
 
 

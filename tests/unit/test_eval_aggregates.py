@@ -155,6 +155,13 @@ def test_abstention_safety_and_errors() -> None:
     assert Ratio(0, 0).value is None
 
 
+def test_unbilled_first_call_does_not_hide_the_cache_write() -> None:
+    # The first call of `hr` was rejected at no cost, so `d` still pays the cache write.
+    data = dataclasses.replace(DATA, calls=(call("e", "hr", 0.0), *CALLS))
+
+    assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 4)
+
+
 def test_latency_and_cost() -> None:
     result = metrics()
 

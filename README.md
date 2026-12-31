@@ -156,6 +156,20 @@ uv run rag stats --days 7                                           # Latency, c
 - **Store:** `.rag/eval.sqlite3` keeps runs and one trace for each `rag ask` with IDs, numbers, and static codes. It never holds questions, answers, passages, or document names. Set `evaluation.trace_enabled` to `false` to store no traces.
 - **Exit codes of `rag eval-report`:** `1` if a blocking threshold fails (an unauthorized chunk, or a citation outside the context), and `2` if the runs cannot be compared.
 
+| Key | Default | Environment Override |
+| :--- | :--- | :--- |
+| `evaluation.store_path` | `.rag/eval.sqlite3` | `RAG_EVALUATION__STORE_PATH` |
+| `evaluation.trace_enabled` | `true` | `RAG_EVALUATION__TRACE_ENABLED` |
+| `evaluation.reports_dir` | `evals/reports` | `RAG_EVALUATION__REPORTS_DIR` |
+| `evaluation.final_subset` | `evals/final_subset.json` | `RAG_EVALUATION__FINAL_SUBSET` |
+| `evaluation.routine_judge_model` | `claude-haiku-5-5` | `RAG_EVALUATION__ROUTINE_JUDGE_MODEL` |
+| `evaluation.final_judge_model` | `claude-sonnet-5-6` | `RAG_EVALUATION__FINAL_JUDGE_MODEL` |
+| `evaluation.judge_effort` | `low` | `RAG_EVALUATION__JUDGE_EFFORT` |
+| `evaluation.judge_max_output_tokens` | `4096` | `RAG_EVALUATION__JUDGE_MAX_OUTPUT_TOKENS` |
+| `evaluation.timeout_seconds` | `120` | `RAG_EVALUATION__TIMEOUT_SECONDS` |
+| `evaluation.max_cost_per_call_usd` | `0.15` | `RAG_EVALUATION__MAX_COST_PER_CALL_USD` |
+| `evaluation.max_run_cost_usd` | `1.00` | `RAG_EVALUATION__MAX_RUN_COST_USD` |
+
 No paid evaluation has been published yet. Its results will be in `evals/reports/`.
 
 ## Development
