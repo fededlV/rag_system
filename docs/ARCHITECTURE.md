@@ -16,7 +16,7 @@ Construiremos un sistema **RAG (Retrieval-Augmented Generation)** completo, bili
 | **Búsqueda** | Híbrida dentro de **Qdrant**: **Dense + Sparse (BM25 nativo)** fusionada con **RRF**. **Reranker** desacoplado, activado solo si demuestra mejora medible. |
 | **Interfaces** | **FastAPI** (API REST), **CLI** (ingesta, consulta y evals) y **UI web de chat** con panel de métricas de evaluación y desempeño. |
 | **Evaluación** | Golden dataset previo al retrieval, métricas deterministas de IR y operación, **DeepEval** con `Haiku 5.5` (rutina) y `Sonnet 5.6` (subconjunto final), y comparación contra un **baseline sin RAG**. |
-| **Presupuesto objetivo** | **\$2,50** de uso planificado sobre un tope de **\$5,00** (50% de margen). Estimación provisional, a recalcular con un piloto medido. |
+| **Presupuesto objetivo** | **\$3,05** de uso planificado sobre un tope de **\$5,00** (39% de margen). Recalculado con el piloto medido de la Fase 6. |
 | **Seguridad** | **RBAC** aplicado en la recuperación (*pre-filtering*), defensa contra *prompt injection*, redacción de PII en logs y *cost guard*. |
 
 ---
@@ -114,7 +114,7 @@ flowchart TB
 
 ## 5. Estrategia de modelos, presupuesto (\$5) y decisión de escalado
 
-El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00** totales, reservando el **50% como margen**.
+El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00** totales, reservando el **39% como margen**.
 
 ### Modelos, IDs de API y precios de referencia (`configs/pricing.yaml`)
 
@@ -125,7 +125,7 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 | Claude Opus 5.6 | `claude-opus-5-6` | Moderate | \$4,00 | \$20,00 | Fuera del plan inicial de \$5 |
 | Claude Fable 5.2 | `claude-fable-5-2` | Moderate | \$8,00 | \$40,00 | Fuera del plan inicial de \$5 |
 
-### Asignación de presupuesto objetivo (\$2,50 / \$5,00)
+### Asignación de presupuesto objetivo (\$3,05 / \$5,00)
 
 | Uso | Volumen estimado | Modelo | Costo estimado |
 |---|---|---|---:|
@@ -133,8 +133,9 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 | Baseline sin RAG | 1 corrida del golden dataset, con prompt caching | **Haiku 5.5** | \$0,10 |
 | Evaluaciones de rutina | 150 casos × 3 métricas | **Haiku 5.5** | \$0,60 |
 | Evaluaciones finales | 15 casos × 3 métricas | **Sonnet 5.6** | \$1,05 |
-| **Total planificado** | — | — | **\$2,50** |
-| **Margen de seguridad** | — | — | **\$2,50** |
+| Ampliación de la Fase 6 tras el piloto (evaluación y baseline) | — | **Haiku 5.5** y **Sonnet 5.6** | \$0,55 |
+| **Total planificado** | — | — | **\$3,05** |
+| **Margen de seguridad** | — | — | **\$1,95** |
 
 **Supuestos (provisionales):** ~8 llamadas al juez por caso, con ~2.000 tokens de entrada y ~500 de salida cada una. Resulta en ~\$0,004 por caso con Haiku y ~\$0,07 con Sonnet: evaluar 100 casos con Sonnet costaría ~\$7 y excedería el tope. DeepEval realiza varias llamadas por métrica, y los tokens de razonamiento de Sonnet 5.6 (siempre activo) se cobran como salida.
 
@@ -148,7 +149,7 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 | Juez Haiku 5.5 | \$0,0007 (3 llamadas) | \$0,0017 (6 llamadas) |
 | Juez Sonnet 5.6 | \$0,0042 (1 llamada) | \$0,0456 (6 llamadas) |
 
-El corpus permitido ocupa 25.081 tokens para `viewer`, 129.317 para `sales`, 79.023 para `hr` y 183.259 para `admin`. Escribir en caché el prefijo de `admin` cuesta ~\$0,115 porque supera los 100.000 tokens. Con estas cifras, las corridas completas de la Fase 6 costarían ~\$1,50 y la fase ~\$2,10, por encima de los \$1,75 que esta sección asigna a evaluación y baseline. La tabla de asignación no cambia hasta que haya una decisión humana.
+El corpus permitido ocupa 25.081 tokens para `viewer`, 129.317 para `sales`, 79.023 para `hr` y 183.259 para `admin`. Escribir en caché el prefijo de `admin` cuesta ~\$0,115 porque supera los 100.000 tokens. Con estas cifras, las corridas completas de la Fase 6 costarían ~\$1,50 y la fase ~\$2,10, por encima de los \$1,75 asignados al principio a evaluación y baseline. El 2026-12-31 se aprobó subir ese límite a \$2,30, con el piloto incluido.
 
 > **Precio por tramo:** en Haiku 5.5, un prompt de más de 100.000 tokens paga \$0,50 / \$2,50 por MTok. El *Cost Guard* debe contemplar ambos tramos y las tarifas de caché.
 

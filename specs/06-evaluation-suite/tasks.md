@@ -219,6 +219,6 @@
 - **Target Modules / Files:** `evals/reports/**`, `README.md`, `docs/ARCHITECTURE.md`, `docs/adr/0006-evaluation-suite-judge-and-trace-store.md`, `specs/06-evaluation-suite/handoff.md`
 - **Acceptance Criteria:**
   - [ ] GATE: the human approves the projected cost, and the frozen commit is recorded.
-  - [ ] DONE: the four runs finish once each within `$1.75` for the phase, and the results are published as measured.
+  - [ ] DONE: the four runs finish once each within `$2.30` for the phase, and the results are published as measured.
 - **Verification Command:** `make lint && make fmt && make test && make scan && uv run --no-sync rag budget --json`
 - **Status:** `[ ] pending`

@@ -26,5 +26,5 @@ Phase 6 must score generated answers, compare RAG with a baseline that receives 
 
 ## Consequences
 
-- **Positive:** every paid call has the same controls; both systems follow the same rules; an interrupted run does not pay twice.
-- **Negative / Risks:** results depend on the DeepEval version, which each run records. A bad score cannot be explained from the store alone. The baseline is a path to the corpus outside Qdrant, so its permission tests are critical.
+- **Positive:** every paid call has the same controls; both systems follow the same rules; a resumed run does not pay again for completed cases.
+- **Negative / Risks:** an unfinished or failed case is repeated from its start on resume, so its calls are paid again, and all of them count toward the run cap. results depend on the DeepEval version, which each run records. A bad score cannot be explained from the store alone. The baseline is a path to the corpus outside Qdrant, so its permission tests are critical.

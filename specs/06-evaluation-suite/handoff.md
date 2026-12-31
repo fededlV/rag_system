@@ -91,8 +91,53 @@
   - That case is the worst of the pilot for RAG: recall 0.2, correctness 0.2 (Haiku) and 0.3 (Sonnet), faithfulness 0.43 and 0.5. The baseline has correctness 0.9 and 1.0.
   - Mean Sonnet correctness of the 5 cases: baseline 0.98, RAG 0.74. Mean generation cost: baseline `$0.0427`, RAG `$0.0007`. Five cases of `calibration` describe the pilot only.
   - **Total spend of the pilot: `$0.604200`** (`$0.104039`, `$0.237963`, and `$0.262198`), within `$0.67`.
+  - Calls, tokens, and cost for each case, system, and judge, from `paid_calls` of the three runs (the RAG `admin` rows include the stopped attempt):
+
+    | Run | Case | Kind | Model | Calls | Input | Output | Cache write | Cache read | Cost |
+    | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+    | baseline 1 | `cal-markellm-pricing-es` | generation | `claude-haiku-5-5` | 1 | 33 | 515 | 25,077 | 0 | `$0.003395` |
+    | baseline 1 | `cal-markellm-pricing-es` | judge | `claude-haiku-5-5` | 3 | 2,850 | 476 | 0 | 0 | `$0.000523` |
+    | baseline 1 | `cal-markellm-pricing-es` | judge | `claude-sonnet-5-6` | 1 | 964 | 202 | 0 | 0 | `$0.003948` |
+    | baseline 1 | `cal-company-restructuring-es` | generation | `claude-haiku-5-5` | 1 | 49 | 1,024 | 0 | 25,077 | `$0.000768` |
+    | baseline 1 | `cal-evergreen-contract-number-en` | generation | `claude-haiku-5-5` | 1 | 38 | 669 | 129,313 | 0 | `$0.082512` |
+    | baseline 1 | `cal-evergreen-contract-number-en` | judge | `claude-haiku-5-5` | 3 | 2,835 | 496 | 0 | 0 | `$0.000531` |
+    | baseline 1 | `cal-evergreen-contract-number-en` | judge | `claude-sonnet-5-6` | 1 | 938 | 143 | 0 | 0 | `$0.003306` |
+    | baseline 1 | `cal-temporal-roadway-renewal-es` | generation | `claude-haiku-5-5` | 1 | 60 | 1,024 | 0 | 129,313 | `$0.009056` |
+    | baseline 2 | `cal-markellm-pricing-es` | generation | `claude-haiku-5-5` | 1 | 33 | 645 | 25,077 | 0 | `$0.003460` |
+    | baseline 2 | `cal-markellm-pricing-es` | judge | `claude-haiku-5-5` | 3 | 3,025 | 558 | 0 | 0 | `$0.000581` |
+    | baseline 2 | `cal-markellm-pricing-es` | judge | `claude-sonnet-5-6` | 1 | 1,047 | 155 | 0 | 0 | `$0.003644` |
+    | baseline 2 | `cal-company-restructuring-es` | generation | `claude-haiku-5-5` | 1 | 49 | 870 | 0 | 25,077 | `$0.000691` |
+    | baseline 2 | `cal-company-restructuring-es` | judge | `claude-haiku-5-5` | 3 | 3,270 | 687 | 0 | 0 | `$0.000670` |
+    | baseline 2 | `cal-company-restructuring-es` | judge | `claude-sonnet-5-6` | 1 | 1,108 | 171 | 0 | 0 | `$0.003926` |
+    | baseline 2 | `cal-evergreen-contract-number-en` | generation | `claude-haiku-5-5` | 1 | 38 | 438 | 129,313 | 0 | `$0.081935` |
+    | baseline 2 | `cal-evergreen-contract-number-en` | judge | `claude-haiku-5-5` | 3 | 2,591 | 296 | 0 | 0 | `$0.000407` |
+    | baseline 2 | `cal-evergreen-contract-number-en` | judge | `claude-sonnet-5-6` | 1 | 862 | 113 | 0 | 0 | `$0.002854` |
+    | baseline 2 | `cal-temporal-roadway-renewal-es` | generation | `claude-haiku-5-5` | 1 | 60 | 1,306 | 0 | 129,313 | `$0.009761` |
+    | baseline 2 | `cal-temporal-roadway-renewal-es` | judge | `claude-haiku-5-5` | 3 | 3,651 | 923 | 0 | 0 | `$0.000827` |
+    | baseline 2 | `cal-temporal-roadway-renewal-es` | judge | `claude-sonnet-5-6` | 1 | 1,281 | 364 | 0 | 0 | `$0.006202` |
+    | baseline 2 | `cal-contradiction-carllm-count-en` | generation | `claude-haiku-5-5` | 1 | 36 | 1,241 | 183,255 | 0 | `$0.117655` |
+    | baseline 2 | `cal-contradiction-carllm-count-en` | judge | `claude-haiku-5-5` | 3 | 3,465 | 899 | 0 | 0 | `$0.000796` |
+    | baseline 2 | `cal-contradiction-carllm-count-en` | judge | `claude-sonnet-5-6` | 1 | 1,182 | 219 | 0 | 0 | `$0.004554` |
+    | RAG | `cal-markellm-pricing-es` | generation | `claude-haiku-5-5` | 1 | 2,798 | 732 | 0 | 0 | `$0.000646` |
+    | RAG | `cal-markellm-pricing-es` | judge | `claude-haiku-5-5` | 6 | 7,396 | 1,640 | 0 | 0 | `$0.001560` |
+    | RAG | `cal-markellm-pricing-es` | judge | `claude-sonnet-5-6` | 6 | 8,083 | 2,395 | 0 | 0 | `$0.040116` |
+    | RAG | `cal-company-restructuring-es` | generation | `claude-haiku-5-5` | 1 | 3,622 | 555 | 0 | 0 | `$0.000640` |
+    | RAG | `cal-company-restructuring-es` | judge | `claude-haiku-5-5` | 6 | 8,445 | 1,948 | 0 | 0 | `$0.001819` |
+    | RAG | `cal-company-restructuring-es` | judge | `claude-sonnet-5-6` | 6 | 9,256 | 3,014 | 0 | 0 | `$0.048652` |
+    | RAG | `cal-evergreen-contract-number-en` | generation | `claude-haiku-5-5` | 1 | 4,391 | 379 | 0 | 0 | `$0.000629` |
+    | RAG | `cal-evergreen-contract-number-en` | judge | `claude-haiku-5-5` | 6 | 8,012 | 1,667 | 0 | 0 | `$0.001635` |
+    | RAG | `cal-evergreen-contract-number-en` | judge | `claude-sonnet-5-6` | 6 | 9,164 | 2,874 | 0 | 0 | `$0.047068` |
+    | RAG | `cal-temporal-roadway-renewal-es` | generation | `claude-haiku-5-5` | 1 | 3,600 | 722 | 0 | 0 | `$0.000721` |
+    | RAG | `cal-temporal-roadway-renewal-es` | judge | `claude-haiku-5-5` | 6 | 7,718 | 2,004 | 0 | 0 | `$0.001774` |
+    | RAG | `cal-temporal-roadway-renewal-es` | judge | `claude-sonnet-5-6` | 6 | 8,416 | 2,754 | 0 | 0 | `$0.044372` |
+    | RAG | `cal-contradiction-carllm-count-en` | generation | `claude-haiku-5-5` | 2 | 7,024 | 1,584 | 0 | 0 | `$0.001494` |
+    | RAG | `cal-contradiction-carllm-count-en` | judge | `claude-haiku-5-5` | 12 | 15,894 | 5,197 | 0 | 0 | `$0.004188` |
+    | RAG | `cal-contradiction-carllm-count-en` | judge | `claude-sonnet-5-6` | 7 | 10,658 | 4,557 | 0 | 0 | `$0.066886` |
+
   - **Projection of `S8.3`:** `all` and `routine`, baseline `$0.36` and RAG `$0.06`; `final`, baseline `$0.36` and RAG `$0.72`; total `$1.50`. The phase would cost about `$2.10`, above `$1.75`. Work stops until the human decides (`S8.2`).
   - Fixed after the pilot, from audit round 7: the cost without the first call of each role can keep a cache write when that first call cost `$0`, and the README has no table of the evaluation settings.
+  - Fixed after the pilot, from audit round 8: an estimated first call could still leave a cache write in that mean, and `ADR-0006` now says that an unfinished case is paid again on resume. The mean leaves out both the estimated call and the first measured call of the role, because it is unknown which one wrote the cache.
+  - **Decision of the human on the projection (2026-12-31):** a higher limit, `$2.30` for the phase (amendment 5), with the scope unchanged. This does not approve `T13`.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
@@ -130,6 +175,12 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | :--- | :--- | :--- |
 | `E14` | `S8.2` | The limit of the pilot goes from `$0.60` to `$0.67`, with the `$0.553989` already spent, to resume `rag-20261231T002310Z-137cf8` for its missing `admin` case. The cap of that run is `$0.327`: `$0.67` minus the `$0.342002` of both baseline runs. |
 
+### Amendment 5 (approved by the human on 2026-12-31, in `spec.md`)
+
+| ID | Criteria | Change |
+| :--- | :--- | :--- |
+| `E15` | `S8.3` | The limit of the whole phase goes from `$1.75` to `$2.30`, with the `$0.604200` of the pilot included. It replaces `$1.75` in `E5`: the cap of each full run is `$2.30` minus the spend of the phase so far, and never above `$1.00`. `S8.2` keeps `$1.75`, the limit that applied when the pilot ended. `T13` still needs its own approval. |
+
 ---
 
 ## 3. Delegation Sessions
@@ -154,6 +205,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r6 | claude | opus | 0ab4b372-99ec-46a5-8ffe-70a84b4658e7 | - | 2026-12-30 |
 | audit-r7-security | claude | opus | cccb31c8-5b25-409d-adfe-bb7fd19001ac | - | 2026-12-31 |
 | audit-r7 | claude | opus | d6f18d91-ac96-4185-813f-b0a3a3707bc7 | - | 2026-12-31 |
+| audit-r8-security | claude | opus | a73bcb55-9dd0-4bd3-8987-c5c4ba740410 | - | 2026-12-31 |
+| audit-r8 | claude | opus | d967a4c6-309c-433c-87a3-22c174262c29 | - | 2026-12-31 |
 
 ---
 
@@ -179,6 +232,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r6 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r7-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r7 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r8-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r8 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 

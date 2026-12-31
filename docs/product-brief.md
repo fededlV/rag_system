@@ -57,7 +57,7 @@ There are no RICE scores, because reach and effort have not been estimated.
 
 - **Leak of restricted content:** the role filter is applied inside retrieval, by a single function. Prompts and the interface never enforce access.
 - **Prompt injection through documents:** retrieved text is handled as untrusted data.
-- **Overspending:** the total budget is `$5.00`, with `$2.50` planned. The estimate is provisional until a measured pilot replaces it.
+- **Overspending:** the total budget is `$5.00`, with `$3.05` planned after the measured pilot of Phase 6.
 - **Retrieval may not beat the baseline:** the comparison is published either way.
 - **Privacy:** log fields are redacted unless they are explicitly allowed.
 - **Latency:** `p50` and `p95` are recorded per stage. No target is set before the first measurement.

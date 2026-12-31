@@ -7,7 +7,7 @@
 - **Status:** `Approved`
 - **Approved By:** `Federico de la Vega`
 - **Approval Date:** `2026-12-30`
-- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30; Amendment 2 (`E10` in `handoff.md`), approved by the human on 2026-12-30; Amendment 3 (`E11` to `E13` in `handoff.md`), approved by the human on 2026-12-30; Amendment 4 (`E14` in `handoff.md`), approved by the human on 2026-12-31
+- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30; Amendment 2 (`E10` in `handoff.md`), approved by the human on 2026-12-30; Amendment 3 (`E11` to `E13` in `handoff.md`), approved by the human on 2026-12-30; Amendment 4 (`E14` in `handoff.md`), approved by the human on 2026-12-31; Amendment 5 (`E15` in `handoff.md`), approved by the human on 2026-12-31
 - **Review Gate:** `auto`
 - **Baseline Commit:** `9838974b1befaf8125dd532421c0b5d6ee5d63d2`
 - **Created:** `2026-12-30`
@@ -243,7 +243,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
   - **Route: human-only**
   - **Given:** explicit human approval of the projected cost.
   - **When:** prompts, judge steps, settings, and thresholds are frozen in a commit.
-  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. Each run uses `RAG_EVALUATION__MAX_RUN_COST_USD` set to the lower of `1.00` and `1.75` minus the spend of the phase so far (plus, on resume, the earlier spend of that run), and `handoff.md` records each value. A run that ends as `completed_with_errors` is resumed at most once. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$1.75`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
+  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. Each run uses `RAG_EVALUATION__MAX_RUN_COST_USD` set to the lower of `1.00` and `2.30` minus the spend of the phase so far (plus, on resume, the earlier spend of that run), and `handoff.md` records each value. A run that ends as `completed_with_errors` is resumed at most once. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$2.30`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
 - **`S8.4` (publication):**
   - **Route: human-only**
   - **Given:** the measured results.
@@ -264,7 +264,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 | **Accessibility** | N/A: command line and Markdown only. |
 | **Privacy/PII** | No question, answer, corpus text, judge text, query hash, or cited document name in the store, reports, or logs (`S5.2`). |
 | **Availability** | A trace failure never affects `rag ask`. An interrupted evaluation resumes without paying for completed cases. |
-| **Cost** | `$0` for build and automated tests. At most `$0.67` for the pilot and `$1.75` for the whole phase, with two human gates. |
+| **Cost** | `$0` for build and automated tests. At most `$0.67` for the pilot and `$2.30` for the whole phase, with two human gates. |
 | **Compatibility** | Python 3.12. No new runtime dependency. The output of `rag ask`, `rag budget`, `rag eval-retrieval`, and `rag eval-abstention` does not change. |
 
 ## 5. Risks, Edge Cases & Failure Modes
