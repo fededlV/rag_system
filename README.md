@@ -193,13 +193,13 @@ uv run rag stats --days 7                                           # Latency, c
 
 - **Safety:** both blocking thresholds pass. No system received an unauthorized chunk or document, and every citation points to the supplied context.
 - **Retrieval is not the main cause of the lower correctness:** `Recall@5` is 1.0 in the main run. RAG loses on 4 false abstentions, on the temporal questions, and on one question that needs several documents. In 2 of those abstentions the evidence gate stopped the question before any generation call.
-- **Missed goal:** the faithfulness of RAG is 0.817 with the routine judge, below the goal of 0.85. The final judge gives 0.884 on its 15 cases, but it does not decide.
+- **Missed goal:** the faithfulness of RAG is 0.817 with the routine judge, below the goal of 0.85. The final judge gives 0.884 on the 14 answered cases of its 15, but it does not decide.
 - **Growth:** at 10 times the current size, the documents of `sales` and `admin` no longer fit in the context of 1,000,000 tokens. This is a projection, not a measurement.
 
 Limits of these numbers:
 
 - Neither system is better in relevancy: the order is reversed between the 22 cases and the 15 cases.
-- The cost of the baseline includes a resume, which repeated 2 cases after the cache had expired and wrote 2 prefixes again. Without those 2 repeated generations, its mean cost is `$0.0105`; without any cache write, it is `$0.0045`. RAG is still more than 10 times cheaper.
+- The cost of the baseline includes a resume, which repeated 2 cases after the cache had expired and wrote 2 prefixes again. Without those 2 repeated generations, its mean cost is `$0.0105`; without any cache write, it is `$0.0045`. RAG, at `$0.00045`, still costs about 10 times less than that.
 - The sample is small: 32 cases, 22 of them with an expected answer. The results are descriptive and support no claim of statistical significance.
 - The routine judge is the model that writes the answers, so it can favor its own style. The faithfulness of the baseline was not measured.
 - The latency and cost of RAG include the questions that the evidence gate stops without a generation call. For generated answers only, the p50 of generation is 3.7 s for RAG and 3.5 s for the baseline.
