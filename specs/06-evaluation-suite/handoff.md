@@ -70,6 +70,22 @@
   - Two cases (`cal-company-restructuring-es`, `cal-temporal-roadway-renewal-es`) failed with `GenerationError`. Both used exactly 1,024 output tokens, the value of `generation.max_output_tokens`.
   - The `admin` case was not sent: its estimate, `$0.117166`, exceeds `evaluation.max_cost_per_call_usd` (`$0.10`). Its prefix is over 100,000 tokens, where Haiku costs five times more.
   - Both answered cases have correct answers for both judges (0.9 and 1.0; 1.0 and 1.0). Cost by call: cache write `$0.0034` (viewer) and `$0.0825` (sales); Haiku judge about `$0.0002`; Sonnet judge `$0.0033` to `$0.0039`.
+- **Gentle AI review of the range `180f699..c65ccd6`:** approved with one informational warning, the 30 s timeout of `rag ask`.
+- **Pilot, attempt 2 (`T12`, authorized by the human on 2026-12-30, limit `$0.60` with attempt 1): baseline finished, RAG stopped by its cap.**
+  - Baseline run `baseline-20261231T002151Z-4c898d`, cap `$0.30`: `completed`, 5 of 5 cases, no errors, `$0.237963`. Generation `$0.213501` (5 calls, 4,500 output tokens), Haiku judge `$0.003282` (15 calls), Sonnet judge `$0.021180` (5 calls).
+  - RAG run `rag-20261231T002310Z-137cf8`, cap `$0.257`: `stopped_budget`, 4 of 5 cases stored, `$0.211987`. Generation `$0.003490` (5 calls, 17,923 input and 3,396 output tokens), Haiku judge `$0.009098` (30 calls), Sonnet judge `$0.199398` (25 calls). The `admin` case is paid in part (`$0.022357`) and not stored; its Haiku `faithfulness` failed with `verdict_count_mismatch`.
+  - Spend of the pilot with attempt 1: `$0.553989`.
+
+    | Case | Role | Baseline generation | RAG generation | RAG judges (Haiku, Sonnet) | Sonnet correctness (baseline, RAG) |
+    | :--- | :--- | ---: | ---: | ---: | ---: |
+    | `cal-markellm-pricing-es` | viewer | `$0.003460` | `$0.000646` | `$0.001560`, `$0.040116` | 1.0, 1.0 |
+    | `cal-company-restructuring-es` | viewer | `$0.000691` | `$0.000640` | `$0.001819`, `$0.048652` | 1.0, 1.0 |
+    | `cal-evergreen-contract-number-en` | sales | `$0.081935` | `$0.000629` | `$0.001635`, `$0.047068` | 1.0, 1.0 |
+    | `cal-temporal-roadway-renewal-es` | sales | `$0.009761` | `$0.000721` | `$0.001774`, `$0.044372` | 0.9, 0.4 |
+    | `cal-contradiction-carllm-count-en` | admin | `$0.117655` | `$0.000855` | `$0.002312`, `$0.019190` (partial) | 1.0, not measured |
+  - The longest answer has 1,306 output tokens, and the slowest generation took 6.5 s (baseline) and 4.9 s (RAG), so neither the new output limit nor the 30 s timeout was reached.
+  - The Sonnet judge costs about `$0.045` for each RAG case, 6 calls, which is more than the earlier projection assumed (`$0.032`).
+  - Projection of `S8.3`: `all` and `routine`, baseline `$0.36` and RAG `$0.06` (32 cases); `final`, baseline `$0.36` and RAG `$0.71` (15 cases); total `$1.49`. With the pilot so far, the phase would cost about `$2.05`, above the limit of `$1.75`: the human decides (`S8.2`).
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
