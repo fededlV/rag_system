@@ -87,7 +87,9 @@ class RunMetrics:
     mean_generation_cost_usd: float | None
     mean_generation_cost_without_first_usd: float | None
     generation_cost_usd: float
+    estimated_generation_cost_usd: float
     judge_cost_usd: float
+    estimated_judge_cost_usd: float
     tokens_by_role: dict[str, RoleTokens]
 
 
@@ -136,8 +138,10 @@ def summarize_run(data: RunData) -> RunMetrics:
         mean_generation_cost_without_first_usd=mean_or_none(
             [cost for case_id, cost in costs.items() if case_id not in first_cases]
         ),
-        generation_cost_usd=sum(call.cost_usd for call in data.calls if call.kind == "generation"),
-        judge_cost_usd=sum(call.cost_usd for call in data.calls if call.kind == "judge"),
+        generation_cost_usd=_total_cost(data, "generation"),
+        estimated_generation_cost_usd=_total_cost(data, "generation", estimated_only=True),
+        judge_cost_usd=_total_cost(data, "judge"),
+        estimated_judge_cost_usd=_total_cost(data, "judge", estimated_only=True),
         tokens_by_role=_tokens_by_role(data),
     )
 
@@ -201,6 +205,15 @@ def _judge_mean(scores: Iterable[JudgeScore]) -> JudgeMean:
 
 def _latency(values: Sequence[float | None]) -> Latency:
     return Latency(percentile_or_none(values, 50), percentile_or_none(values, 95))
+
+
+def _total_cost(data: RunData, kind: str, *, estimated_only: bool = False) -> float:
+    """Sum the cost of the calls of a kind. An estimate counts, because it is possible spend."""
+    return sum(
+        call.cost_usd
+        for call in data.calls
+        if call.kind == kind and (call.estimated or not estimated_only)
+    )
 
 
 def _generation_costs(data: RunData) -> tuple[dict[str, float], frozenset[str]]:

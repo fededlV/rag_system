@@ -180,6 +180,20 @@ def test_estimated_tokens_are_counted_apart() -> None:
     assert summarize_run(data).tokens_by_role["hr"] == RoleTokens(4, 1, 3, 6, 90, 120)
 
 
+def test_estimated_costs_are_shown_apart() -> None:
+    failed = tuple(
+        dataclasses.replace(call("e", "hr", cost, kind), estimated=True)
+        for cost, kind in ((0.1, "generation"), (0.2, "judge"))
+    )
+    result = summarize_run(dataclasses.replace(DATA, calls=(*failed, *CALLS)))
+
+    # The totals keep the estimates, because they are possible spend.
+    assert (result.generation_cost_usd, result.judge_cost_usd) == (approx(0.142), approx(0.7))
+    assert result.estimated_generation_cost_usd == approx(0.1)
+    assert result.estimated_judge_cost_usd == approx(0.2)
+    assert (metrics().estimated_generation_cost_usd, metrics().estimated_judge_cost_usd) == (0, 0)
+
+
 def test_latency_and_cost() -> None:
     result = metrics()
 
