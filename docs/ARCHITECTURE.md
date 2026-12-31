@@ -140,6 +140,16 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 
 **Piloto obligatorio:** antes de cualquier corrida completa, evaluar **5 casos** con cada juez, registrar llamadas, tokens y costo reales, y recalcular esta tabla. Los 5 casos cuentan dentro de los volúmenes indicados.
 
+**Resultado del piloto (Fase 6, 5 casos de `calibration`, \$0,604 en total con un primer intento detenido):**
+
+| Medida por caso | Baseline sin RAG | RAG |
+|---|---:|---:|
+| Generación con Haiku 5.5 (promedio, con escrituras de caché) | \$0,0427 | \$0,0007 |
+| Juez Haiku 5.5 | \$0,0007 (3 llamadas) | \$0,0017 (6 llamadas) |
+| Juez Sonnet 5.6 | \$0,0042 (1 llamada) | \$0,0456 (6 llamadas) |
+
+El corpus permitido ocupa 25.081 tokens para `viewer`, 129.317 para `sales`, 79.023 para `hr` y 183.259 para `admin`. Escribir en caché el prefijo de `admin` cuesta ~\$0,115 porque supera los 100.000 tokens. Con estas cifras, las corridas completas de la Fase 6 costarían ~\$1,50 y la fase ~\$2,10, por encima de los \$1,75 que esta sección asigna a evaluación y baseline. La tabla de asignación no cambia hasta que haya una decisión humana.
+
 > **Precio por tramo:** en Haiku 5.5, un prompt de más de 100.000 tokens paga \$0,50 / \$2,50 por MTok. El *Cost Guard* debe contemplar ambos tramos y las tarifas de caché.
 
 > **Por qué Sonnet 5.6 en la evaluación final:** evita el sesgo de que **Haiku 5.5** sea el único que corrige sus propias respuestas y da una medida más confiable antes de cerrar una versión.

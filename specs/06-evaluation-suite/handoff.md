@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`
-- **Pending Tasks:** `T12`, `T13`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`, `T12`
+- **Pending Tasks:** `T13`
 
 ---
 
@@ -86,6 +86,13 @@
   - The longest answer has 1,306 output tokens, and the slowest generation took 6.5 s (baseline) and 4.9 s (RAG), so neither the new output limit nor the 30 s timeout was reached.
   - The Sonnet judge costs about `$0.045` for each RAG case, 6 calls, which is more than the earlier projection assumed (`$0.032`).
   - Projection of `S8.3`: `all` and `routine`, baseline `$0.36` and RAG `$0.06` (32 cases); `final`, baseline `$0.36` and RAG `$0.71` (15 cases); total `$1.49`. With the pilot so far, the phase would cost about `$2.05`, above the limit of `$1.75`: the human decides (`S8.2`).
+- **Pilot, resume of the RAG run (`T12`, authorized by the human on 2026-12-31, limit `$0.67`): finished.**
+  - `rag-20261231T002310Z-137cf8`, cap `$0.327`: `completed`, 5 of 5 cases, no errors, `$0.262198` for the whole run. It resumed only the `admin` case, `cal-contradiction-carllm-count-en`, for `$0.050211`: generation `$0.000639`, Haiku judge `$0.001876`, Sonnet judge `$0.047696`. Its question was sent again, because the stopped attempt had not stored the case.
+  - That case is the worst of the pilot for RAG: recall 0.2, correctness 0.2 (Haiku) and 0.3 (Sonnet), faithfulness 0.43 and 0.5. The baseline has correctness 0.9 and 1.0.
+  - Mean Sonnet correctness of the 5 cases: baseline 0.98, RAG 0.74. Mean generation cost: baseline `$0.0427`, RAG `$0.0007`. Five cases of `calibration` describe the pilot only.
+  - **Total spend of the pilot: `$0.604200`** (`$0.104039`, `$0.237963`, and `$0.262198`), within `$0.67`.
+  - **Projection of `S8.3`:** `all` and `routine`, baseline `$0.36` and RAG `$0.06`; `final`, baseline `$0.36` and RAG `$0.72`; total `$1.50`. The phase would cost about `$2.10`, above `$1.75`. Work stops until the human decides (`S8.2`).
+  - Open before `T13`, from audit round 7: the cost without the first call of each role can keep a cache write when that first call cost `$0`, and the README has no table of the evaluation settings.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 

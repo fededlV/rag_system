@@ -206,10 +206,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `specs/06-evaluation-suite/handoff.md`, `docs/ARCHITECTURE.md`
 - **Acceptance Criteria:**
-  - [ ] GATE: the human approves the pilot after the audit of the code.
-  - [ ] DONE: both pilot runs finish within `$0.67`, including the stopped first attempt, the measured costs and new projection are recorded, and work stops.
+  - [x] GATE: the human approves the pilot after the audit of the code.
+  - [x] DONE: both pilot runs finish within `$0.67`, including the stopped first attempt, the measured costs and new projection are recorded, and work stops.
 - **Verification Command:** `uv run --no-sync rag budget --json`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T13`: Full paid runs and publication (human gate 2)
 - **Covers Spec IDs:** `S8.3`, `S8.4`
