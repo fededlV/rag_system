@@ -9,6 +9,7 @@ from rag_system.evaluation.aggregates import (
     JudgeMean,
     Latency,
     Ratio,
+    RoleTokens,
     RunMetrics,
     mean_absolute_difference,
     summarize_run,
@@ -169,6 +170,14 @@ def test_estimated_first_call_does_not_hide_the_cache_write() -> None:
 
     # Without `a`, `e`, and `d`: b, c, f.
     assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 3)
+
+
+def test_estimated_tokens_are_counted_apart() -> None:
+    failed = dataclasses.replace(call("e", "hr", 0.1), estimated=True)
+    data = dataclasses.replace(DATA, calls=(failed, *CALLS))
+
+    # Four calls of `hr`. Only the three measured ones have tokens: 1, 2, 30, and 40 each.
+    assert summarize_run(data).tokens_by_role["hr"] == RoleTokens(4, 1, 3, 6, 90, 120)
 
 
 def test_latency_and_cost() -> None:

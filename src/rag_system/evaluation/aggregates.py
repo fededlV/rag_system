@@ -57,9 +57,10 @@ class Latency:
 
 @dataclass(frozen=True)
 class RoleTokens:
-    """Tokens of the generation calls of one role."""
+    """Generation calls of one role. The tokens are those of the measured calls only."""
 
     calls: int
+    estimated_calls: int
     input_tokens: int
     output_tokens: int
     cache_write_tokens: int
@@ -224,11 +225,13 @@ def _tokens_by_role(data: RunData) -> dict[str, RoleTokens]:
     result = {}
     for role in dict.fromkeys(call.role for call in calls):
         own = [call for call in calls if call.role == role]
+        measured = [call for call in own if not call.estimated]
         result[role] = RoleTokens(
             calls=len(own),
-            input_tokens=sum(call.input_tokens for call in own),
-            output_tokens=sum(call.output_tokens for call in own),
-            cache_write_tokens=sum(call.cache_write_tokens for call in own),
-            cache_read_tokens=sum(call.cache_read_tokens for call in own),
+            estimated_calls=len(own) - len(measured),
+            input_tokens=sum(call.input_tokens for call in measured),
+            output_tokens=sum(call.output_tokens for call in measured),
+            cache_write_tokens=sum(call.cache_write_tokens for call in measured),
+            cache_read_tokens=sum(call.cache_read_tokens for call in measured),
         )
     return result

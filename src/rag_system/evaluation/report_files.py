@@ -385,7 +385,16 @@ def _operation_table(metrics: dict[str, Any]) -> str:
 
 def _token_table(metrics: dict[str, Any]) -> str:
     return _table(
-        ("Run", "Role", "Calls", "Input", "Output", "Written to cache", "Read from cache"),
+        (
+            "Run",
+            "Role",
+            "Calls",
+            "Estimated calls",
+            "Input",
+            "Output",
+            "Written to cache",
+            "Read from cache",
+        ),
         (
             (
                 name,
@@ -394,6 +403,7 @@ def _token_table(metrics: dict[str, Any]) -> str:
                     tokens[key]
                     for key in (
                         "calls",
+                        "estimated_calls",
                         "input_tokens",
                         "output_tokens",
                         "cache_write_tokens",
