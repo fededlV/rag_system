@@ -137,6 +137,7 @@
   - **Projection of `S8.3`:** `all` and `routine`, baseline `$0.36` and RAG `$0.06`; `final`, baseline `$0.36` and RAG `$0.72`; total `$1.50`. The phase would cost about `$2.10`, above `$1.75`. Work stops until the human decides (`S8.2`).
   - Fixed after the pilot, from audit round 7: the cost without the first call of each role can keep a cache write when that first call cost `$0`, and the README has no table of the evaluation settings.
   - Fixed after the pilot, from audit round 8: an estimated first call could still leave a cache write in that mean, and `ADR-0006` now says that an unfinished case is paid again on resume. The mean leaves out both the estimated call and the first measured call of the role, because it is unknown which one wrote the cache.
+  - Fixed after the pilot, from audit round 9: the token table of the report counted the tokens of estimated calls as measured. It now has a column with the number of estimated calls and sums only the measured ones.
   - **Decision of the human on the projection (2026-12-31):** a higher limit, `$2.30` for the phase (amendment 5), with the scope unchanged. This does not approve `T13`.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
@@ -207,6 +208,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r7 | claude | opus | d6f18d91-ac96-4185-813f-b0a3a3707bc7 | - | 2026-12-31 |
 | audit-r8-security | claude | opus | a73bcb55-9dd0-4bd3-8987-c5c4ba740410 | - | 2026-12-31 |
 | audit-r8 | claude | opus | d967a4c6-309c-433c-87a3-22c174262c29 | - | 2026-12-31 |
+| audit-r9-security | claude | opus | 181e1bc0-90a0-4242-bdee-d75c17b1d3b4 | - | 2026-12-31 |
+| audit-r9 | claude | opus | 0da26899-2e0e-4ce3-80c6-73350f7707f0 | - | 2026-12-31 |
 
 ---
 
@@ -234,6 +237,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r7 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r8-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r8 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r9-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r9 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
