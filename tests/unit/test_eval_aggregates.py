@@ -162,6 +162,15 @@ def test_unbilled_first_call_does_not_hide_the_cache_write() -> None:
     assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 4)
 
 
+def test_estimated_first_call_does_not_hide_the_cache_write() -> None:
+    # The first call of `hr` failed after it was sent. Its estimate and the real write both go.
+    failed = dataclasses.replace(call("e", "hr", 0.1), estimated=True)
+    data = dataclasses.replace(DATA, calls=(failed, *CALLS))
+
+    # Without `a`, `e`, and `d`: b, c, f.
+    assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 3)
+
+
 def test_latency_and_cost() -> None:
     result = metrics()
 

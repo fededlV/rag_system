@@ -203,16 +203,20 @@ def _latency(values: Sequence[float | None]) -> Latency:
 
 
 def _generation_costs(data: RunData) -> tuple[dict[str, float], frozenset[str]]:
-    """Return the cost of each case, and the cases with the first billed call of each role."""
+    """Return the cost of each case, and the cases that may hold the cache write of a role."""
     costs = {case.case_id: 0.0 for case in data.cases}
-    first: dict[str, str] = {}
+    first_cases: set[str] = set()
+    written_roles: set[str] = set()
     for call in data.calls:
         if call.kind == "generation" and call.case_id in costs:
             costs[call.case_id] += call.cost_usd
-            # A rejected call costs nothing and writes no cache.
-            if call.cost_usd > 0:
-                first.setdefault(call.role, call.case_id)
-    return costs, frozenset(first.values())
+            # A rejected call costs nothing and writes no cache. An estimated one may have written
+            # it or not, so the first measured call of the role is left out too.
+            if call.cost_usd > 0 and call.role not in written_roles:
+                first_cases.add(call.case_id)
+                if not call.estimated:
+                    written_roles.add(call.role)
+    return costs, frozenset(first_cases)
 
 
 def _tokens_by_role(data: RunData) -> dict[str, RoleTokens]:
