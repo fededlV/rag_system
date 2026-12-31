@@ -20,7 +20,7 @@
 
 ## 3. Success Metrics (Measurable)
 
-There is no baseline yet: the first measurement comes with Phase 3, and the comparison without retrieval with Phase 6. The targets are provisional until the spec of each phase ratifies them.
+The comparison with a baseline without retrieval was measured in Phase 6 and is in `README.md`. The targets are provisional until the spec of each phase ratifies them.
 
 | Metric | Target | Type |
 | :--- | :--- | :--- |

@@ -422,6 +422,8 @@ Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el c
 |---|---:|---:|---|
 | Corrección (22 casos, juez Haiku) | 0,718 | 0,941 | Baseline |
 | Corrección (15 casos, juez Sonnet) | 0,827 | 0,960 | Baseline |
+| Relevancia (22 casos, juez Haiku) | 0,970 | 0,936 | RAG |
+| Relevancia (15 casos, juez Haiku) | 0,924 | 0,958 | Baseline |
 | Abstenciones falsas | 4 de 22 | 0 de 22 | Baseline |
 | Abstenciones correctas | 10 de 10 | 10 de 10 | Empate |
 | Costo medio de generación por consulta | \$0,00045 | \$0,01088 | RAG |
@@ -430,6 +432,7 @@ Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el c
 - **Umbrales:** se cumplen los dos bloqueantes y todos los objetivos, salvo `Faithfulness` (0,817 con el juez de rutina, por debajo de 0,85).
 - **Causa principal:** no es el retrieval (`Recall@5` de 1,0). RAG pierde por 4 abstenciones falsas, por las preguntas temporales y por una pregunta que combina varios documentos. En 2 de esas abstenciones el gate de evidencia frenó la pregunta antes de generar.
 - **Límite conocido:** cuando dos chunks empatan en el último puesto de RRF, Qdrant puede devolver cualquiera de los dos. Ocurre en 1 de las 22 preguntas y explica el `Recall@5` de 0,967 en la corrida con el juez final.
+- **Costo del baseline:** incluye una reanudación que repitió 2 casos y volvió a escribir 2 prefijos en caché. Sin esas 2 generaciones repetidas, el promedio es \$0,0105.
 - **Alcance:** la muestra es chica y los resultados son descriptivos, sin afirmar significancia estadística.
 
 ### Juez LLM en DeepEval

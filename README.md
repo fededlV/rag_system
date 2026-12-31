@@ -180,12 +180,15 @@ uv run rag stats --days 7                                           # Latency, c
 | Answer correctness of the answered cases only, Haiku judge | 0.878 (18) | 0.941 (22) | baseline |
 | Answer correctness, 15 cases, Sonnet judge | 0.827 | 0.960 | baseline |
 | Answer correctness, the same 15 cases, Haiku judge | 0.800 | 0.907 | baseline |
+| The same 15 cases, answered only, Sonnet judge | 0.886 (14) | 0.960 (15) | baseline |
+| The same 15 cases, answered only, Haiku judge | 0.857 (14) | 0.907 (15) | baseline |
 | False abstentions | 4 of 22 | 0 of 22 | baseline |
-| Answer relevancy, Haiku judge | 0.970 | 0.936 | RAG |
+| Answer relevancy, 22 cases, Haiku judge | 0.970 (18) | 0.936 (22) | RAG |
+| Answer relevancy, the same 15 cases, Haiku judge | 0.924 (14) | 0.958 (15) | baseline |
 | Correct abstentions | 10 of 10 | 10 of 10 | tie |
 | Generation errors | 0 of 32 | 0 of 32 | tie |
 | Mean generation cost for each query | `$0.00045` | `$0.01088` | RAG |
-| The same, without the call that writes the cache of each role | `$0.00038` | `$0.00472` | RAG |
+| The same, without the first call of each role, which writes the cache | `$0.00038` | `$0.00472` | RAG |
 | Total latency, p50 / p95 | 3.2 s / 5.8 s | 3.5 s / 6.4 s | RAG |
 
 - **Safety:** both blocking thresholds pass. No system received an unauthorized chunk or document, and every citation points to the supplied context.
@@ -195,6 +198,8 @@ uv run rag stats --days 7                                           # Latency, c
 
 Limits of these numbers:
 
+- Neither system is better in relevancy: the order is reversed between the 22 cases and the 15 cases.
+- The cost of the baseline includes a resume, which repeated 2 cases after the cache had expired and wrote 2 prefixes again. Without those 2 repeated generations, its mean cost is `$0.0105`; without any cache write, it is `$0.0045`. RAG is still more than 10 times cheaper.
 - The sample is small: 32 cases, 22 of them with an expected answer. The results are descriptive and support no claim of statistical significance.
 - The routine judge is the model that writes the answers, so it can favor its own style. The faithfulness of the baseline was not measured.
 - The latency and cost of RAG include the questions that the evidence gate stops without a generation call. For generated answers only, the p50 of generation is 3.7 s for RAG and 3.5 s for the baseline.
