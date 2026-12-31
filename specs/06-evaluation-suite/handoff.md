@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/06-evaluation-suite/spec.md`
 - **Tasks:** `specs/06-evaluation-suite/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `claude`
 - **Created:** `2026-12-30`
 
@@ -197,6 +197,8 @@
   - **Cost of the resume of the baseline:** the two repeated generations cost `$0.003418` and `$0.010109`, and each one wrote its prefix again. The mean without the first call of each role (`$0.004722`) keeps both. Without them the mean cost is `$0.010455` instead of `$0.010877`, and the mean of the 26 cases without any cache write is `$0.004501`. `S7.2` defines the metric by the first call of each role, so the report is not changed, and `README.md` explains it.
   - **Audit round 12 (`audit-r12`, Claude, 2026-12-31): `PASS`** at `25e80b1`, with the evidence of `S8.2`, `S8.3`, and `S8.4`. Its four NonBlocking findings were about the published text and are fixed: the relevancy of the 15 cases, where the baseline is better; the cost of the resume; the table above; and an old sentence in `docs/product-brief.md`.
   - **Audit round 13 (`audit-r13`, Claude, 2026-12-31): `PASS`** at `d23da41`. Its two NonBlocking findings were wrong figures in the text of `README.md` (the cost ratio, and the number of cases with faithfulness from the final judge), and are fixed.
+  - **Final audit, round 14 (`audit-r14`, Claude, 2026-12-31): `PASS`** at `40709d0`, without findings. The human authorized `ai-workflow review confirm --force-same-vendor` on 2026-12-31, and the phase is `Complete`.
+  - **Gentle AI review of the range `ded6598..40709d0`** (documentation and reports only): declined by the human for this candidate.
   - **Found after the runs, not fixed because the settings are frozen:** `rep-avery-founder-salary-es` has `Recall@5` 1.0 in one run and 0.5 in the other. Two chunks have the same RRF score (`0.016129`) in the fifth position, and Qdrant returns either one: 13 and 12 times in 25 free repetitions. The other 21 questions always return the same set of chunks, and some of them in another order. A stable tie-break belongs to a new change, because it touches retrieval.
   - `.env.example` and `docs/product-brief.md` changed outside the `Surfaces` of the spec, as audit round 11 noted. Both are documentation without effect at runtime. The tree in `docs/ARCHITECTURE.md` section 6 is corrected.
 
@@ -278,6 +280,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r12 | claude | opus | bead8167-8a5b-4c7f-bab2-06098b0abc25 | - | 2026-12-31 |
 | audit-r13-security | claude | opus | 22a2eb41-3c11-44ab-866e-d5af025804e4 | - | 2026-12-31 |
 | audit-r13 | claude | opus | b1af9d76-137f-4429-be2c-b68b31e8b193 | - | 2026-12-31 |
+| audit-r14-security | claude | opus | 6dc03d02-fb6a-480d-b44e-3ef20766739f | - | 2026-12-31 |
+| audit-r14 | claude | opus | 163c3ac8-f14f-4a74-a4f4-6ce7de45e551 | - | 2026-12-31 |
 
 ---
 
@@ -315,6 +319,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r12 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r13-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r13 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r14-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r14 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
