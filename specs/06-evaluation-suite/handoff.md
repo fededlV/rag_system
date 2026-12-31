@@ -58,9 +58,9 @@
   - One finding needed a correction: a store from an earlier commit of this branch, without the application ID, was rejected. Such a store is now accepted if its schema is exact.
   - Fixed after the review: an interruption while the ledger records a paid call could settle it at `$0`; the trace of `rag ask` was stored before the answer was printed; an update of an unknown run or call passed in silence; a run stopped by an error printed no summary; the plan did not say what its estimate excludes; the reranker timeout was not in the run identity; an incomplete final judge score was shown without a mark.
   - Accepted without a change: two processes that resume the same run at the same time can pay for the same case. The run cap and the project cap still count both, and the user must confirm each one. A settlement error replaces the original error of a call, and its reservation still counts.
-  - The commits after `8963c16` are not reviewed by Gentle AI, except the correction.
+  - Tenth range, `8963c16` to `180f699` (the fixes above): approved and acknowledged. One suggestion is open: if the output fails, for example with a closed pipe, `rag ask` stores no trace.
 
-- **Audit round 4 (`audit-r5`, Claude, 2026-12-30): `PASS`** on the code after the Gentle AI review. It replaces round 3 and needs `ai-workflow review confirm` by the human. Two NonBlocking findings are open, to fix before `T13`, because a change now makes the audit stale:
+- **Audit round 4 (`audit-r5`, Claude, 2026-12-30): `PASS`** on the code after the Gentle AI review. It replaces round 3. The human authorized `ai-workflow review confirm --force-same-vendor` on 2026-12-30. Two NonBlocking findings are open, to fix before `T13`, because a change now makes the audit stale:
   - Equal routine and final judge models are rejected only after the first case was paid. The default configuration is not affected.
   - A store in a directory without search permission makes `rag stats` print a traceback, with the right exit code.
 
