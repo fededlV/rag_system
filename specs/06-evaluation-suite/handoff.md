@@ -139,6 +139,8 @@
   - Fixed after the pilot, from audit round 8: an estimated first call could still leave a cache write in that mean, and `ADR-0006` now says that an unfinished case is paid again on resume. The mean leaves out both the estimated call and the first measured call of the role, because it is unknown which one wrote the cache.
   - Fixed after the pilot, from audit round 9: the token table of the report counted the tokens of estimated calls as measured. It now has a column with the number of estimated calls and sums only the measured ones.
   - Fixed after the pilot, from audit round 10: the report did not show which part of the generation and judge costs is estimated. The totals still include it, because it is possible spend.
+  - **Audit round 11 (`audit-r11`, Claude, 2026-12-31): `PASS`** at `6449245`. Two NonBlocking documentation findings stay open for `S8.4`: the tree in `docs/ARCHITECTURE.md` section 6 names evaluation modules that do not exist and omits `anthropic_transport.py`, and `.env.example` and `docs/product-brief.md` are not in the `Surfaces` of the spec.
+  - **Gentle AI review of the range `c65ccd6..6449245`:** approved without findings and acknowledged. With the earlier 11 ranges, the whole branch up to `6449245` is reviewed.
   - **Decision of the human on the projection (2026-12-31):** a higher limit, `$2.30` for the phase (amendment 5), with the scope unchanged. This does not approve `T13`.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
@@ -213,6 +215,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r9 | claude | opus | 0da26899-2e0e-4ce3-80c6-73350f7707f0 | - | 2026-12-31 |
 | audit-r10-security | claude | opus | 855838fc-42bd-4adc-b2b9-6a25b876b642 | - | 2026-12-31 |
 | audit-r10 | claude | opus | 9c3eb6da-e036-4727-b23b-cdb612e5b26d | - | 2026-12-31 |
+| audit-r11-security | claude | opus | 58d8489f-1831-4b1e-bf63-b7e7b2bea400 | - | 2026-12-31 |
+| audit-r11 | claude | opus | c0567e4b-02e4-41ae-875d-fdbe82267d90 | - | 2026-12-31 |
 
 ---
 
@@ -244,6 +248,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r9 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r10-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r10 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r11-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r11 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
