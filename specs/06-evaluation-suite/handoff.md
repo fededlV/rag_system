@@ -145,6 +145,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r5 | claude | opus | 6c7190af-42cd-4942-bdfe-72398ed0e39d | - | 2026-12-30 |
 | audit-r6-security | claude | opus | 3826a0dd-024c-47d9-9036-839b642da095 | - | 2026-12-30 |
 | audit-r6 | claude | opus | 0ab4b372-99ec-46a5-8ffe-70a84b4658e7 | - | 2026-12-30 |
+| audit-r7-security | claude | opus | cccb31c8-5b25-409d-adfe-bb7fd19001ac | - | 2026-12-31 |
+| audit-r7 | claude | opus | d6f18d91-ac96-4185-813f-b0a3a3707bc7 | - | 2026-12-31 |
 
 ---
 
@@ -168,6 +170,8 @@ Fixed with it, without a change of the criteria: the constant upper limit of the
 | audit-r5 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r6-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r6 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r7-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r7 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
