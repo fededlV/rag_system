@@ -111,6 +111,9 @@ def test_ask_e2e_rbac_citations_and_budget_cap(
         # Hard budget cap blocks before calling Anthropic.
         monkeypatch.setenv("RAG_BUDGET__MAX_BUDGET_USD", "0.00001")
         monkeypatch.setenv("RAG_BUDGET__MAX_COST_PER_QUERY_USD", "0.00001")
+        # No cap can be higher than the budget.
+        monkeypatch.setenv("RAG_EVALUATION__MAX_COST_PER_CALL_USD", "0.00001")
+        monkeypatch.setenv("RAG_EVALUATION__MAX_RUN_COST_USD", "0.00001")
         res_cap = RUNNER.invoke(cli_main.app, ["ask", "What is Alex salary?", "--role", "hr"])
         assert res_cap.exit_code == 1
         assert len(received) == 1
