@@ -64,6 +64,13 @@
   - Equal routine and final judge models are rejected only after the first case was paid. The default configuration is not affected.
   - A store in a directory without search permission makes `rag stats` print a traceback, with the right exit code.
 
+- **Pilot, attempt 1 (`T12`, authorized by the human on 2026-12-30, limit `$0.50`): stopped, not finished.**
+  - Baseline run `baseline-20261231T000542Z-8e5876` with `RAG_EVALUATION__MAX_RUN_COST_USD=0.20`: status `stopped_budget`, `$0.104039` spent, 4 of 5 cases stored. RAG was not run.
+  - Prefix tokens: viewer 25,081; sales 129,317; hr 79,023; admin 183,259.
+  - Two cases (`cal-company-restructuring-es`, `cal-temporal-roadway-renewal-es`) failed with `GenerationError`. Both used exactly 1,024 output tokens, the value of `generation.max_output_tokens`.
+  - The `admin` case was not sent: its estimate, `$0.117166`, exceeds `evaluation.max_cost_per_call_usd` (`$0.10`). Its prefix is over 100,000 tokens, where Haiku costs five times more.
+  - Both answered cases have correct answers for both judges (0.9 and 1.0; 1.0 and 1.0). Cost by call: cache write `$0.0034` (viewer) and `$0.0825` (sales); Haiku judge about `$0.0002`; Sonnet judge `$0.0033` to `$0.0039`.
+
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
 | ID | Criteria | Change |
