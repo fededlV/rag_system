@@ -142,6 +142,8 @@
   - **Audit round 11 (`audit-r11`, Claude, 2026-12-31): `PASS`** at `6449245`. Two NonBlocking documentation findings stay open for `S8.4`: the tree in `docs/ARCHITECTURE.md` section 6 names evaluation modules that do not exist and omits `anthropic_transport.py`, and `.env.example` and `docs/product-brief.md` are not in the `Surfaces` of the spec.
   - **Gentle AI review of the range `c65ccd6..6449245`:** approved without findings and acknowledged. With the earlier 11 ranges, the whole branch up to `6449245` is reviewed.
   - **Decision of the human on the projection (2026-12-31):** a higher limit, `$2.30` for the phase (amendment 5), with the scope unchanged. This does not approve `T13`.
+- **`T13`, gate 2 (2026-12-31): approved by the human** for the four paid runs, with a projection of `$1.50` and at most `$1.695800`, which is `$2.30` minus the `$0.604200` of the pilot.
+  - **Frozen commit:** `ded6598`. Prompts, judge steps, settings, and thresholds do not change after it. The runs start from the next commit, which only adds this record.
 
 ### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
 
