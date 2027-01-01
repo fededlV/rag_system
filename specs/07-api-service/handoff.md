@@ -52,6 +52,10 @@
 | challenge-r5 | claude | sonnet | 7314bb6b-9f29-4bf3-b1e4-f5cf47267712 | - | 2027-01-01 |
 | challenge-r6 | claude | sonnet | d916d219-b899-4a84-bfd1-5e06f6bf7ae7 | - | 2027-01-01 |
 | T1 | claude | opus | 690e07da-afe7-4a5a-ba65-39bf2ab6c507 | api-t1 | 2027-01-01 |
+| T6 | claude | opus | 0b733806-29ed-4258-adf2-f19fb6dc485d | api-keys | 2027-01-01 |
+| T2 | claude | opus | 7ff9579c-037d-4473-b1ce-5231a724893e | api-budget | 2027-01-01 |
+| T3 | claude | opus | 84e9c793-e0ee-48d1-b6a9-c7d5ccee0c01 | api-budget | 2027-01-01 |
+| T11 | claude | opus | 95610489-8e7b-497d-b736-3e79f3e6059f | api-keys | 2027-01-01 |
 
 ---
 
@@ -66,6 +70,10 @@
 | challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r6 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | T1 | builder/tdd-slice@v2 | opus | - | - | - |
+| T6 | builder/tdd-slice@v2 | opus | - | - | - |
+| T2 | builder/tdd-slice@v2 | opus | - | - | - |
+| T3 | builder/tdd-slice@v2 | opus | - | - | - |
+| T11 | builder/tdd-slice@v2 | opus | - | - | - |
 
 ---
 
