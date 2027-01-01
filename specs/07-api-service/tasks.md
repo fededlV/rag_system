@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (shared configuration schema)`
 - **Target Modules / Files:** `pyproject.toml`, `uv.lock`, `configs/settings.yaml`, `.env.example`, `src/rag_system/config.py`, `tests/unit/conftest.py`, `tests/unit/test_config.py`, `tests/unit/test_project_metadata.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each setting, each invalid value, and the dependency groups.
-  - [ ] GREEN: they pass, and no locked version moves.
+  - [x] RED: tests fail for each setting, each invalid value, and the dependency groups.
+  - [x] GREEN: they pass, and no locked version moves.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make scan && make build`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Durable budget reservations
 - **Covers Spec IDs:** `S5.1`, `S5.3`
