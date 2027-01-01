@@ -2,7 +2,9 @@
 
 import shutil
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -11,14 +13,17 @@ from typer.testing import CliRunner
 
 from rag_system.application.factories import (
     create_cost_guard,
+    create_llm_client,
     load_model_pricing,
     open_store,
     read_api_key,
 )
-from rag_system.application.query import QueryFactories, QueryPipeline
+from rag_system.application.query import QueryFactories, QueryPipeline, failure_trace
 from rag_system.cli import main as cli_main
 from rag_system.config import Settings, load_settings
 from rag_system.domain.errors import (
+    CostLedgerError,
+    GenerationError,
     GuardrailError,
     InvalidQuestionError,
     PricingError,
@@ -26,6 +31,7 @@ from rag_system.domain.errors import (
 )
 from rag_system.domain.models import AnswerResult, Role
 from rag_system.domain.ports import Embedder, LLMClient, Reranker, Tokenizer, VectorStore
+from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.retrieval import qdrant_store
 from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.security.guardrails import validate_query
@@ -98,6 +104,10 @@ def system(workdir: Path) -> System:
     return System()
 
 
+def traces() -> tuple[Trace, ...]:
+    return EvaluationStore(TRACES).traces()
+
+
 def test_steps_run_in_order_and_building_the_pipeline_runs_none(
     system: System, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -111,6 +121,36 @@ def test_steps_run_in_order_and_building_the_pipeline_runs_none(
     assert outcome.result.abstained is False
     assert system.index.search_roles == [Role.VIEWER]
     assert system.llm.calls[0][2] == date(2026, 6, 1)
+
+
+def test_invalid_question_is_rejected_before_the_ledger_is_read(system: System) -> None:
+    LEDGER.parent.mkdir()
+    LEDGER.write_text("{bad json\n", encoding="utf-8")
+    pipeline = system.pipeline()
+
+    with pytest.raises(InvalidQuestionError):
+        pipeline.answer("  ", Role.VIEWER)
+    assert not TRACES.exists()
+    with pytest.raises(CostLedgerError):
+        pipeline.answer(QUESTION, Role.VIEWER)
+
+    assert system.steps == []
+    assert [trace.error_type for trace in traces()] == ["CostLedgerError"]
+
+
+def test_cached_answer_does_not_load_the_model(system: System) -> None:
+    first = system.pipeline()
+    answered = first.answer(QUESTION, Role.VIEWER).result
+    system.steps.clear()
+    second = system.pipeline()
+
+    hit = second.answer(QUESTION, Role.VIEWER)
+
+    assert system.steps == ["store"]
+    assert (hit.result.cached, hit.result.answer) == (True, answered.answer)
+    assert (hit.trace.cached, hit.trace.language) == (True, "en")
+    assert second.answer(QUESTION, Role.VIEWER, use_cache=False).result.cached is False
+    assert second.answer(QUESTION, Role.SALES).result.cached is False
 
 
 def test_parallel_queries_share_every_resource(
@@ -132,6 +172,27 @@ def test_parallel_queries_share_every_resource(
     assert (system.embedder.loaded, system.ranker.loaded) == (1, 1)
 
 
+def test_close_releases_only_an_opened_store(system: System) -> None:
+    pipeline = system.pipeline()
+    pipeline.close()
+    assert (system.steps, system.closed) == ([], 0)
+
+    pipeline.answer(QUESTION, Role.VIEWER)
+    pipeline.close()
+    assert system.closed == 1
+
+
+def test_failed_model_load_is_tried_again(system: System) -> None:
+    pipeline = system.pipeline()
+    system.encoder_error = ModelFilesError("model.onnx: missing")
+    with pytest.raises(ModelFilesError):
+        pipeline.answer(QUESTION, Role.VIEWER)
+
+    system.encoder_error = None
+
+    assert pipeline.answer(QUESTION, Role.VIEWER).result.abstained is False
+
+
 def test_failed_reranker_degrades_each_query_and_is_loaded_once(
     system: System, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -143,6 +204,63 @@ def test_failed_reranker_degrades_each_query_and_is_loaded_once(
 
     assert [(result.degraded, result.cached) for result in results] == [(True, False)] * 2
     assert system.ranker.loaded == 1
+
+
+def test_caller_stores_the_trace_of_an_answer(system: System) -> None:
+    pipeline = system.pipeline()
+
+    outcome = pipeline.answer(QUESTION, Role.SALES)
+    assert not TRACES.exists()
+    pipeline.save_trace(outcome.trace)
+
+    assert traces() == (outcome.trace,)
+    assert (outcome.trace.role, outcome.trace.language) == ("sales", "en")
+    assert (outcome.trace.retrieved_count, outcome.trace.input_tokens) == (1, 100)
+
+
+def test_known_failure_stores_its_trace_and_an_unexpected_one_does_not(system: System) -> None:
+    system.llm = FakeLLMClient(error=GenerationError("x"))
+    with pytest.raises(GenerationError):
+        system.pipeline().answer(QUESTION, Role.VIEWER)
+    system.llm = FakeLLMClient(error=RuntimeError("x"))
+    with pytest.raises(RuntimeError):
+        system.pipeline().answer(QUESTION, Role.VIEWER)
+
+    settings = load_settings()
+    assert traces() == (failure_trace(settings, Role.VIEWER, QUESTION, GenerationError("x")),)
+
+
+@pytest.mark.parametrize(
+    ("limit", "question"),
+    [("20", "a" * 20), ("20000", " ".join(["word"] * 508))],
+    ids=["characters", "tokens"],
+)
+def test_question_limits_are_exact(
+    system: System, monkeypatch: pytest.MonkeyPatch, limit: str, question: str
+) -> None:
+    monkeypatch.setenv("RAG_SECURITY__MAX_QUERY_CHARS", limit)
+    pipeline = system.pipeline()
+    longer = question + ("a" if limit == "20" else " word")
+
+    assert pipeline.answer(question, Role.VIEWER).result.abstained is False
+    system.index.search_roles.clear()
+    with pytest.raises(InvalidQuestionError) as caught:
+        pipeline.answer(longer, Role.VIEWER)
+
+    assert longer not in str(caught.value)
+    assert system.index.search_roles == []
+    assert not TRACES.exists()
+
+
+def test_question_over_the_token_limit_does_not_load_the_reranker(
+    system: System, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
+
+    with pytest.raises(InvalidQuestionError, match="512 tokens"):
+        system.pipeline().answer(" ".join(["a"] * 509), Role.VIEWER)
+
+    assert system.steps == ["store", "encoder"]
 
 
 @pytest.mark.parametrize("question", ["", " \x00\n", "a" * 2001, "price \ud800?", "\udfff"])
@@ -198,3 +316,32 @@ def test_configuration_helpers_check_the_model_price_and_the_key(
     monkeypatch.setenv("RAG_GENERATION__MODEL", "claude-missing-9-9")
     with pytest.raises(PricingError, match=r"generation\.model"):
         load_model_pricing(load_settings())
+
+
+def test_default_factories_build_the_real_adapters(
+    system: System, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = load_settings()
+    defaults = QueryFactories()
+    guard = create_cost_guard(settings, load_model_pricing(settings))
+
+    assert defaults.llm is create_llm_client
+    llm = defaults.llm(settings=settings, api_key="key", cost_guard=guard)
+    assert (llm.model, llm.prompt_version) == ("claude-haiku-5-5", "v1")
+    assert defaults.reranker(tmp_path, "mmarco-minilm").model
+
+    seen: list[Callable[..., object]] = []
+
+    def answer(*_: object, **__: object) -> AnswerResult:
+        seen.append(answer)
+        raise GenerationError("x")
+
+    pipeline = QueryPipeline(
+        settings,
+        api_key="key",
+        cost_guard=guard,
+        factories=replace(system.factories(), answer=answer),
+    )
+    with pytest.raises(GenerationError):
+        pipeline.answer(QUESTION, Role.VIEWER)
+    assert seen == [answer]

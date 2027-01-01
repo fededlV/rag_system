@@ -1,4 +1,4 @@
-"""The query pipeline: guardrails, budget, cache, retrieval, and generation."""
+"""The query pipeline: guardrails, budget, cache, retrieval, generation, and trace."""
 
 from __future__ import annotations
 
@@ -12,7 +12,15 @@ from pathlib import Path
 
 from rag_system.application import factories as defaults
 from rag_system.config import Settings
-from rag_system.domain.errors import InvalidQuestionError, RerankerError
+from rag_system.domain.errors import (
+    BudgetExceededError,
+    CostLedgerError,
+    EvaluationStoreError,
+    GenerationError,
+    InvalidQuestionError,
+    RerankerError,
+    VectorStoreError,
+)
 from rag_system.domain.models import AnswerResult, Role
 from rag_system.domain.ports import (
     Embedder,
@@ -22,8 +30,9 @@ from rag_system.domain.ports import (
     Tokenizer,
     VectorStore,
 )
-from rag_system.generation.prompts import get_prompt
+from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
+from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cache import (
     SqliteResponseCache,
@@ -37,6 +46,15 @@ from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.security.guardrails import hash_query, validate_query
 
 _LOGGER = get_logger("rag_system.application.query")
+
+# Failures of a dependency or of the budget. Their messages are safe to print.
+QUERY_ERRORS = (
+    ModelFilesError,
+    VectorStoreError,
+    BudgetExceededError,
+    GenerationError,
+    CostLedgerError,
+)
 
 
 @dataclass(frozen=True)
@@ -52,9 +70,10 @@ class QueryFactories:
 
 @dataclass(frozen=True)
 class QueryOutcome:
-    """The outcome of one query."""
+    """An answer and its trace, which the caller stores after it delivers the answer."""
 
     result: AnswerResult
+    trace: Trace
 
 
 class _Shared[T]:
@@ -105,9 +124,27 @@ class QueryPipeline:
         as_of_date: date | None = None,
         use_cache: bool = True,
     ) -> QueryOutcome:
-        """Answer `question` for `role`. An invalid or blocked one raises `GuardrailError`."""
+        """Answer `question` for `role`.
+
+        An invalid or blocked question raises `GuardrailError` and stores no trace. The errors
+        of `QUERY_ERRORS` store their trace here.
+        """
         cleaned = validate_query(question, max_chars=self._settings.security.max_query_chars)
-        return QueryOutcome(self._answer(cleaned, role, as_of_date, use_cache))
+        try:
+            result = self._answer(cleaned, role, as_of_date, use_cache)
+        except QUERY_ERRORS as error:
+            self.save_trace(failure_trace(self._settings, role, cleaned, error))
+            raise
+        return QueryOutcome(result, _answer_trace(result, cleaned))
+
+    def save_trace(self, trace: Trace) -> None:
+        """Store the trace. A failure is only logged, because the user already has a result."""
+        if not self._settings.evaluation.trace_enabled:
+            return
+        try:
+            EvaluationStore(self._settings.evaluation.store_path).save_trace(trace)
+        except EvaluationStoreError as error:
+            _LOGGER.warning("trace.error", error_type=type(error).__name__)
 
     def close(self) -> None:
         """Close the connection to the store, if a query opened it."""
@@ -241,3 +278,36 @@ class QueryPipeline:
         except (ModelFilesError, RerankerError) as error:
             return None, type(error).__name__
         return reranker, None
+
+
+def _answer_trace(result: AnswerResult, question: str) -> Trace:
+    usage = result.usage
+    return Trace(
+        role=result.role.value,
+        language=result.language or detect_language(question),
+        model=result.model,
+        prompt_version=result.prompt_version,
+        abstained=result.abstained,
+        degraded=result.degraded,
+        cached=result.cached,
+        retrieved_count=result.retrieved_count,
+        citation_count=len(result.citations),
+        input_tokens=usage.input_tokens if usage is not None else None,
+        output_tokens=usage.output_tokens if usage is not None else None,
+        cache_write_tokens=usage.cache_creation_input_tokens if usage is not None else None,
+        cache_read_tokens=usage.cache_read_input_tokens if usage is not None else None,
+        cost_usd=result.cost_usd,
+        retrieval_ms=None if result.cached else result.retrieval_ms,
+        generation_ms=result.generation_ms,
+    )
+
+
+def failure_trace(settings: Settings, role: Role, question: str, error: Exception) -> Trace:
+    """Return the trace of a valid question whose query failed with `error`."""
+    return Trace(
+        role=role.value,
+        language=detect_language(question),
+        model=settings.generation.model,
+        prompt_version=settings.generation.prompt_version,
+        error_type=type(error).__name__,
+    )
