@@ -54,6 +54,10 @@ ALLOWED_FIELDS = frozenset(
         "circuit_state",
         "retry_after_seconds",
         "rule_id",
+        "run_id",
+        "system",
+        "judge_model",
+        "metric",
     }
 )
 

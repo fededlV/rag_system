@@ -216,3 +216,7 @@ class AnswerResult:
     prompt_version: str = "v1"
     cached: bool = False
     budget_warning: bool = False
+    # `None` when a cached answer skipped the retrieval.
+    language: Literal["es", "en"] | None = None
+    retrieved_count: int | None = None
+    rejected_citation_count: int = 0

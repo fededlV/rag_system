@@ -16,12 +16,14 @@ from typing import Annotated, NoReturn, cast
 import httpx
 import typer
 
+from rag_system.cli import stats
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
     BudgetExceededError,
     CircuitOpenError,
     CorpusError,
     CostLedgerError,
+    EvaluationStoreError,
     GenerationError,
     GuardrailError,
     PricingError,
@@ -39,9 +41,10 @@ from rag_system.evaluation.retrieval_runner import (
     evaluate_retrieval_pipeline,
 )
 from rag_system.generation.anthropic_client import AnthropicClient
-from rag_system.generation.prompts import get_prompt
+from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
 from rag_system.ingestion.pipeline import ingest
+from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.observability.telemetry import configure_logging, get_logger
 from rag_system.resilience.cache import (
     SqliteResponseCache,
@@ -50,7 +53,7 @@ from rag_system.resilience.cache import (
 )
 from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
-from rag_system.resilience.pricing import load_pricing
+from rag_system.resilience.pricing import PricingTable, load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
 from rag_system.retrieval.hybrid import HybridRetriever
 from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
@@ -62,6 +65,7 @@ REQUIRED_PYTHON = "3.12"
 MINIMUM_QDRANT = (1, 16, 0)
 _EMBEDDER_KEYS = ("e5-small", "bge-m3")
 _DOWNLOAD_CHOICES = (*model_files.ALL_MODEL_KEYS, "all")
+MAXIMUM_DAYS = 36_500
 START_COMMAND = "docker compose up -d --wait"
 LOGS_COMMAND = "docker compose logs qdrant"
 
@@ -588,13 +592,7 @@ def budget_status(
     except PricingError as error:
         _fail_invalid(f"Pricing: {error}")
 
-    cost_guard = CostGuard(
-        pricing=pricing,
-        ledger_path=settings.budget.ledger_path,
-        max_budget_usd=settings.budget.max_budget_usd,
-        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
-        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
-    )
+    cost_guard = _create_cost_guard(settings, pricing)
     try:
         summary = cost_guard.budget_summary()
     except CostLedgerError as error:
@@ -622,6 +620,41 @@ def budget_status(
             f"warning={warning_str} calls={summary.call_count} "
             f"estimated_calls={summary.estimated_call_count}"
         )
+
+
+@app.command(name="stats")
+def show_stats(
+    days: Annotated[
+        int | None, typer.Option("--days", help="Include only the last N days. Default: all.")
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Print the metrics as a single JSON object.")
+    ] = False,
+) -> None:
+    """Show latency, cost, and outcome rates of the stored `rag ask` requests."""
+    if days is not None and not 1 <= days <= MAXIMUM_DAYS:
+        _fail_invalid(f"--days must be between 1 and {MAXIMUM_DAYS}")
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        budget = _create_cost_guard(settings, load_pricing(settings.budget.pricing_file))
+        summary = budget.budget_summary()
+        result = stats.load_stats(EvaluationStore(settings.evaluation.store_path), days)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+    except (CostLedgerError, EvaluationStoreError) as error:
+        _fail(str(error))
+    typer.echo((stats.format_json if json_output else stats.format_text)(result, summary))
+
+
+def _create_cost_guard(settings: Settings, pricing: PricingTable) -> CostGuard:
+    return CostGuard(
+        pricing=pricing,
+        ledger_path=settings.budget.ledger_path,
+        max_budget_usd=settings.budget.max_budget_usd,
+        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
+        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
+    )
 
 
 @app.command(name="ask")
@@ -676,13 +709,7 @@ def ask_question(
         _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
 
     # Steps 5-8: Ledger check, cache lookup before model load, then retrieval + generation on miss.
-    cost_guard = CostGuard(
-        pricing=pricing,
-        ledger_path=settings.budget.ledger_path,
-        max_budget_usd=settings.budget.max_budget_usd,
-        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
-        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
-    )
+    cost_guard = _create_cost_guard(settings, pricing)
     client = None
     try:
         spent = cost_guard.total_spent()
@@ -813,6 +840,7 @@ def ask_question(
         GenerationError,
         CostLedgerError,
     ) as error:
+        _save_trace(settings, _failure_trace(settings, role, cleaned, error))
         _fail(str(error))
     except KeyboardInterrupt:
         _fail("interrupted")
@@ -823,10 +851,53 @@ def ask_question(
         if client is not None:
             client.close()
 
+    _save_trace(settings, _answer_trace(result, cleaned))
     if json_output:
         typer.echo(json.dumps(_serialize_answer(result), allow_nan=False))
     else:
         typer.echo(_format_answer(result, settings.budget.warn_threshold_ratio))
+
+
+def _answer_trace(result: AnswerResult, question: str) -> Trace:
+    usage = result.usage
+    return Trace(
+        role=result.role.value,
+        language=result.language or detect_language(question),
+        model=result.model,
+        prompt_version=result.prompt_version,
+        abstained=result.abstained,
+        degraded=result.degraded,
+        cached=result.cached,
+        retrieved_count=result.retrieved_count,
+        citation_count=len(result.citations),
+        input_tokens=usage.input_tokens if usage is not None else None,
+        output_tokens=usage.output_tokens if usage is not None else None,
+        cache_write_tokens=usage.cache_creation_input_tokens if usage is not None else None,
+        cache_read_tokens=usage.cache_read_input_tokens if usage is not None else None,
+        cost_usd=result.cost_usd,
+        retrieval_ms=None if result.cached else result.retrieval_ms,
+        generation_ms=result.generation_ms,
+    )
+
+
+def _failure_trace(settings: Settings, role: Role, question: str, error: Exception) -> Trace:
+    return Trace(
+        role=role.value,
+        language=detect_language(question),
+        model=settings.generation.model,
+        prompt_version=settings.generation.prompt_version,
+        error_type=type(error).__name__,
+    )
+
+
+def _save_trace(settings: Settings, trace: Trace) -> None:
+    """Store the trace. A failure is only logged, because the user already has a result."""
+    if not settings.evaluation.trace_enabled:
+        return
+    try:
+        EvaluationStore(settings.evaluation.store_path).save_trace(trace)
+    except EvaluationStoreError as error:
+        _LOGGER.warning("trace.error", error_type=type(error).__name__)
 
 
 def _parse_as_of(value: str | None) -> date | None:

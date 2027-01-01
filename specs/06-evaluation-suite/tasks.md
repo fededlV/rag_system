@@ -62,10 +62,10 @@
 - **Risk Tier:** `high (observability/**, cost control)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/evaluation/run_budget.py`, `src/rag_system/generation/anthropic_transport.py`, `tests/unit/test_evaluation_store_resume.py`, `tests/unit/test_run_budget.py`, `tests/unit/test_anthropic_transport.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for a call that was billed, billed as an estimate, not billed, and rejected before sending, a reserved call that survives a crash, the exact run limit, an atomic case, a replaced error, and identity differences.
-  - [ ] GREEN: they pass, and no interruption lowers the spend of a run.
+  - [x] RED: tests fail for a call that was billed, billed as an estimate, not billed, and rejected before sending, a reserved call that survives a crash, the exact run limit, an atomic case, a replaced error, and identity differences.
+  - [x] GREEN: they pass, and no interruption lowers the spend of a run.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5a`: Traces of `rag ask`
 - **Covers Spec IDs:** `S5.5`, `S6.4`, `S8.5`
@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (observability/**, PII)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/observability/telemetry.py`, `src/rag_system/domain/models.py`, `src/rag_system/generation/service.py`, `src/rag_system/cli/main.py`, `tests/unit/test_ask_command.py`, `tests/unit/test_telemetry.py`, `tests/integration/conftest.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each trace outcome, the new `language` and `retrieved_count` fields of `AnswerResult`, an unwritable store, and the telemetry allowlist.
-  - [ ] GREEN: they pass, and the output of `rag ask` does not change.
+  - [x] RED: tests fail for each trace outcome, the new `language` and `retrieved_count` fields of `AnswerResult`, an unwritable store, and the telemetry allowlist.
+  - [x] GREEN: they pass, and the output of `rag ask` does not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5b`: `rag stats`
 - **Covers Spec IDs:** `S6.5`
@@ -86,10 +86,10 @@
 - **Risk Tier:** `high (observability/**)`
 - **Target Modules / Files:** `src/rag_system/evaluation/operations.py`, `src/rag_system/observability/store.py`, `src/rag_system/cli/stats.py`, `src/rag_system/cli/main.py`, `tests/unit/test_stats_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for no traces, a missing or corrupt store, null latencies, `--days`, and hand-calculated percentiles.
-  - [ ] GREEN: they pass, and the command creates no file.
+  - [x] RED: tests fail for no traces, a missing or corrupt store, null latencies, `--days`, and hand-calculated percentiles.
+  - [x] GREEN: they pass, and the command creates no file.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Baseline without retrieval
 - **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`, `S1.5`

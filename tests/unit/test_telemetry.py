@@ -13,6 +13,7 @@ import pytest
 
 from rag_system.observability import telemetry
 from rag_system.observability.telemetry import (
+    ALLOWED_FIELDS,
     REDACTED,
     bind_correlation_id,
     configure_logging,
@@ -384,3 +385,45 @@ def test_phase5_resilience_fields_are_allowed_and_sensitive_values_redacted(
         "query": REDACTED,
         "answer": REDACTED,
     }
+
+
+def test_allowed_fields_are_an_explicit_list() -> None:
+    """A new name makes its values visible in the logs, so it must change this test."""
+    assert sorted(ALLOWED_FIELDS) == [
+        "abstained",
+        "attempt",
+        "budget_warning",
+        "cached",
+        "case_count",
+        "circuit_state",
+        "citation_count",
+        "collection",
+        "component",
+        "cost_usd",
+        "degraded",
+        "duration_ms",
+        "embedder",
+        "error_type",
+        "expanded_term_count",
+        "input_tokens",
+        "judge_model",
+        "metric",
+        "mode",
+        "model",
+        "operation",
+        "output_tokens",
+        "p50_ms",
+        "p95_ms",
+        "prompt_version",
+        "qdrant_version",
+        "reranked",
+        "retrieved_count",
+        "retry_after_seconds",
+        "role",
+        "rule_id",
+        "run_id",
+        "split",
+        "status",
+        "status_code",
+        "system",
+    ]

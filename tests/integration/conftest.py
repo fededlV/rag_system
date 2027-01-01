@@ -27,6 +27,7 @@ def isolate_anthropic_and_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.setenv("RAG_BUDGET__LEDGER_PATH", str(tmp_path / "cost_ledger.jsonl"))
     monkeypatch.setenv("RAG_RESILIENCE__CACHE__PATH", str(tmp_path / "response_cache.sqlite3"))
+    monkeypatch.setenv("RAG_EVALUATION__STORE_PATH", str(tmp_path / "eval.sqlite3"))
 
 
 @pytest.fixture
