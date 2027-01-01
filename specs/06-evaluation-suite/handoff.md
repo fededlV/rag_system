@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`
-- **Pending Tasks:** `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`, `T12`, `T13`
+- **Completed Tasks:** `T1`, `T2`
+- **Pending Tasks:** `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`, `T12`, `T13`
 
 ---
 
@@ -33,6 +33,21 @@
   - Important and Minor: the final RAG run matches the index and retrieval settings (`S7.1`), the transport reserves and settles each call (`S2.3`, `T4b`), `T5` is split, one DeepEval loader, stored role token counts, and exit codes for a corrupt store.
 - **Round 3 (cross-vendor, 2026-12-30): `READY`** with 3 Minor findings. The human approved the spec together with the fixes of the first two: thresholds on `calibration` (`S7.4`) and the hash of the selected cases (`S5.3`, `S7.1`). The third lists claims that `T1`, `T6`, `T7a`, and `T12` verify.
 - **Human instruction (2026-12-30):** the final audit runs with Claude, because the Gemini quota is almost used up.
+- **Round 4 (Claude, 2026-12-30): `READY`** on the approved text (6 Important, 6 Minor, no Blocking). The reviewer was Claude because of the Gemini quota.
+
+### Amendment 1 (approved by the human on 2026-12-30, in `spec.md`)
+
+| ID | Criteria | Change |
+| :--- | :--- | :--- |
+| `E1` | `S5.3`, `S5.4`, `S7.1` | The run identity adds `judge_effort`, both output limits, and the SHA-256 of the judge `evaluation_steps`. Resume and report compare them. |
+| `E2` | `S5.3`, `S5.4`, `S6.1`, `S6.3`, `S7.1` | A run that ends with cases in error gets the new status `completed_with_errors`, exits `1`, and can be resumed to retry those cases and failed metrics. HTTP `400`, `401`, `403`, and `404` stop the run as `failed`. The report accepts this status and shows the errors, so a persistent error cannot block publication. |
+| `E3` | `S1.3`, `S2.1` | Baseline and judge calls use the call cap (`$0.10`) and timeout (120 s) of `evaluation.*`. RAG generation keeps the cap (`$0.05`) and timeout (30 s) of `rag ask`. Both systems use `generation.max_output_tokens`, and the judge uses `judge_max_output_tokens`. |
+| `E4` | `S1.2`, `S4.2` | Set `DEEPEVAL_DISABLE_LEGACY_KEYFILE=1` and pass `eval_mode="llm"`. The test includes a legacy key file. Without this, DeepEval can restore `CONFIDENT_API_KEY` from disk or call another decision model. |
+| `E5` | `S8.3` | The run cap of each full run is `$1.75` minus the spend of the phase so far, and never above `$1.00`. This enforces the approved limit; it does not raise it. |
+| `E6` | `S6.1` | The upper estimate is the sum, over all planned calls, of the maximum input for each call type (constants in code) at the cache-write rate where it applies, plus the maximum output. The run cap is shown beside it. |
+| `E7` | `S4.1`, `S4.4` | A number of verdicts different from the number of claims or statements is a judge failure. The adapter requires a schema and never raises `TypeError`, because DeepEval would then repeat the paid call without the schema. |
+| `E8` | `S5.1`, `S6.4`, `S7.2` | Each paid call stores its kind, case, role, and token counts. `AnswerResult` adds the count of rejected citations. A failed `rag ask` stores a trace with null values for the data that does not exist; a question rejected by a guardrail stores no trace. |
+| `E9` | `A6`, `S1.1`, `ADR-0006` | `click` also moves back (`8.5.1` to `8.3.3`). "The wheel metadata does not mention `deepeval`" becomes "`Requires-Dist` does not list `deepeval`", because the README text in the metadata names it. |
 
 ---
 
