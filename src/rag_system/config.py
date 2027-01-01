@@ -50,6 +50,7 @@ type RerankerModelKey = Literal["mmarco-minilm"]
 type RetrievalModeSetting = Literal["dense", "hybrid"]
 type PromptVersionKey = Literal["v1"]
 type JudgeEffortSetting = Literal["low", "medium", "high"]
+type LoopbackHost = Literal["127.0.0.1", "::1", "localhost"]
 
 
 class SettingsError(Exception):
@@ -255,6 +256,15 @@ class SecuritySettings(_Model):
     rate_limit: RateLimitSettings
 
 
+class ApiSettings(_Model):
+    # Loopback only, because the API keys would travel without TLS.
+    host: LoopbackHost
+    port: _Integer = Field(ge=1, le=65535)
+    keys_path: _FilledPath
+    max_concurrent_queries: _Integer = Field(ge=1, le=32)
+    max_body_bytes: _Integer = Field(ge=1024, le=1048576)
+
+
 class EvaluationSettings(_Model):
     store_path: _FilledPath
     trace_enabled: _StrictBool
@@ -280,6 +290,7 @@ class Settings(_Model):
     budget: BudgetSettings
     resilience: ResilienceSettings
     security: SecuritySettings
+    api: ApiSettings
     evaluation: EvaluationSettings
     anthropic_api_key: SecretStr | None = None
 

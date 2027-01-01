@@ -7,6 +7,7 @@ requires-python = "==3.12.*"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
+    "fastapi>=0.170.9,<1",
     "httpx>=0.29.0,<1",
     "numpy>=2.5.5,<3",
     "onnxruntime>=1.32.0,<2",
@@ -16,6 +17,7 @@ dependencies = [
     "qdrant-client>=1.21.0,<2",
     "tokenizers>=1.0.1,<2",
     "typer>=0.29.5,<1",
+    "uvicorn>=0.58.0,<1",
 ]
 
 [project.scripts]
@@ -29,6 +31,7 @@ dev = [
     "pytest>=9.2.0,<10",
     "pytest-cov>=7.1.0,<8",
     "ruff>=0.17.8,<0.18",
+    "schemathesis>=4.36.5,<5",
     "types-PyYAML>=6.0.12.20261220,<7",
 ]
 # Used only by `rag eval`. It is not in the wheel (ADR-0006).
