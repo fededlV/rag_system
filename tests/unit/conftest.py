@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from rag_system.observability.store import EvaluationStore
+from tests.unit.test_evaluation_store import IDENTITY
+
 YAML = """\
 log_level: INFO
 corpus_dir: knowledge-base
@@ -94,3 +97,11 @@ def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     write_yaml(tmp_path, YAML)
     return tmp_path
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> EvaluationStore:
+    """An evaluation store with one started run, `run`."""
+    store = EvaluationStore(tmp_path / "eval.sqlite3")
+    store.create_run("run", IDENTITY, git_commit=None, git_dirty=False)
+    return store

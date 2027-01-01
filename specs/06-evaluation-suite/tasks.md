@@ -134,10 +134,10 @@
 - **Risk Tier:** `high (RBAC)`
 - **Target Modules / Files:** `src/rag_system/evaluation/selection.py`, `src/rag_system/evaluation/guard.py`, `evals/final_subset.json`, `tests/unit/test_eval_guard.py`, `tests/contract/test_eval_selection.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the pilot and final cases, and for an unauthorized chunk, document, and gold document.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for the pilot and final cases, and for an unauthorized chunk, document, and gold document.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8b`: Evaluation runner with resume
 - **Covers Spec IDs:** `S4.3`, `S5.4`, `S6.1`, `S6.3`, `S1.5`
@@ -146,10 +146,10 @@
 - **Risk Tier:** `high (RBAC, cost control)`
 - **Target Modules / Files:** `src/rag_system/evaluation/runner.py`, `src/rag_system/generation/service.py`, `tests/unit/test_eval_runner.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for an interruption, a resume without repeated calls, each error that stops or continues a run, and a leak that must stop before any request.
-  - [ ] GREEN: they pass with fakes for both systems.
+  - [x] RED: tests fail for an interruption, a resume without repeated calls, each error that stops or continues a run, and a leak that must stop before any request.
+  - [x] GREEN: they pass with fakes for both systems.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: `rag eval` command
 - **Covers Spec IDs:** `S1.3`, `S5.5`, `S6.1`, `S6.2`

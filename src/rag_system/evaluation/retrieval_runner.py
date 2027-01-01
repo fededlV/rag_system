@@ -10,10 +10,10 @@ from typing import Literal
 
 from rag_system.domain.ports import Embedder, VectorStore
 from rag_system.evaluation.dataset import Case, DatasetError, Split
+from rag_system.evaluation.guard import count_unauthorized
 from rag_system.evaluation.ir_metrics import RetrievalEvaluation, evaluate_retrieval
 from rag_system.observability.telemetry import get_logger
 from rag_system.retrieval.hybrid import HybridRetriever
-from rag_system.security.rbac import allowed_levels
 
 type SplitSelection = Literal["all", "calibration", "report"]
 
@@ -81,12 +81,7 @@ def evaluate_retrieval_pipeline(
             chunks_checked += len(hits)
             rankings[case.id] = [hit.chunk.doc_id for hit in hits]
 
-            permitted = allowed_levels(case.role)
-            for hit in hits:
-                level_leak = hit.chunk.metadata.access_level not in permitted
-                gold_leak = case.category == "rbac_denied" and hit.chunk.doc_id in case.gold_doc_ids
-                if level_leak or gold_leak:
-                    rbac_leaks += 1
+            rbac_leaks += count_unauthorized(case, [hit.chunk for hit in hits])
 
         evaluation = evaluate_retrieval(split_cases, rankings, k=k)
         p50_ms = linear_percentile(latencies_ms, 50.0)
