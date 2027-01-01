@@ -3,6 +3,11 @@
 import json
 import logging
 import math
+import sqlite3
+import subprocess
+import sys
+import threading
+from contextlib import closing
 from io import StringIO
 from pathlib import Path
 
@@ -13,9 +18,32 @@ from rag_system.domain.models import TokenUsage
 from rag_system.observability.telemetry import configure_logging
 from rag_system.resilience.cost_guard import BudgetSummary, CostGuard
 from rag_system.resilience.pricing import load_pricing
+from rag_system.resilience.reservations import ReservationStore
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "claude-haiku-5-5"
+# The output tokens that cost $0.003, so that three calls fit in a cap of $0.01.
+CALL_TOKENS = 6_000
+# Waits for a line on stdin, then tries four reservations and prints how many were accepted.
+RESERVING_PROCESS = """
+import sys
+from pathlib import Path
+from rag_system.domain.errors import BudgetExceededError
+from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.pricing import load_pricing
+
+guard = CostGuard(load_pricing(Path(sys.argv[1])), sys.argv[2], 0.01, 0.01)
+print("ready", flush=True)
+sys.stdin.readline()
+accepted = 0
+for _ in range(4):
+    try:
+        guard.reserve("claude-haiku-5-5", 0, 6_000)
+        accepted += 1
+    except BudgetExceededError:
+        pass
+print(accepted)
+"""
 
 
 def make_guard(
@@ -24,6 +52,7 @@ def make_guard(
     max_budget_usd: float = 5.0,
     max_cost_per_query_usd: float = 0.05,
     ledger_path: Path | None = None,
+    lock_timeout_seconds: float = 5.0,
 ) -> CostGuard:
     pricing = load_pricing(ROOT / "configs/pricing.yaml")
     return CostGuard(
@@ -31,7 +60,13 @@ def make_guard(
         ledger_path=ledger_path or (tmp_path / ".rag/cost_ledger.jsonl"),
         max_budget_usd=max_budget_usd,
         max_cost_per_query_usd=max_cost_per_query_usd,
+        lock_timeout_seconds=lock_timeout_seconds,
     )
+
+
+def reserved_usd(guard: CostGuard) -> float:
+    with ReservationStore(guard.ledger_path).exclusive(create=False) as section:
+        return 0.0 if section is None else section.reserved_usd
 
 
 def test_check_budget_does_not_create_file_and_record_usage_logs_creation(
@@ -325,3 +360,189 @@ def test_call_limit_replaces_the_query_cap_and_is_inclusive(tmp_path: Path) -> N
         guard.check_budget(sonnet, 0, 8000)
     with pytest.raises(BudgetExceededError, match="total budget cap"):
         guard.check_budget(sonnet, 0, 9500, max_cost_per_call_usd=0.10)
+
+
+def test_parallel_threads_reserve_only_the_calls_that_fit(tmp_path: Path) -> None:
+    barrier = threading.Barrier(8)
+    outcomes: list[str] = []
+
+    def call() -> None:
+        # One guard for each thread, as in separate commands.
+        guard = make_guard(tmp_path, max_budget_usd=0.01)
+        barrier.wait()
+        try:
+            guard.reserve(MODEL, 0, CALL_TOKENS)
+            outcomes.append("reserved")
+        except BudgetExceededError:
+            outcomes.append("rejected")
+
+    threads = [threading.Thread(target=call) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(outcomes) == ["rejected"] * 5 + ["reserved"] * 3
+    assert reserved_usd(make_guard(tmp_path)) == pytest.approx(0.009)
+
+
+def test_two_processes_reserve_only_the_calls_that_fit(tmp_path: Path) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    command = [
+        sys.executable,
+        "-c",
+        RESERVING_PROCESS,
+        str(ROOT / "configs/pricing.yaml"),
+        str(ledger),
+    ]
+    processes = [
+        subprocess.Popen(  # noqa: S603 - a fixed command
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
+        for _ in range(2)
+    ]
+    for process in processes:
+        assert process.stdout is not None
+        assert process.stdout.readline() == "ready\n"
+    for process in processes:
+        assert process.stdin is not None
+        process.stdin.write("go\n")
+        process.stdin.flush()
+    accepted = [int(process.communicate(timeout=30)[0]) for process in processes]
+
+    assert sum(accepted) == 3
+    assert reserved_usd(make_guard(tmp_path, ledger_path=ledger)) == pytest.approx(0.009)
+
+
+def test_reservation_at_the_exact_limit_fits_and_one_step_over_does_not(tmp_path: Path) -> None:
+    # The same additions as in the guard: spent, plus reserved, plus the estimate.
+    limit = 0.003 + 0.003 + 0.003
+    exact = make_guard(tmp_path / "exact", max_budget_usd=limit)
+    below = make_guard(tmp_path / "below", max_budget_usd=math.nextafter(limit, 0.0))
+    for guard in (exact, below):
+        guard.record_usage(MODEL, TokenUsage(input_tokens=0, output_tokens=CALL_TOKENS))
+        guard.reserve(MODEL, 0, CALL_TOKENS)
+
+    assert exact.reserve(MODEL, 0, CALL_TOKENS).estimated_cost_usd == 0.003
+    with pytest.raises(BudgetExceededError, match="total budget cap"):
+        below.reserve(MODEL, 0, CALL_TOKENS)
+    assert reserved_usd(below) == 0.003
+    # A reservation is not spend, and a plain check counts it too.
+    assert exact.total_spent() == 0.003
+    with pytest.raises(BudgetExceededError, match="total budget cap"):
+        exact.check_budget(MODEL, 0, 10)
+
+
+def test_reserve_keeps_the_caps_of_a_query_and_of_a_call(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path, max_cost_per_query_usd=0.002)
+
+    with pytest.raises(BudgetExceededError, match="per-query cap"):
+        guard.reserve(MODEL, 0, CALL_TOKENS)
+    with pytest.raises(BudgetExceededError, match="per-call cap"):
+        guard.reserve(MODEL, 0, CALL_TOKENS, max_cost_per_call_usd=0.0029)
+    assert reserved_usd(guard) == 0.0
+    guard.reserve(MODEL, 0, CALL_TOKENS, max_cost_per_call_usd=0.003)
+    assert reserved_usd(guard) == 0.003
+
+
+def test_reads_take_the_lock_only_if_the_store_exists(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path, lock_timeout_seconds=0.05)
+    usage = TokenUsage(input_tokens=0, output_tokens=CALL_TOKENS)
+    guard.record_usage(MODEL, usage)
+    guard.check_budget(MODEL, 0, CALL_TOKENS)
+    guard.budget_summary()
+    assert list(guard.ledger_path.parent.iterdir()) == [guard.ledger_path]
+
+    reservation = guard.reserve(MODEL, 0, CALL_TOKENS)
+    store = ReservationStore(guard.ledger_path).path()
+    with closing(sqlite3.connect(store, isolation_level=None)) as holder:
+        holder.execute("BEGIN EXCLUSIVE")
+        for blocked in (
+            guard.total_spent,
+            guard.budget_summary,
+            guard.is_warning,
+            lambda: guard.check_budget(MODEL, 0, CALL_TOKENS),
+            lambda: guard.reserve(MODEL, 0, CALL_TOKENS),
+            lambda: guard.record_usage(MODEL, usage),
+            lambda: guard.record_usage(MODEL, usage, reservation_id=reservation.reservation_id),
+        ):
+            with pytest.raises(CostLedgerError, match="reservation store"):
+                blocked()
+    assert guard.total_spent() == 0.003
+    assert reserved_usd(guard) == 0.003
+
+
+def test_a_corrupt_store_or_ledger_reserves_nothing(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path)
+    store = ReservationStore(guard.ledger_path).path()
+    store.parent.mkdir()
+    store.write_bytes(b"garbage" * 1000)
+    with pytest.raises(CostLedgerError, match="reservation store"):
+        guard.reserve(MODEL, 0, CALL_TOKENS)
+
+    store.unlink()
+    guard.ledger_path.write_text("{bad\n", encoding="utf-8")
+    with pytest.raises(CostLedgerError, match="repair"):
+        guard.reserve(MODEL, 0, CALL_TOKENS)
+    assert reserved_usd(guard) == 0.0
+
+
+def test_record_usage_replaces_the_reservation_with_the_ledger_entry(tmp_path: Path) -> None:
+    guard = make_guard(tmp_path)
+    settled = guard.reserve(MODEL, 0, CALL_TOKENS)
+    released = guard.reserve(MODEL, 0, CALL_TOKENS)
+
+    cost, spent = guard.record_usage(
+        MODEL,
+        TokenUsage(input_tokens=0, output_tokens=2_000),
+        reservation_id=settled.reservation_id,
+    )
+    assert (cost, spent) == (0.001, 0.001)
+    assert reserved_usd(guard) == 0.003
+
+    guard.release(released.reservation_id)
+    assert reserved_usd(guard) == 0.0
+    assert guard.total_spent() == 0.001
+
+
+def test_a_cost_that_cannot_be_written_stays_reserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    guard = make_guard(tmp_path)
+    reservation = guard.reserve(MODEL, 0, CALL_TOKENS)
+    monkeypatch.setattr("rag_system.resilience.cost_guard.os.write", lambda _fd, _data: 0)
+
+    with pytest.raises(CostLedgerError, match="partial write"):
+        guard.record_usage(
+            MODEL,
+            TokenUsage(input_tokens=0, output_tokens=CALL_TOKENS),
+            reservation_id=reservation.reservation_id,
+        )
+    assert reserved_usd(guard) == 0.003
+
+
+def test_a_failed_removal_is_logged_and_keeps_the_reservation(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    guard = make_guard(tmp_path)
+    reservation = guard.reserve(MODEL, 0, CALL_TOKENS)
+    store = ReservationStore(guard.ledger_path).path()
+    with closing(sqlite3.connect(store)) as connection:
+        connection.execute(
+            "CREATE TRIGGER keep BEFORE DELETE ON reservations "
+            "BEGIN SELECT RAISE(ABORT, 'kept'); END"
+        )
+        connection.commit()
+
+    cost, spent = guard.record_usage(
+        MODEL,
+        TokenUsage(input_tokens=0, output_tokens=CALL_TOKENS),
+        reservation_id=reservation.reservation_id,
+    )
+    guard.release(reservation.reservation_id)
+
+    assert (cost, spent) == (0.003, 0.003)
+    assert guard.total_spent() == 0.003
+    assert reserved_usd(guard) == 0.003
+    kept = [record for record in caplog.records if record.msg == "budget.reservation_kept"]
+    assert len(kept) == 2
