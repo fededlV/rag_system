@@ -1,5 +1,6 @@
 """The query pipeline that the command line and the API share (S4.2 of 07-api-service)."""
 
+import json
 import shutil
 import threading
 from collections.abc import Callable
@@ -151,6 +152,24 @@ def test_cached_answer_does_not_load_the_model(system: System) -> None:
     assert (hit.trace.cached, hit.trace.language) == (True, "en")
     assert second.answer(QUESTION, Role.VIEWER, use_cache=False).result.cached is False
     assert second.answer(QUESTION, Role.SALES).result.cached is False
+
+
+def test_command_line_and_pipeline_share_cached_answers(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, llm = _setup_ask(workdir, monkeypatch)
+    system = System()
+    system.index = store
+
+    def ask(question: str) -> bool:
+        done = CliRunner().invoke(cli_main.app, ["ask", question, "--json"])
+        return bool(json.loads(done.stdout)["cached"])
+
+    assert ask(QUESTION) is False
+    assert system.pipeline().answer(QUESTION, Role.VIEWER).result.cached is True
+    assert system.pipeline().answer("Who sells it?", Role.VIEWER).result.cached is False
+    assert ask("Who sells it?") is True
+    assert len(llm.calls) == 1
 
 
 def test_parallel_queries_share_every_resource(
