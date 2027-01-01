@@ -158,10 +158,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/cli/eval.py`, `src/rag_system/cli/main.py`, `tests/unit/test_eval_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for a run without `--confirm-paid`, the order of the checks, each exit code, and the unused response cache, and a resume without the other options.
-  - [ ] GREEN: they pass, and no unconfirmed run reaches the transport.
+  - [x] RED: tests fail for a run without `--confirm-paid`, the order of the checks, each exit code, and the unused response cache, and a resume without the other options.
+  - [x] GREEN: they pass, and no unconfirmed run reaches the transport.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10a`: Report: comparison rules, aggregates, and thresholds
 - **Covers Spec IDs:** `S7.1`, `S7.2`, `S7.4`

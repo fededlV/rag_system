@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.metadata
 import os
+import sys
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -52,9 +54,11 @@ def load_deepeval() -> DeepEval:
     os.environ.update(_ENVIRONMENT)
     os.environ.pop("CONFIDENT_API_KEY", None)
     try:
-        from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric, GEval
-        from deepeval.models import DeepEvalBaseLLM
-        from deepeval.test_case import LLMTestCase, SingleTurnParams
+        # It prints notices, and the standard output belongs to `rag eval --json`.
+        with contextlib.redirect_stdout(sys.stderr):
+            from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric, GEval
+            from deepeval.models import DeepEvalBaseLLM
+            from deepeval.test_case import LLMTestCase, SingleTurnParams
     except ImportError:
         raise JudgeUnavailableError(
             "the judge needs DeepEval; install it with `uv sync --group eval`"
