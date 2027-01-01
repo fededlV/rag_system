@@ -1,0 +1,69 @@
+"""Request and response bodies of the service. Every request body forbids unknown fields."""
+
+import re
+from datetime import date
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema
+from pydantic_core import PydanticCustomError
+
+from rag_system.domain.models import Role
+
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _parse_iso_date(value: object) -> date:
+    """Accept only `YYYY-MM-DD`. By default, a number or a date with a time is also a date."""
+    if isinstance(value, str) and _ISO_DATE.fullmatch(value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise PydanticCustomError("date_format", "expected YYYY-MM-DD")
+
+
+# `None` is only the value of an absent field: an explicit `null` is invalid.
+type OptionalIsoDate = Annotated[
+    date | None,
+    BeforeValidator(_parse_iso_date),
+    WithJsonSchema({"type": "string", "format": "date"}),
+]
+
+
+def _drop_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
+class QueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(repr=False)
+    as_of_date: OptionalIsoDate = Field(default=None, json_schema_extra=_drop_default)
+
+
+class CitationResponse(BaseModel):
+    chunk_id: UUID
+    doc_id: str
+    section: str
+    cited_text: str = Field(repr=False)
+
+
+class QueryResponse(BaseModel):
+    """An answer or an abstention. A value that does not exist is `null`, and never zero."""
+
+    answer: str = Field(repr=False)
+    abstained: bool
+    citations: list[CitationResponse]
+    role: Role
+    model: str
+    prompt_version: str
+    language: Literal["es", "en"]
+    cost_usd: float
+    input_tokens: int | None
+    output_tokens: int | None
+    retrieval_ms: float
+    generation_ms: float | None
+    degraded: bool
+    cached: bool
+    request_id: str

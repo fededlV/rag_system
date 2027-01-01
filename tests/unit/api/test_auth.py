@@ -3,22 +3,24 @@
 import asyncio
 import json
 import re
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
-from fastapi import APIRouter, FastAPI, Query, Request
+from fastapi import APIRouter, FastAPI, Query
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from rag_system.api.app import create_app
-from rag_system.api.middleware import ServiceRoute, request_context
+from rag_system.api.middleware import ServiceRoute
 from rag_system.config import load_settings
 from rag_system.domain.models import Role
 from rag_system.security.api_keys import ApiKeyStore
 from tests.unit.api import JSON, call, captured_logs, events
+from tests.unit.test_query_pipeline import ROOT, System
 
 type Access = Literal["public", "any_role", "admin"]
 type Endpoint = tuple[str, str]
@@ -26,10 +28,10 @@ type Endpoint = tuple[str, str]
 # The table of S3.1. Each task that registers a route adds its entry here.
 MATRIX: dict[Endpoint, Access] = {
     ("GET", "/openapi.json"): "public",
+    ("POST", "/v1/query"): "any_role",
 }
 # Stand-ins for the rules that no registered route uses yet.
 TEST_MATRIX: dict[Endpoint, Access] = {
-    ("POST", "/v1/query"): "any_role",
     ("GET", "/v1/test/{item}"): "admin",
 }
 ROLES: dict[Access, set[Role | None]] = {
@@ -37,12 +39,6 @@ ROLES: dict[Access, set[Role | None]] = {
     "any_role": set(Role),
     "admin": {Role.ADMIN},
 }
-
-
-class Body(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    question: str
 
 
 class Parameters(BaseModel):
@@ -55,21 +51,23 @@ def keys(workdir: Path) -> ApiKeyStore:
 
 
 @pytest.fixture
-def app(workdir: Path) -> FastAPI:
-    """The service with one route for each rule of the matrix."""
-    app = create_app(load_settings())
-    router = APIRouter(prefix="/v1", route_class=ServiceRoute)
+def service(workdir: Path) -> FastAPI:
+    """The service with every route, over fakes."""
+    shutil.copy(ROOT / "configs/pricing.yaml", workdir / "configs/pricing.yaml")
+    return create_app(load_settings(), System().pipeline())
 
-    @router.post("/query")
-    def query(body: Body, request: Request) -> dict[str, str | None]:
-        return {"role": request_context(request).role}
+
+@pytest.fixture
+def app(service: FastAPI) -> FastAPI:
+    """The service with one route for each rule of the matrix."""
+    router = APIRouter(prefix="/v1", route_class=ServiceRoute)
 
     @router.get("/test/{item}")
     def admin(item: str, parameters: Annotated[Parameters, Query()]) -> dict[str, int]:
         return {"limit": parameters.limit}
 
-    app.include_router(router)
-    return app
+    service.include_router(router)
+    return service
 
 
 def bearer(key: str) -> dict[str, str]:
@@ -242,8 +240,8 @@ def test_a_missing_key_file_means_that_no_key_exists(app: FastAPI, keys: ApiKeyS
 # Route matrix
 
 
-def test_every_registered_route_has_an_entry(workdir: Path) -> None:
-    assert registered(create_app(load_settings())) == set(MATRIX)
+def test_every_registered_route_has_an_entry(service: FastAPI) -> None:
+    assert registered(service) == set(MATRIX)
 
 
 def test_a_route_without_an_entry_is_found(app: FastAPI) -> None:
@@ -288,7 +286,7 @@ def test_the_client_cannot_set_the_role(app: FastAPI, keys: ApiKeyStore) -> None
     query = client.post("/v1/query?role=admin", json=question)
     blank = client.post("/v1/query?role", json=question)
 
-    assert (header.status_code, header.json()) == (200, {"role": "viewer"})
+    assert (header.status_code, header.json()["role"]) == (200, "viewer")
     assert [body.status_code, query.status_code, blank.status_code] == [422, 422, 422]
 
 
