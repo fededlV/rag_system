@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -32,6 +33,15 @@ CREATE TABLE reservations (
 """
 
 
+@dataclass(frozen=True)
+class StoredReservation:
+    """A reservation whose call was not settled."""
+
+    reservation_id: str
+    model: str
+    estimated_cost_usd: float
+
+
 class ReservationSection:
     """An exclusive section. `add` and `remove` commit, which ends it: call one, and last."""
 
@@ -40,6 +50,7 @@ class ReservationSection:
         self._path = path
         with _failing_closed(path):
             rows = connection.execute("SELECT estimated_cost_usd FROM reservations").fetchall()
+        self.reserved_call_count = len(rows)
         self.reserved_usd = 0.0
         for (estimate,) in rows:
             if not isinstance(estimate, float) or not math.isfinite(estimate) or estimate < 0.0:
@@ -58,10 +69,34 @@ class ReservationSection:
             self._connection.execute("COMMIT")
         return reservation_id
 
-    def remove(self, reservation_id: str) -> None:
+    def older_than(self, limit: datetime) -> list[StoredReservation]:
+        """Return the reservations created before `limit`, or fail if any time is invalid."""
         with _failing_closed(self._path):
-            self._connection.execute(
-                "DELETE FROM reservations WHERE reservation_id = ?", (reservation_id,)
+            rows = self._connection.execute(
+                "SELECT reservation_id, model, estimated_cost_usd, created_at "
+                "FROM reservations ORDER BY created_at, reservation_id"
+            ).fetchall()
+        return [
+            StoredReservation(reservation_id, str(model), estimate)
+            for reservation_id, model, estimate, created_at in rows
+            if self._parse_time(created_at) < limit
+        ]
+
+    def _parse_time(self, value: object) -> datetime:
+        try:
+            created_at = datetime.fromisoformat(str(value))
+        except ValueError:
+            created_at = None
+        if created_at is None or created_at.tzinfo is None:
+            raise CostLedgerError(f"{self._path}: reservation store has an invalid time")
+        return created_at
+
+    def remove(self, *reservation_ids: str) -> None:
+        """Remove all of them or none."""
+        with _failing_closed(self._path):
+            self._connection.executemany(
+                "DELETE FROM reservations WHERE reservation_id = ?",
+                [(reservation_id,) for reservation_id in reservation_ids],
             )
             self._connection.execute("COMMIT")
 

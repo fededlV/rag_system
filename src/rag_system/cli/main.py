@@ -60,7 +60,7 @@ from rag_system.resilience.cache import (
     build_cache_key,
     compute_index_state_hash,
 )
-from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.cost_guard import CostGuard, ReleasedReservations
 from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
 from rag_system.resilience.pricing import PricingTable, load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
@@ -698,8 +698,16 @@ def budget_status(
     json_output: Annotated[
         bool, typer.Option("--json", help="Print budget summary as a single JSON object.")
     ] = False,
+    release_stale: Annotated[
+        bool,
+        typer.Option(
+            "--release-stale",
+            help="Record the reservations older than one hour as estimated spend. "
+            "This does not restore the budget.",
+        ),
+    ] = False,
 ) -> None:
-    """Show cumulative spend, remaining budget, and warning status from the cost ledger."""
+    """Show cumulative spend, reservations, remaining budget, and warning status."""
     settings = _load_settings()
     _configure_output(settings.log_level)
     try:
@@ -709,6 +717,9 @@ def budget_status(
 
     cost_guard = _create_cost_guard(settings, pricing)
     try:
+        if release_stale:
+            _print_released(cost_guard.release_stale(), json_output=json_output)
+            return
         summary = cost_guard.budget_summary()
     except CostLedgerError as error:
         _fail(str(error))
@@ -723,18 +734,33 @@ def budget_status(
             "warning": summary.warning,
             "call_count": summary.call_count,
             "estimated_call_count": summary.estimated_call_count,
+            "reserved_usd": summary.reserved_usd,
+            "reserved_call_count": summary.reserved_call_count,
         }
         typer.echo(json.dumps(payload, allow_nan=False))
     else:
         warning_str = "true" if summary.warning else "false"
         typer.echo(
-            f"spent=${summary.spent_usd:.6f} remaining=${summary.remaining_usd:.6f} "
+            f"spent=${summary.spent_usd:.6f} reserved=${summary.reserved_usd:.6f} "
+            f"remaining=${summary.remaining_usd:.6f} "
             f"limit=${summary.max_budget_usd:.2f} "
             f"per_query_cap=${summary.max_cost_per_query_usd:.2f} "
             f"warn_at={int(round(summary.warn_threshold_ratio * 100))}% "
             f"warning={warning_str} calls={summary.call_count} "
-            f"estimated_calls={summary.estimated_call_count}"
+            f"estimated_calls={summary.estimated_call_count} "
+            f"reserved_calls={summary.reserved_call_count}"
         )
+
+
+def _print_released(released: ReleasedReservations, *, json_output: bool) -> None:
+    if json_output:
+        payload = {"released_call_count": released.call_count, "released_usd": released.cost_usd}
+        typer.echo(json.dumps(payload, allow_nan=False))
+        return
+    typer.echo(
+        f"released_calls={released.call_count} released=${released.cost_usd:.6f}\n"
+        "A release records the estimates as spend. It does not restore the budget."
+    )
 
 
 @app.command(name="stats")

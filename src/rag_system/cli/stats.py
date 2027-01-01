@@ -39,7 +39,8 @@ def format_text(stats: OperationalStats, budget: BudgetSummary) -> str:
             f"cost mean={usd(stats.mean_cost_usd)} total={usd(stats.total_cost_usd)}",
             f"rates error={rate(stats.error_rate)} abstention={rate(stats.abstention_rate)} "
             f"degraded={rate(stats.degraded_rate)} cache_hit={rate(stats.cache_hit_rate)}",
-            f"ledger spent=${budget.spent_usd:.6f} remaining=${budget.remaining_usd:.6f} "
-            f"limit=${budget.max_budget_usd:.2f} calls={budget.call_count}",
+            f"ledger spent=${budget.spent_usd:.6f} reserved=${budget.reserved_usd:.6f} "
+            f"remaining=${budget.remaining_usd:.6f} limit=${budget.max_budget_usd:.2f} "
+            f"calls={budget.call_count} reserved_calls={budget.reserved_call_count}",
         )
     )

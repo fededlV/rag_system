@@ -12,6 +12,7 @@ from typer.testing import CliRunner, Result
 
 from rag_system.cli import main as cli_main
 from rag_system.observability.store import EvaluationStore, Trace
+from rag_system.resilience.reservations import ReservationStore
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = Path(".rag/eval.sqlite3")
@@ -84,6 +85,22 @@ def test_metrics_match_a_hand_calculation() -> None:
     assert values["budget"]["spent_usd"] == 0.5
     assert "retrieval p50=20.0ms p95=38.0ms" in stats().stdout
     assert "error=20.0% abstention=50.0% degraded=0.0% cache_hit=25.0%" in stats().stdout
+
+
+def test_the_budget_includes_the_reservations() -> None:
+    LEDGER.parent.mkdir()
+    LEDGER.write_text('{"cost_usd": 0.5}\n', encoding="utf-8")
+    with ReservationStore(LEDGER).exclusive(create=True) as section:
+        assert section is not None
+        section.add(model="m", estimated_cost_usd=0.25)
+
+    budget = json.loads(stats("--json").stdout)["budget"]
+
+    assert (budget["spent_usd"], budget["reserved_usd"]) == (0.5, 0.25)
+    assert (budget["reserved_call_count"], budget["remaining_usd"]) == (1, 4.25)
+    text = stats().stdout
+    assert "ledger spent=$0.500000 reserved=$0.250000 remaining=$4.250000" in text
+    assert "calls=1 reserved_calls=1" in text
 
 
 def test_days_excludes_older_traces() -> None:
