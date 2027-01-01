@@ -619,7 +619,7 @@ def test_spy_breaker_exact_terminal_action_across_outcome_table(
     guard = _make_guard(tmp_path)
     if case == "pre_ledger_err":
         monkeypatch.setattr(
-            guard, "check_budget", lambda *_a, **_kw: (_ for _ in ()).throw(CostLedgerError("ro"))
+            guard, "reserve", lambda *_a, **_kw: (_ for _ in ()).throw(CostLedgerError("ro"))
         )
     elif case == "post_ledger_err":
         monkeypatch.setattr(

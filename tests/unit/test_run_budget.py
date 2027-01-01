@@ -13,7 +13,13 @@ from rag_system.evaluation.run_budget import RunBudget, RunReservations
 from rag_system.observability.store import EvaluationStore
 from rag_system.resilience.cost_guard import CostGuard
 from rag_system.resilience.policies import RetryPolicy
-from tests.unit.test_anthropic_transport import BODY, PAYLOAD, make_transport
+from tests.unit.test_anthropic_transport import (
+    BODY,
+    PAYLOAD,
+    block_removals,
+    make_transport,
+    reserved,
+)
 
 # 100,000 cache-write tokens and 300 output tokens of Haiku.
 ESTIMATE = 0.0125 + 0.00015
@@ -142,3 +148,42 @@ def test_interruption_while_the_ledger_records_a_paid_call_keeps_the_reservation
 
     assert store.paid_calls("run")[0].status == "reserved"
     assert math.isclose(store.run_spent("run"), ESTIMATE, abs_tol=1e-12)
+
+
+def test_call_over_the_run_cap_leaves_no_project_reservation(
+    tmp_path: Path, store: EvaluationStore
+) -> None:
+    transport = make_transport(
+        tmp_path,
+        lambda request: pytest.fail("sent"),
+        reservations=RunReservations(make_budget(store, cap=0.001), "generation"),
+    )
+
+    with pytest.raises(BudgetExceededError, match="run cap"):
+        transport.send(BODY, **LIMITS)
+
+    # The project reservation existed, because it is committed first.
+    assert (tmp_path / "ledger.jsonl.reservations.sqlite3").exists()
+    assert reserved(tmp_path) == 0.0
+
+
+@pytest.mark.parametrize("removable", [True, False])
+def test_interruption_before_sending_releases_the_project_reservation(
+    tmp_path: Path, store: EvaluationStore, removable: bool
+) -> None:
+    class Interrupted(RunReservations):
+        def reserve(self, *, model: str, estimated_cost_usd: float) -> int:
+            if not removable:
+                block_removals(tmp_path)
+            raise KeyboardInterrupt
+
+    transport = make_transport(
+        tmp_path,
+        lambda request: pytest.fail("sent"),
+        reservations=Interrupted(make_budget(store), "generation"),
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        transport.send(BODY, **LIMITS)
+
+    assert math.isclose(reserved(tmp_path), 0.0 if removable else ESTIMATE, abs_tol=1e-12)

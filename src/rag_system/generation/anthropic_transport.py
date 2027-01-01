@@ -14,7 +14,7 @@ import httpx
 from rag_system.domain.errors import GenerationError
 from rag_system.domain.models import TokenUsage
 from rag_system.observability.telemetry import get_logger
-from rag_system.resilience.cost_guard import CostGuard
+from rag_system.resilience.cost_guard import CostGuard, Reservation
 from rag_system.resilience.policies import CircuitBreaker, RetryPolicy, parse_retry_after
 
 _LOGGER = get_logger("rag_system.generation.anthropic_transport")
@@ -53,29 +53,61 @@ class CallReservations(Protocol):
 
 
 class _Billing:
-    """Records the cost of one `send`, whatever its number of attempts."""
+    """Reserves and records the cost of one `send`, whatever its number of attempts.
+
+    Each attempt has its own project reservation. It is removed only by `record`, or by
+    `release` when nothing was billed. Any other exit keeps it, so the cost still counts.
+    """
 
     def __init__(self, guard: CostGuard, reservations: CallReservations | None, model: str) -> None:
         self._guard = guard
         self._reservations = reservations
         self._model = model
+        self._project_reservation: Reservation | None = None
         self._reservation_id: int | None = None
         self._usage = TokenUsage(input_tokens=0, output_tokens=0)
         self._cost_usd = 0.0
         self._estimated = False
         self._unrecorded = False
 
-    def reserve(self, estimated_cost_usd: float) -> None:
+    def reserve(self, estimate: TokenUsage, *, max_cost_per_call_usd: float | None) -> None:
+        """Reserve the next attempt in the project budget, and the call in the narrower one."""
+        self._project_reservation = self._guard.reserve(
+            self._model,
+            estimate.input_tokens,
+            estimate.output_tokens,
+            estimated_cache_write_tokens=estimate.cache_creation_input_tokens,
+            max_cost_per_call_usd=max_cost_per_call_usd,
+        )
         if self._reservations is not None and self._reservation_id is None:
-            self._reservation_id = self._reservations.reserve(
-                model=self._model, estimated_cost_usd=estimated_cost_usd
-            )
+            try:
+                self._reservation_id = self._reservations.reserve(
+                    model=self._model,
+                    estimated_cost_usd=self._project_reservation.estimated_cost_usd,
+                )
+            except BaseException:
+                # Nothing was sent yet.
+                self.release()
+                raise
+
+    def release(self) -> None:
+        """Remove the project reservation of an attempt that was certainly not billed."""
+        if self._project_reservation is not None:
+            self._guard.release(self._project_reservation.reservation_id)
+            self._project_reservation = None
 
     def record(self, usage: TokenUsage, *, estimated: bool) -> tuple[float, float]:
         # An error or an interruption here leaves a paid call without its cost.
         self._unrecorded = True
-        cost_usd, spent_usd = self._guard.record_usage(self._model, usage, estimated=estimated)
+        reservation = self._project_reservation
+        cost_usd, spent_usd = self._guard.record_usage(
+            self._model,
+            usage,
+            estimated=estimated,
+            reservation_id=reservation.reservation_id if reservation is not None else None,
+        )
         self._unrecorded = False
+        self._project_reservation = None
         self._usage, self._cost_usd, self._estimated = usage, cost_usd, estimated
         return cost_usd, spent_usd
 
@@ -152,7 +184,6 @@ class AnthropicTransport:
                 body_bytes,
                 estimate,
                 billing,
-                model=model,
                 max_cost_per_call_usd=max_cost_per_call_usd,
             )
         finally:
@@ -164,7 +195,6 @@ class AnthropicTransport:
         estimate: TokenUsage,
         billing: _Billing,
         *,
-        model: str,
         max_cost_per_call_usd: float | None,
     ) -> MessagesResponse:
         headers = self._headers()
@@ -177,14 +207,7 @@ class AnthropicTransport:
             )
             outcome: Literal["success", "failure", "release"] = "release"
             try:
-                estimated_cost_usd = self._cost_guard.check_budget(
-                    model,
-                    estimate.input_tokens,
-                    estimate.output_tokens,
-                    estimated_cache_write_tokens=estimate.cache_creation_input_tokens,
-                    max_cost_per_call_usd=max_cost_per_call_usd,
-                )
-                billing.reserve(estimated_cost_usd)
+                billing.reserve(estimate, max_cost_per_call_usd=max_cost_per_call_usd)
                 try:
                     with httpx.Client(
                         timeout=self._timeout_seconds,
@@ -195,6 +218,7 @@ class AnthropicTransport:
                         response = client.post(self._endpoint, content=body_bytes, headers=headers)
                 except _RETRYABLE_PRE_SEND_ERRORS as error:
                     outcome = "failure"
+                    billing.release()
                     if attempt < max_attempts and self._retry_policy is not None:
                         retry_delay = self._retry_policy.delay_seconds(attempt, rng=self._rng)
                         _LOGGER.warning(
@@ -210,6 +234,7 @@ class AnthropicTransport:
                         ) from None
                 except _NEUTRAL_PRE_SEND_ERRORS as error:
                     outcome = "release"
+                    billing.release()
                     raise GenerationError(
                         f"Anthropic request failed ({type(error).__name__})"
                     ) from None
@@ -227,6 +252,7 @@ class AnthropicTransport:
                     status = response.status_code
                     if status in _RETRYABLE_STATUS_CODES:
                         outcome = "failure"
+                        billing.release()
                         if attempt < max_attempts and self._retry_policy is not None:
                             retry_after = (
                                 parse_retry_after(response.headers.get("retry-after"))
@@ -255,6 +281,7 @@ class AnthropicTransport:
                         )
                     elif status != httpx.codes.OK:
                         outcome = "release"
+                        billing.release()
                         raise GenerationError(
                             f"Anthropic API returned HTTP {status}", status_code=status
                         )
