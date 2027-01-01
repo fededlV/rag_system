@@ -86,10 +86,10 @@
 - **Risk Tier:** `high (api/**, observability/**, PII)`
 - **Target Modules / Files:** `src/rag_system/api/__init__.py`, `tests/unit/api/__init__.py`, `src/rag_system/api/app.py`, `src/rag_system/api/errors.py`, `src/rag_system/api/middleware.py`, `src/rag_system/observability/telemetry.py`, `tests/unit/api/test_errors.py`, `tests/unit/api/test_middleware.py`, `tests/unit/test_telemetry.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each error source, a false `Content-Length`, the marker search with an unknown path and method, and mixed request IDs.
-  - [ ] GREEN: they pass, and no answer has the submitted values.
+  - [x] RED: tests fail for each error source, a false `Content-Length`, the marker search with an unknown path and method, and mixed request IDs.
+  - [x] GREEN: they pass, and no answer has the submitted values.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Authentication, authorization, and rate limits
 - **Covers Spec IDs:** `S2.3`, `S2.4`, `S3.1`, `S3.2`, `S8.2`
@@ -98,10 +98,10 @@
 - **Risk Tier:** `high (authentication, api/**)`
 - **Target Modules / Files:** `src/rag_system/api/auth.py`, `src/rag_system/api/app.py`, `src/rag_system/security/guardrails.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_rate_limit.py`, `tests/unit/test_rate_limiter.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each invalid credential, an invalid body without a key, the route matrix, and the limits.
-  - [ ] GREEN: they pass with the routes registered so far and a test route for each rule. The matrix test fails for a route without an entry, and each later task adds its own routes to it.
+  - [x] RED: tests fail for each invalid credential, an invalid body without a key, the route matrix, and the limits.
+  - [x] GREEN: they pass with the routes registered so far and a test route for each rule. The matrix test fails for a route without an entry, and each later task adds its own routes to it.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: `POST /v1/query`
 - **Covers Spec IDs:** `S3.2`, `S4.1`, `S4.3`, `S4.4`
