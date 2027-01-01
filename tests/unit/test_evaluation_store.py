@@ -71,6 +71,21 @@ def test_wide_permissions_of_an_existing_store_are_corrected(tmp_path: Path) -> 
     assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
 
 
+def test_store_from_before_the_application_id_is_accepted(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    store.create_run("run-1", IDENTITY, git_commit=None, git_dirty=False)
+    with closing(sqlite3.connect(store.path)) as connection:
+        connection.execute("PRAGMA application_id = 0")
+
+    run = store.get_run("run-1")
+    store.prepare()
+
+    assert run is not None
+    assert run.identity == IDENTITY
+    with closing(sqlite3.connect(store.path)) as connection:
+        assert connection.execute("PRAGMA application_id").fetchone() == (0x52414745,)
+
+
 def write_foreign(path: Path, kind: str) -> None:
     path.parent.mkdir()
     if kind == "not a database":
@@ -79,17 +94,30 @@ def write_foreign(path: Path, kind: str) -> None:
     with closing(sqlite3.connect(path)) as connection:
         if kind == "tables of another application":
             connection.execute("CREATE TABLE response_cache (cache_key TEXT)")
+        elif kind == "another application with the same version":
+            connection.execute("CREATE TABLE runs (run_id TEXT)")
+            connection.execute("PRAGMA user_version = 1")
+        elif kind == "empty file of another application":
+            connection.execute("PRAGMA application_id = 7")
         else:
             connection.execute("PRAGMA user_version = 2")
         connection.commit()
 
 
 @pytest.mark.parametrize(
-    "kind", ["not a database", "tables of another application", "another version"]
+    "kind",
+    [
+        "not a database",
+        "tables of another application",
+        "another application with the same version",
+        "empty file of another application",
+        "another version",
+    ],
 )
 def test_foreign_file_is_rejected_and_not_modified(tmp_path: Path, kind: str) -> None:
     store = make_store(tmp_path)
     write_foreign(store.path, kind)
+    store.path.chmod(0o640)
     before = store.path.read_bytes()
 
     with pytest.raises(EvaluationStoreError, match=r"eval\.sqlite3"):
@@ -98,6 +126,7 @@ def test_foreign_file_is_rejected_and_not_modified(tmp_path: Path, kind: str) ->
         store.get_run("any")
 
     assert store.path.read_bytes() == before
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o640
 
 
 def test_unusable_path_is_a_store_error(tmp_path: Path) -> None:
@@ -161,3 +190,15 @@ def test_every_identity_field_is_compared(field: str) -> None:
 
     assert IDENTITY.differences(IDENTITY) == ()
     assert IDENTITY.differences(dataclasses.replace(IDENTITY, **{field: value})) == (field,)
+
+
+def test_folder_that_cannot_be_searched_is_a_store_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(self: Path, **_: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "stat", fail)
+
+    with pytest.raises(EvaluationStoreError, match="PermissionError"):
+        make_store(tmp_path).exists()

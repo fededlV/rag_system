@@ -92,7 +92,7 @@ def evaluate_thresholds(
             ">= 0.85",
             faithfulness.mean if faithfulness is not None and faithfulness.complete else None,
             lambda v: v >= 0.85,
-            final_judge_value=final.mean if final is not None else None,
+            final_judge_value=final.mean if final is not None and final.complete else None,
         ),
     )
 

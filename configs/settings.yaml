@@ -33,7 +33,7 @@ generation:
   api_base_url: https://api.anthropic.com
   api_version: "2023-06-01"
   timeout_seconds: 30
-  max_output_tokens: 1024
+  max_output_tokens: 4096
 budget:
   pricing_file: configs/pricing.yaml
   ledger_path: .rag/cost_ledger.jsonl
@@ -72,5 +72,5 @@ evaluation:
   judge_max_output_tokens: 4096
   timeout_seconds: 120
   # Caps in USD of `rag eval`. The cap of `rag ask` is budget.max_cost_per_query_usd.
-  max_cost_per_call_usd: 0.10
+  max_cost_per_call_usd: 0.15
   max_run_cost_usd: 1.00

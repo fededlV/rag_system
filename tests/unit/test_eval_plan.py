@@ -50,14 +50,14 @@ def make_plan(system: SystemName, judge: JudgeOption) -> RunPlan:
         ("rag", "none", 0, 3 * (8_000 * 0.1 + 1_024 * 0.5)),
         # 2 answer cases with 6 calls of 10,000 input and 4,096 output tokens.
         ("rag", "routine", 12, 3 * (8_000 * 0.1 + 1_024 * 0.5) + 12 * (1_000 + 4_096 * 0.5)),
-        # 130,000 tokens are in the long-context tier, five times more expensive.
-        ("baseline", "none", 0, 3 * (130_000 * 0.625 + 1_024 * 2.5)),
+        # 200,000 tokens are in the long-context tier, five times more expensive.
+        ("baseline", "none", 0, 3 * (200_000 * 0.625 + 1_024 * 2.5)),
         # 3 routine calls and 1 Sonnet call for each answer case.
         (
             "baseline",
             "final",
             8,
-            3 * (130_000 * 0.625 + 1_024 * 2.5)
+            3 * (200_000 * 0.625 + 1_024 * 2.5)
             + 6 * (1_000 + 4_096 * 0.5)
             + 2 * (10_000 * 2 + 4_096 * 10),
         ),
@@ -132,7 +132,11 @@ def test_reranker_settings_count_only_when_it_is_enabled(
     same = build_identity(plan, changed, dataset=Path("dataset.jsonl"))
     monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__ENABLED", "true")
     enabled = build_identity(plan, load_settings(), dataset=Path("dataset.jsonl"))
+    # After this time, the reranker is skipped and the order of the chunks is another one.
+    monkeypatch.setenv("RAG_RETRIEVAL__RERANKER__TIMEOUT_SECONDS", "9.5")
+    slower = build_identity(plan, load_settings(), dataset=Path("dataset.jsonl"))
 
     assert before.differences(same) == ()
     assert before.differences(enabled) == ("retrieval_settings",)
+    assert enabled.differences(slower) == ("retrieval_settings",)
     assert dataclasses.asdict(before)["system"] == "rag"

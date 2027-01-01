@@ -20,6 +20,12 @@ from rag_system.domain.errors import EvaluationStoreError
 from rag_system.domain.models import TokenUsage
 
 SCHEMA_VERSION = 1
+# "RAGE". A version number is common, so it does not identify the files of this project.
+APPLICATION_ID = 0x52414745
+# The header of a SQLite file, and the places of both numbers in it.
+_HEADER_BYTES = 100
+_VERSION_FIELD = slice(60, 64)
+_APPLICATION_FIELD = slice(68, 72)
 
 type CallKind = Literal["generation", "judge"]
 type ScoreSource = Literal["judge", "deterministic"]
@@ -259,11 +265,15 @@ class EvaluationStore:
         return self._path
 
     def exists(self) -> bool:
-        return self._path.exists()
+        try:
+            return self._path.exists()
+        except OSError as error:
+            raise self._failure(error) from None
 
     def prepare(self) -> None:
         """Create or check the database, and verify that it can be written."""
         with self._write() as connection:
+            connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def create_run(
@@ -278,7 +288,11 @@ class EvaluationStore:
 
     def set_status(self, run_id: str, status: RunStatus) -> None:
         with self._write() as connection:
-            connection.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+            updated = connection.execute(
+                "UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id)
+            )
+            if updated.rowcount != 1:
+                raise EvaluationStoreError(f"{self._path}: unknown run")
 
     def get_run(self, run_id: str) -> StoredRun | None:
         with self._read() as connection:
@@ -313,7 +327,7 @@ class EvaluationStore:
     ) -> None:
         """Replace the estimate of a call with the cost that is in the ledger."""
         with self._write() as connection:
-            connection.execute(
+            updated = connection.execute(
                 "UPDATE paid_calls SET status = 'settled', cost_usd = ?, estimated = ?,"
                 " input_tokens = ?, output_tokens = ?, cache_write_tokens = ?,"
                 " cache_read_tokens = ? WHERE call_id = ?",
@@ -327,6 +341,8 @@ class EvaluationStore:
                     call_id,
                 ),
             )
+            if updated.rowcount != 1:
+                raise EvaluationStoreError(f"{self._path}: unknown call")
 
     def run_spent(self, run_id: str) -> float:
         """Return the cost of every call of the run, with the reserved ones at their estimate."""
@@ -436,7 +452,8 @@ class EvaluationStore:
                 connection.execute("PRAGMA foreign_keys = ON")
                 if empty:
                     connection.executescript(
-                        f"BEGIN; {_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+                        f"BEGIN; {_SCHEMA} PRAGMA application_id = {APPLICATION_ID};"
+                        f" PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
                     )
                 with connection:
                     yield connection
@@ -455,16 +472,37 @@ class EvaluationStore:
 
     def _check_owner(self) -> bool:
         """Return whether the database is empty, or fail if it belongs to something else."""
+        self._recover()
         with closing(self._open_read_only()) as connection:
+            application = connection.execute("PRAGMA application_id").fetchone()[0]
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            objects = connection.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]
-        if version == 0 and objects == 0:
+            objects = _schema_of(connection)
+        if application == 0 and version == 0 and not objects:
             return True
-        if version != SCHEMA_VERSION:
+        # The first stores have no application ID. `prepare` adds it if the schema is exact.
+        owned = application == APPLICATION_ID or (application == 0 and objects == _own_schema())
+        if not owned or version != SCHEMA_VERSION:
             raise EvaluationStoreError(
                 f"{self._path}: not an evaluation store with schema version {SCHEMA_VERSION}"
             )
         return False
+
+    def _recover(self) -> None:
+        """Roll back the transaction of a killed process, which needs a writable connection.
+
+        The header is read as bytes, so that the file of another program is never changed.
+        """
+        if not self._path.with_name(f"{self._path.name}-journal").exists():
+            return
+        with self._path.open("rb") as file:
+            header = file.read(_HEADER_BYTES)
+        if (
+            header.startswith(b"SQLite format 3\x00")
+            and int.from_bytes(header[_APPLICATION_FIELD], "big") == APPLICATION_ID
+            and int.from_bytes(header[_VERSION_FIELD], "big") == SCHEMA_VERSION
+        ):
+            with closing(sqlite3.connect(self._path)) as connection:
+                connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
 
     def _open_read_only(self) -> sqlite3.Connection:
         return sqlite3.connect(f"{self._path.resolve().as_uri()}?mode=ro", uri=True)
@@ -473,6 +511,16 @@ class EvaluationStore:
         return EvaluationStoreError(
             f"{self._path}: cannot use the evaluation store ({type(error).__name__})"
         )
+
+
+def _schema_of(connection: sqlite3.Connection) -> set[tuple[str, str | None]]:
+    return set(connection.execute("SELECT name, sql FROM sqlite_master"))
+
+
+def _own_schema() -> set[tuple[str, str | None]]:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        connection.executescript(_SCHEMA)
+        return _schema_of(connection)
 
 
 def _now() -> str:

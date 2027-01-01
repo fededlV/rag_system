@@ -463,7 +463,7 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert str(settings.generation.api_base_url).rstrip("/") == "https://api.anthropic.com"
     assert settings.generation.api_version == "2023-06-01"
     assert settings.generation.timeout_seconds == 30
-    assert settings.generation.max_output_tokens == 1024
+    assert settings.generation.max_output_tokens == 4096
     assert settings.budget.pricing_file == Path("configs/pricing.yaml")
     assert settings.budget.ledger_path == Path(".rag/cost_ledger.jsonl")
     assert settings.budget.max_budget_usd == 5.0
@@ -479,7 +479,7 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
         "judge_effort": "low",
         "judge_max_output_tokens": 4096,
         "timeout_seconds": 120.0,
-        "max_cost_per_call_usd": 0.10,
+        "max_cost_per_call_usd": 0.15,
         "max_run_cost_usd": 1.00,
     }
     assert settings.resilience.retry.max_attempts == 3

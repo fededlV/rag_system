@@ -7,7 +7,7 @@
 - **Status:** `Approved`
 - **Approved By:** `Federico de la Vega`
 - **Approval Date:** `2026-12-30`
-- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30
+- **Amendments:** Amendment 1 (`E1` to `E9` in `handoff.md`), approved by the human on 2026-12-30; Amendment 2 (`E10` in `handoff.md`), approved by the human on 2026-12-30; Amendment 3 (`E11` to `E13` in `handoff.md`), approved by the human on 2026-12-30; Amendment 4 (`E14` in `handoff.md`), approved by the human on 2026-12-31; Amendment 5 (`E15` in `handoff.md`), approved by the human on 2026-12-31
 - **Review Gate:** `auto`
 - **Baseline Commit:** `9838974b1befaf8125dd532421c0b5d6ee5d63d2`
 - **Created:** `2026-12-30`
@@ -65,11 +65,11 @@ Checked on 2026-12-30 against `main` (`9838974`):
     | `evaluation.judge_effort` | `low` | `low`, `medium`, or `high` |
     | `evaluation.judge_max_output_tokens` | `4096` | Integer `256..16000` |
     | `evaluation.timeout_seconds` | `120` | Finite float `> 0` and `<= 600` |
-    | `evaluation.max_cost_per_call_usd` | `0.10` | Finite float `> 0`; `<= budget.max_budget_usd` |
+    | `evaluation.max_cost_per_call_usd` | `0.15` | Finite float `> 0`; `<= budget.max_budget_usd` |
     | `evaluation.max_run_cost_usd` | `1.00` | Finite float `> 0`; `<= budget.max_budget_usd` |
 
   - **When:** `load_settings()` runs with a missing key, a wrong type, a boolean for a number, or a value out of range.
-  - **Then:** it raises `SettingsError` with the key and its origin and without the rejected value. A judge model that is missing from the pricing file makes `rag eval` exit `2`. `budget.max_budget_usd` stays `5.0` and `budget.max_cost_per_query_usd` stays `0.05`.
+  - **Then:** it raises `SettingsError` with the key and its origin and without the rejected value. A judge model that is missing from the pricing file makes `rag eval` exit `2`. `budget.max_budget_usd` stays `5.0` and `budget.max_cost_per_query_usd` stays `0.05`. `generation.max_output_tokens` is `4096`, for `rag ask` and for both evaluated systems.
 - **`S1.4` (price correction):**
   - **Given:** `configs/pricing.yaml`.
   - **When:** it is loaded.
@@ -235,17 +235,20 @@ Checked on 2026-12-30 against `main` (`9838974`):
   - **When:** `make lint`, `make fmt`, `make test`, `make test-diff`, `make scan`, and `make e2e` run.
   - **Then:** All pass with fakes and without a request to Anthropic.
 - **`S8.2` (pilot, gate 1):**
-  - **Given:** explicit human approval of the pilot, with a limit of `$0.50`.
-  - **When:** `rag eval --cases pilot --judge final --confirm-paid` runs on `calibration`, first for the baseline with `RAG_EVALUATION__MAX_RUN_COST_USD=0.20`, and then for RAG with that variable set to `0.50` minus the measured cost of the baseline run, so that both runs together cannot exceed the limit.
+  - **Route: human-only**
+  - **Given:** explicit human approval of the pilot, with a limit of `$0.67` that includes the `$0.104039` of the stopped first attempt.
+  - **When:** `rag eval --cases pilot --judge final --confirm-paid` runs on `calibration`, first for the baseline with `RAG_EVALUATION__MAX_RUN_COST_USD=0.30`, and then for RAG with that variable set to `0.67` minus the measured cost of both baseline runs, so that all the runs together cannot exceed the limit.
   - **Then:** `handoff.md` records the calls, tokens, and cost for each case, system, and judge, the token count of all four roles, and a new projection for `S8.3`. `docs/ARCHITECTURE.md` section 5 gets the measured figures. Work stops until the human decides. If the projection for the whole phase exceeds `$1.75`, the human chooses between a higher limit and a smaller scope; the agent does not choose.
 - **`S8.3` (full runs, gate 2):**
+  - **Route: human-only**
   - **Given:** explicit human approval of the projected cost.
   - **When:** prompts, judge steps, settings, and thresholds are frozen in a commit.
-  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. Each run uses `RAG_EVALUATION__MAX_RUN_COST_USD` set to the lower of `1.00` and `1.75` minus the spend of the phase so far (plus, on resume, the earlier spend of that run), and `handoff.md` records each value. A run that ends as `completed_with_errors` is resumed at most once. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$1.75`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
+  - **Then:** these run once each on `report`: both systems with `--cases all --judge routine`, and both systems with `--cases final --judge final`. Each run uses `RAG_EVALUATION__MAX_RUN_COST_USD` set to the lower of `1.00` and `2.30` minus the spend of the phase so far (plus, on resume, the earlier spend of that run), and `handoff.md` records each value. A run that ends as `completed_with_errors` is resumed at most once. A rerun is allowed only for a documented defect, and both results are reported. The total spend of the phase, pilot included, is at most `$2.30`, the sum that `docs/ARCHITECTURE.md` section 5 assigns to evaluation and the baseline. No setting is tuned on `report`.
 - **`S8.4` (publication):**
+  - **Route: human-only**
   - **Given:** the measured results.
   - **When:** the phase closes.
-  - **Then:** The report files are committed, `README.md` shows the comparison and its limits, including every metric where the baseline is better, `docs/ARCHITECTURE.md` (Spanish) is updated, `GLOSSARY.md` defines the new terms, and `ADR-0006` is `Accepted`. If a blocking threshold fails, `ADR-0006` stays `Proposed` and the human decides.
+  - **Then:** The report files are committed, `README.md` shows the comparison and its limits, including every metric where the baseline is better, `docs/ARCHITECTURE.md` (Spanish) is updated, `GLOSSARY.md` defines the new terms, and `ADR-0006` is `Accepted`. If a blocking threshold fails, `ADR-0006` stays `Proposed` and the human decides. After `T13`, the audit is repeated with the evidence of `S8.2`, `S8.3`, and `S8.4`, and the phase does not become `Complete` before that audit passes.
 
 - **`S8.5` (telemetry allowlist):**
   - **Given:** `ALLOWED_FIELDS` in `observability/telemetry.py`.
@@ -261,7 +264,7 @@ Checked on 2026-12-30 against `main` (`9838974`):
 | **Accessibility** | N/A: command line and Markdown only. |
 | **Privacy/PII** | No question, answer, corpus text, judge text, query hash, or cited document name in the store, reports, or logs (`S5.2`). |
 | **Availability** | A trace failure never affects `rag ask`. An interrupted evaluation resumes without paying for completed cases. |
-| **Cost** | `$0` for build and automated tests. At most `$0.50` for the pilot and `$1.75` for the whole phase, with two human gates. |
+| **Cost** | `$0` for build and automated tests. At most `$0.67` for the pilot and `$2.30` for the whole phase, with two human gates. |
 | **Compatibility** | Python 3.12. No new runtime dependency. The output of `rag ask`, `rag budget`, `rag eval-retrieval`, and `rag eval-abstention` does not change. |
 
 ## 5. Risks, Edge Cases & Failure Modes

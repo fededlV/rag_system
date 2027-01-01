@@ -92,6 +92,15 @@ def test_report_holds_every_section() -> None:
     assert "| rag | claude-haiku-5-5 | answer_correctness | 0.5 (2/3) INCOMPLETE |" in text
     assert "| baseline | claude-haiku-5-5 | faithfulness | n/a (not measured) |" in text
     assert "projection, not measured" in text
+    tokens = content["metrics"]["rag"]["tokens_by_role"]["viewer"]
+    # The calls were reserved and never settled, so all of them are estimates.
+    assert (tokens["calls"], tokens["estimated_calls"], tokens["output_tokens"]) == (3, 3, 0)
+    assert "| Run | Role | Calls | Estimated calls | Input |" in text
+    assert "| rag | viewer | 3 | 3 | 0 | 0 | 0 | 0 |" in text
+    assert "| Generation cost (USD) | Of which estimated (USD) | Judge cost (USD) |" in text
+    # Six cases, with one reserved call of 0.1 each.
+    assert content["metrics"]["rag"]["estimated_generation_cost_usd"] == pytest.approx(0.6)
+    assert content["metrics"]["rag"]["estimated_judge_cost_usd"] == 0
     assert "no overall winner" in text
     for limit in (
         "6 cases",

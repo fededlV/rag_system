@@ -74,6 +74,9 @@ class FullCorpusBaseline:
         self._budget_limit_usd = budget_limit_usd
 
     def documents(self, role: Role) -> tuple[Chunk, ...]:
+        """Return what the role can read. A plain string is not a role, even if it is equal."""
+        if not isinstance(role, Role):
+            raise TypeError("a Role is required")
         return self._documents[role]
 
     def count_prefixes(self) -> dict[Role, int]:
@@ -89,7 +92,7 @@ class FullCorpusBaseline:
         as_of_date: date | None = None,
     ) -> AnswerResult:
         cleaned = validate_query(question)
-        documents = self._documents[role]
+        documents = self.documents(role)
         question_block = build_user_content(cleaned, (), as_of_date)[-1]
         question_bytes = len(str(question_block["text"]).encode("utf-8"))
 
@@ -135,7 +138,7 @@ class FullCorpusBaseline:
         }
 
     def _prefix(self, role: Role) -> list[dict[str, object]]:
-        blocks = build_user_content("", self._documents[role])[:-1]
+        blocks = build_user_content("", self.documents(role))[:-1]
         # One mark at the end caches the system prompt and all the documents.
         blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
         return blocks

@@ -16,7 +16,7 @@ Construiremos un sistema **RAG (Retrieval-Augmented Generation)** completo, bili
 | **Búsqueda** | Híbrida dentro de **Qdrant**: **Dense + Sparse (BM25 nativo)** fusionada con **RRF**. **Reranker** desacoplado, activado solo si demuestra mejora medible. |
 | **Interfaces** | **FastAPI** (API REST), **CLI** (ingesta, consulta y evals) y **UI web de chat** con panel de métricas de evaluación y desempeño. |
 | **Evaluación** | Golden dataset previo al retrieval, métricas deterministas de IR y operación, **DeepEval** con `Haiku 5.5` (rutina) y `Sonnet 5.6` (subconjunto final), y comparación contra un **baseline sin RAG**. |
-| **Presupuesto objetivo** | **\$2,50** de uso planificado sobre un tope de **\$5,00** (50% de margen). Estimación provisional, a recalcular con un piloto medido. |
+| **Presupuesto objetivo** | **\$3,05** de uso planificado sobre un tope de **\$5,00** (39% de margen). Recalculado con el piloto medido de la Fase 6. |
 | **Seguridad** | **RBAC** aplicado en la recuperación (*pre-filtering*), defensa contra *prompt injection*, redacción de PII en logs y *cost guard*. |
 
 ---
@@ -114,7 +114,7 @@ flowchart TB
 
 ## 5. Estrategia de modelos, presupuesto (\$5) y decisión de escalado
 
-El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00** totales, reservando el **50% como margen**.
+El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00** totales, reservando el **39% como margen**.
 
 ### Modelos, IDs de API y precios de referencia (`configs/pricing.yaml`)
 
@@ -125,7 +125,7 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 | Claude Opus 5.6 | `claude-opus-5-6` | Moderate | \$4,00 | \$20,00 | Fuera del plan inicial de \$5 |
 | Claude Fable 5.2 | `claude-fable-5-2` | Moderate | \$8,00 | \$40,00 | Fuera del plan inicial de \$5 |
 
-### Asignación de presupuesto objetivo (\$2,50 / \$5,00)
+### Asignación de presupuesto objetivo (\$3,05 / \$5,00)
 
 | Uso | Volumen estimado | Modelo | Costo estimado |
 |---|---|---|---:|
@@ -133,12 +133,25 @@ El proyecto sigue un plan estricto de asignación de presupuesto sobre **\$5,00*
 | Baseline sin RAG | 1 corrida del golden dataset, con prompt caching | **Haiku 5.5** | \$0,10 |
 | Evaluaciones de rutina | 150 casos × 3 métricas | **Haiku 5.5** | \$0,60 |
 | Evaluaciones finales | 15 casos × 3 métricas | **Sonnet 5.6** | \$1,05 |
-| **Total planificado** | — | — | **\$2,50** |
-| **Margen de seguridad** | — | — | **\$2,50** |
+| Ampliación de la Fase 6 tras el piloto (evaluación y baseline) | — | **Haiku 5.5** y **Sonnet 5.6** | \$0,55 |
+| **Total planificado** | — | — | **\$3,05** |
+| **Margen de seguridad** | — | — | **\$1,95** |
 
 **Supuestos (provisionales):** ~8 llamadas al juez por caso, con ~2.000 tokens de entrada y ~500 de salida cada una. Resulta en ~\$0,004 por caso con Haiku y ~\$0,07 con Sonnet: evaluar 100 casos con Sonnet costaría ~\$7 y excedería el tope. DeepEval realiza varias llamadas por métrica, y los tokens de razonamiento de Sonnet 5.6 (siempre activo) se cobran como salida.
 
 **Piloto obligatorio:** antes de cualquier corrida completa, evaluar **5 casos** con cada juez, registrar llamadas, tokens y costo reales, y recalcular esta tabla. Los 5 casos cuentan dentro de los volúmenes indicados.
+
+**Resultado del piloto (Fase 6, 5 casos de `calibration`, \$0,604 en total con un primer intento detenido):**
+
+| Medida por caso | Baseline sin RAG | RAG |
+|---|---:|---:|
+| Generación con Haiku 5.5 (promedio, con escrituras de caché) | \$0,0427 | \$0,0007 |
+| Juez Haiku 5.5 | \$0,0007 (3 llamadas) | \$0,0017 (6 llamadas) |
+| Juez Sonnet 5.6 | \$0,0042 (1 llamada) | \$0,0456 (6 llamadas) |
+
+El corpus permitido ocupa 25.081 tokens para `viewer`, 129.317 para `sales`, 79.023 para `hr` y 183.259 para `admin`. Escribir en caché el prefijo de `admin` cuesta ~\$0,115 porque supera los 100.000 tokens. Con estas cifras, las corridas completas de la Fase 6 costarían ~\$1,50 y la fase ~\$2,10, por encima de los \$1,75 asignados al principio a evaluación y baseline. El 2026-12-31 se aprobó subir ese límite a \$2,30, con el piloto incluido.
+
+**Costo real de la Fase 6:** \$2,232 de \$2,30. Las cuatro corridas completas costaron \$1,628: baseline `all` \$0,364, RAG `all` \$0,050, baseline `final` \$0,363 y RAG `final` \$0,851. Esta última superó la proyección (\$0,72) porque se reanudó una vez para repetir 3 casos con fallos del juez.
 
 > **Precio por tramo:** en Haiku 5.5, un prompt de más de 100.000 tokens paga \$0,50 / \$2,50 por MTok. El *Cost Guard* debe contemplar ambos tramos y las tarifas de caché.
 
@@ -204,6 +217,7 @@ rag_system/
 │   │   └── reranker.py             # Cross-Encoder desacoplado con fallback
 │   ├── generation/
 │   │   ├── prompts.py              # Prompts versionados (sistema, citas, abstención)
+│   │   ├── anthropic_transport.py  # Único emisor de pedidos pagos: retries, circuit breaker y ledger
 │   │   ├── anthropic_client.py     # Adaptador Anthropic con tracking de tokens y costo
 │   │   └── service.py              # Gate de evidencia, generación, validación de citas
 │   ├── resilience/
@@ -214,10 +228,14 @@ rag_system/
 │   │   └── store.py                # Persistencia SQLite de trazas y corridas de evaluación
 │   ├── evaluation/
 │   │   ├── ir_metrics.py           # Recall@k, Precision@k, Hit Rate@k, MRR, nDCG@k
-│   │   ├── deepeval_runner.py      # Faithfulness, Relevancy, Correctness (juez configurable)
+│   │   ├── judge.py                # Juez de Anthropic para DeepEval, con telemetría desactivada
+│   │   ├── generation_metrics.py   # Faithfulness, Relevancy, Correctness (juez configurable)
+│   │   ├── runner.py               # Corridas durables y reanudables, con tope de gasto
 │   │   ├── baseline.py             # Baseline sin RAG (corpus permitido completo en contexto)
 │   │   ├── abstention.py           # Evaluación determinista de abstención correcta
-│   │   └── service.py              # Agregación p50/p95, costo/consulta, tasa de errores
+│   │   ├── aggregates.py           # Agregación p50/p95, costo/consulta, tasa de errores
+│   │   ├── operations.py           # Métricas operativas de `rag stats`
+│   │   └── report.py               # Umbrales y comparación entre RAG y baseline
 │   ├── cli/
 │   │   └── main.py                 # CLI con Typer (ingest, query, eval, stats)
 │   └── api/
@@ -397,6 +415,25 @@ Se ratifican en la spec de cada fase, con las primeras mediciones a la vista. Un
 ### Baseline sin RAG
 
 Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el contexto?** Se ejecuta el mismo golden dataset con Haiku 5.5 y todos los documentos permitidos para el rol en el prompt, con prompt caching. Se comparan correctitud, citas, abstención, latencia, costo por consulta y comportamiento al crecer el corpus. **El resultado se publica aunque no favorezca a RAG.**
+
+**Resultado (2026-12-31, partición `report`, [reporte completo](../evals/reports/rag-20261231T224013Z-175e32.md)):** con este corpus, que entra completo en el contexto, el baseline responde mejor y RAG cuesta mucho menos.
+
+| Métrica | RAG | Baseline | Mejor |
+|---|---:|---:|---|
+| Corrección (22 casos, juez Haiku) | 0,718 | 0,941 | Baseline |
+| Corrección (15 casos, juez Sonnet) | 0,827 | 0,960 | Baseline |
+| Relevancia (22 casos, juez Haiku) | 0,970 | 0,936 | RAG |
+| Relevancia (15 casos, juez Haiku) | 0,924 | 0,958 | Baseline |
+| Abstenciones falsas | 4 de 22 | 0 de 22 | Baseline |
+| Abstenciones correctas | 10 de 10 | 10 de 10 | Empate |
+| Costo medio de generación por consulta | \$0,00045 | \$0,01088 | RAG |
+| Latencia total p50 / p95 | 3,2 s / 5,8 s | 3,5 s / 6,4 s | RAG |
+
+- **Umbrales:** se cumplen los dos bloqueantes y todos los objetivos, salvo `Faithfulness` (0,817 con el juez de rutina, por debajo de 0,85).
+- **Causa principal:** no es el retrieval (`Recall@5` de 1,0). RAG pierde por 4 abstenciones falsas, por las preguntas temporales y por una pregunta que combina varios documentos. En 2 de esas abstenciones el gate de evidencia frenó la pregunta antes de generar.
+- **Límite conocido:** cuando dos chunks empatan en el último puesto de RRF, Qdrant puede devolver cualquiera de los dos. Ocurre en 1 de las 22 preguntas y explica el `Recall@5` de 0,967 en la corrida con el juez final.
+- **Costo del baseline:** incluye una reanudación que repitió 2 casos y volvió a escribir 2 prefijos en caché. Sin esas 2 generaciones repetidas, el promedio es \$0,0105.
+- **Alcance:** la muestra es chica y los resultados son descriptivos, sin afirmar significancia estadística.
 
 ### Juez LLM en DeepEval
 

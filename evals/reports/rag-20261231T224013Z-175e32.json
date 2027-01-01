@@ -1,0 +1,1062 @@
+{
+  "runs": {
+    "rag": {
+      "run_id": "rag-20261231T224013Z-175e32",
+      "status": "completed",
+      "started_at": "2026-12-31T22:40:19.517957+00:00",
+      "git_commit": "32277c9bfa6dbfcba7d19f6f1ae86bf194b97639",
+      "git_dirty": false,
+      "identity": {
+        "system": "rag",
+        "split": "report",
+        "case_selection": "all",
+        "case_ids_sha256": "cc2363467a5bac6be2970b5122abac6338cfe839ac4283f44640b022cb5906e3",
+        "judge": "routine",
+        "generation_model": "claude-haiku-5-5",
+        "generation_max_output_tokens": 4096,
+        "routine_judge_model": "claude-haiku-5-5",
+        "final_judge_model": null,
+        "judge_max_output_tokens": 4096,
+        "judge_effort": "low",
+        "judge_steps_sha256": "2d5bd5ddcdfc13da21217b62123703525faedf92d32ae4b92f6b44d71c9cedb9",
+        "prompt_version": "v1",
+        "prompt_sha256": "ad0fb0363246294ef94066f64ddf8b144e70f04725572f7ba637cb4848f1bc29",
+        "dataset_sha256": "737c7431d44358439167b7fe25d7e52f2dba420af0ef680345ff2ee81b098e74",
+        "corpus_sha256": "96148bc47b21f3bc4a927fa255f0db4267e6c53e890d0bcd403e3ddbbe385c04",
+        "index_state_hash": "aee447d54279fcc5fabfba4e24970fff9d6b1d60e40a32388e6e0a03049bbcc3",
+        "retrieval_settings": "{\"embedder\": \"Xenova/bge-m3@4de13258303883538bd53b696b452bf8099f0858\", \"min_score\": 0.66, \"mode\": \"hybrid\", \"prefetch_limit\": 20, \"reranker\": false, \"rrf_k\": 60, \"top_k\": 5}",
+        "role_prefix_tokens": null,
+        "pricing_sha256": "3f8f5ee994fcfdd02fb13c4ec4e0058375e1c8ff03869ab5237e5559b973666d",
+        "deepeval_version": "4.3.7"
+      }
+    },
+    "baseline": {
+      "run_id": "baseline-20261231T223537Z-1c6a87",
+      "status": "completed",
+      "started_at": "2026-12-31T22:35:42.485105+00:00",
+      "git_commit": "32277c9bfa6dbfcba7d19f6f1ae86bf194b97639",
+      "git_dirty": false,
+      "identity": {
+        "system": "baseline",
+        "split": "report",
+        "case_selection": "all",
+        "case_ids_sha256": "cc2363467a5bac6be2970b5122abac6338cfe839ac4283f44640b022cb5906e3",
+        "judge": "routine",
+        "generation_model": "claude-haiku-5-5",
+        "generation_max_output_tokens": 4096,
+        "routine_judge_model": "claude-haiku-5-5",
+        "final_judge_model": null,
+        "judge_max_output_tokens": 4096,
+        "judge_effort": "low",
+        "judge_steps_sha256": "2d5bd5ddcdfc13da21217b62123703525faedf92d32ae4b92f6b44d71c9cedb9",
+        "prompt_version": "v1",
+        "prompt_sha256": "ad0fb0363246294ef94066f64ddf8b144e70f04725572f7ba637cb4848f1bc29",
+        "dataset_sha256": "737c7431d44358439167b7fe25d7e52f2dba420af0ef680345ff2ee81b098e74",
+        "corpus_sha256": "96148bc47b21f3bc4a927fa255f0db4267e6c53e890d0bcd403e3ddbbe385c04",
+        "index_state_hash": null,
+        "retrieval_settings": null,
+        "role_prefix_tokens": "{\"viewer\": 25081, \"sales\": 129317, \"hr\": 79023, \"admin\": 183259}",
+        "pricing_sha256": "3f8f5ee994fcfdd02fb13c4ec4e0058375e1c8ff03869ab5237e5559b973666d",
+        "deepeval_version": "4.3.7"
+      }
+    },
+    "final_rag": {
+      "run_id": "rag-20261231T224920Z-f2b054",
+      "status": "completed",
+      "started_at": "2026-12-31T22:49:25.946637+00:00",
+      "git_commit": "32277c9bfa6dbfcba7d19f6f1ae86bf194b97639",
+      "git_dirty": false,
+      "identity": {
+        "system": "rag",
+        "split": "report",
+        "case_selection": "final",
+        "case_ids_sha256": "469bbb5e8bfabea61b531460c79f2587043baa93cd3c98151eb5c717d6d59e70",
+        "judge": "final",
+        "generation_model": "claude-haiku-5-5",
+        "generation_max_output_tokens": 4096,
+        "routine_judge_model": "claude-haiku-5-5",
+        "final_judge_model": "claude-sonnet-5-6",
+        "judge_max_output_tokens": 4096,
+        "judge_effort": "low",
+        "judge_steps_sha256": "2d5bd5ddcdfc13da21217b62123703525faedf92d32ae4b92f6b44d71c9cedb9",
+        "prompt_version": "v1",
+        "prompt_sha256": "ad0fb0363246294ef94066f64ddf8b144e70f04725572f7ba637cb4848f1bc29",
+        "dataset_sha256": "737c7431d44358439167b7fe25d7e52f2dba420af0ef680345ff2ee81b098e74",
+        "corpus_sha256": "96148bc47b21f3bc4a927fa255f0db4267e6c53e890d0bcd403e3ddbbe385c04",
+        "index_state_hash": "aee447d54279fcc5fabfba4e24970fff9d6b1d60e40a32388e6e0a03049bbcc3",
+        "retrieval_settings": "{\"embedder\": \"Xenova/bge-m3@4de13258303883538bd53b696b452bf8099f0858\", \"min_score\": 0.66, \"mode\": \"hybrid\", \"prefetch_limit\": 20, \"reranker\": false, \"rrf_k\": 60, \"top_k\": 5}",
+        "role_prefix_tokens": null,
+        "pricing_sha256": "3f8f5ee994fcfdd02fb13c4ec4e0058375e1c8ff03869ab5237e5559b973666d",
+        "deepeval_version": "4.3.7"
+      }
+    },
+    "final_baseline": {
+      "run_id": "baseline-20261231T224544Z-4639e0",
+      "status": "completed",
+      "started_at": "2026-12-31T22:45:49.980956+00:00",
+      "git_commit": "32277c9bfa6dbfcba7d19f6f1ae86bf194b97639",
+      "git_dirty": false,
+      "identity": {
+        "system": "baseline",
+        "split": "report",
+        "case_selection": "final",
+        "case_ids_sha256": "469bbb5e8bfabea61b531460c79f2587043baa93cd3c98151eb5c717d6d59e70",
+        "judge": "final",
+        "generation_model": "claude-haiku-5-5",
+        "generation_max_output_tokens": 4096,
+        "routine_judge_model": "claude-haiku-5-5",
+        "final_judge_model": "claude-sonnet-5-6",
+        "judge_max_output_tokens": 4096,
+        "judge_effort": "low",
+        "judge_steps_sha256": "2d5bd5ddcdfc13da21217b62123703525faedf92d32ae4b92f6b44d71c9cedb9",
+        "prompt_version": "v1",
+        "prompt_sha256": "ad0fb0363246294ef94066f64ddf8b144e70f04725572f7ba637cb4848f1bc29",
+        "dataset_sha256": "737c7431d44358439167b7fe25d7e52f2dba420af0ef680345ff2ee81b098e74",
+        "corpus_sha256": "96148bc47b21f3bc4a927fa255f0db4267e6c53e890d0bcd403e3ddbbe385c04",
+        "index_state_hash": null,
+        "retrieval_settings": null,
+        "role_prefix_tokens": "{\"viewer\": 25081, \"sales\": 129317, \"hr\": 79023, \"admin\": 183259}",
+        "pricing_sha256": "3f8f5ee994fcfdd02fb13c4ec4e0058375e1c8ff03869ab5237e5559b973666d",
+        "deepeval_version": "4.3.7"
+      }
+    }
+  },
+  "metrics": {
+    "rag": {
+      "case_count": 32,
+      "retrieval": {
+        "case_count": 22,
+        "recall": 1.0,
+        "precision": 0.6,
+        "hit_rate": 1.0,
+        "mrr": 0.954545,
+        "ndcg": 0.946041,
+        "recall_gap": 0.0
+      },
+      "judges": {
+        "claude-haiku-5-5": {
+          "faithfulness": {
+            "all": {
+              "mean": 0.817452,
+              "scored": 18,
+              "eligible": 18,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.815476,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.819033,
+              "scored": 10,
+              "eligible": 10,
+              "complete": true
+            }
+          },
+          "answer_relevancy": {
+            "all": {
+              "mean": 0.97037,
+              "scored": 18,
+              "eligible": 18,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.933333,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 1.0,
+              "scored": 10,
+              "eligible": 10,
+              "complete": true
+            }
+          },
+          "answer_correctness": {
+            "all": {
+              "mean": 0.718182,
+              "scored": 22,
+              "eligible": 22,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.654545,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.781818,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            }
+          }
+        }
+      },
+      "correctness_when_answered": {
+        "claude-haiku-5-5": {
+          "mean": 0.877778,
+          "scored": 18,
+          "eligible": 18,
+          "complete": true
+        }
+      },
+      "correct_abstentions": {
+        "count": 10,
+        "total": 10,
+        "value": 1.0
+      },
+      "false_abstentions": {
+        "count": 4,
+        "total": 22,
+        "value": 0.181818
+      },
+      "unauthorized_count": 0,
+      "valid_citations": {
+        "count": 34,
+        "total": 34,
+        "value": 1.0
+      },
+      "rejected_citations": 0,
+      "errors": {
+        "count": 0,
+        "total": 32,
+        "value": 0.0
+      },
+      "retrieval_latency": {
+        "p50_ms": 212.170757,
+        "p95_ms": 329.886547
+      },
+      "generation_latency": {
+        "p50_ms": 3690.473608,
+        "p95_ms": 5817.734645
+      },
+      "total_latency": {
+        "p50_ms": 3231.648677,
+        "p95_ms": 5826.255244
+      },
+      "mean_generation_cost_usd": 0.000451,
+      "mean_generation_cost_without_first_usd": 0.000378,
+      "generation_cost_usd": 0.014437,
+      "estimated_generation_cost_usd": 0,
+      "judge_cost_usd": 0.035646,
+      "estimated_judge_cost_usd": 0,
+      "tokens_by_role": {
+        "viewer": {
+          "calls": 6,
+          "estimated_calls": 0,
+          "input_tokens": 20657,
+          "output_tokens": 4084,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "sales": {
+          "calls": 9,
+          "estimated_calls": 0,
+          "input_tokens": 32134,
+          "output_tokens": 7355,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "hr": {
+          "calls": 2,
+          "estimated_calls": 0,
+          "input_tokens": 5564,
+          "output_tokens": 634,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "admin": {
+          "calls": 4,
+          "estimated_calls": 0,
+          "input_tokens": 14277,
+          "output_tokens": 2275,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        }
+      }
+    },
+    "baseline": {
+      "case_count": 32,
+      "retrieval": null,
+      "judges": {
+        "claude-haiku-5-5": {
+          "answer_relevancy": {
+            "all": {
+              "mean": 0.935985,
+              "scored": 22,
+              "eligible": 22,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.979798,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.892172,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            }
+          },
+          "answer_correctness": {
+            "all": {
+              "mean": 0.940909,
+              "scored": 22,
+              "eligible": 22,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.927273,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.954545,
+              "scored": 11,
+              "eligible": 11,
+              "complete": true
+            }
+          }
+        }
+      },
+      "correctness_when_answered": {
+        "claude-haiku-5-5": {
+          "mean": 0.940909,
+          "scored": 22,
+          "eligible": 22,
+          "complete": true
+        }
+      },
+      "correct_abstentions": {
+        "count": 10,
+        "total": 10,
+        "value": 1.0
+      },
+      "false_abstentions": {
+        "count": 0,
+        "total": 22,
+        "value": 0.0
+      },
+      "unauthorized_count": 0,
+      "valid_citations": {
+        "count": 56,
+        "total": 56,
+        "value": 1.0
+      },
+      "rejected_citations": 0,
+      "errors": {
+        "count": 0,
+        "total": 32,
+        "value": 0.0
+      },
+      "retrieval_latency": {
+        "p50_ms": null,
+        "p95_ms": null
+      },
+      "generation_latency": {
+        "p50_ms": 3538.739362,
+        "p95_ms": 6408.947114
+      },
+      "total_latency": {
+        "p50_ms": 3538.739362,
+        "p95_ms": 6408.947114
+      },
+      "mean_generation_cost_usd": 0.010877,
+      "mean_generation_cost_without_first_usd": 0.004722,
+      "generation_cost_usd": 0.348069,
+      "estimated_generation_cost_usd": 0,
+      "judge_cost_usd": 0.015722,
+      "estimated_judge_cost_usd": 0,
+      "tokens_by_role": {
+        "viewer": {
+          "calls": 11,
+          "estimated_calls": 0,
+          "input_tokens": 385,
+          "output_tokens": 6458,
+          "cache_write_tokens": 50154,
+          "cache_read_tokens": 225693
+        },
+        "sales": {
+          "calls": 10,
+          "estimated_calls": 0,
+          "input_tokens": 448,
+          "output_tokens": 7820,
+          "cache_write_tokens": 129313,
+          "cache_read_tokens": 1163817
+        },
+        "hr": {
+          "calls": 9,
+          "estimated_calls": 0,
+          "input_tokens": 325,
+          "output_tokens": 3774,
+          "cache_write_tokens": 158038,
+          "cache_read_tokens": 553133
+        },
+        "admin": {
+          "calls": 4,
+          "estimated_calls": 0,
+          "input_tokens": 148,
+          "output_tokens": 3275,
+          "cache_write_tokens": 183255,
+          "cache_read_tokens": 549765
+        }
+      }
+    },
+    "final_rag": {
+      "case_count": 15,
+      "retrieval": {
+        "case_count": 15,
+        "recall": 0.966667,
+        "precision": 0.626667,
+        "hit_rate": 1.0,
+        "mrr": 0.933333,
+        "ndcg": 0.915023,
+        "recall_gap": 0.0625
+      },
+      "judges": {
+        "claude-haiku-5-5": {
+          "faithfulness": {
+            "all": {
+              "mean": 0.808844,
+              "scored": 14,
+              "eligible": 14,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.795685,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.826389,
+              "scored": 6,
+              "eligible": 6,
+              "complete": true
+            }
+          },
+          "answer_relevancy": {
+            "all": {
+              "mean": 0.923611,
+              "scored": 14,
+              "eligible": 14,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.895833,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.960648,
+              "scored": 6,
+              "eligible": 6,
+              "complete": true
+            }
+          },
+          "answer_correctness": {
+            "all": {
+              "mean": 0.8,
+              "scored": 15,
+              "eligible": 15,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.8375,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.757143,
+              "scored": 7,
+              "eligible": 7,
+              "complete": true
+            }
+          }
+        },
+        "claude-sonnet-5-6": {
+          "faithfulness": {
+            "all": {
+              "mean": 0.884425,
+              "scored": 14,
+              "eligible": 14,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.860243,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.916667,
+              "scored": 6,
+              "eligible": 6,
+              "complete": true
+            }
+          },
+          "answer_relevancy": {
+            "all": {
+              "mean": 0.931666,
+              "scored": 14,
+              "eligible": 14,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.911666,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.958333,
+              "scored": 6,
+              "eligible": 6,
+              "complete": true
+            }
+          },
+          "answer_correctness": {
+            "all": {
+              "mean": 0.826667,
+              "scored": 15,
+              "eligible": 15,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.85,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.8,
+              "scored": 7,
+              "eligible": 7,
+              "complete": true
+            }
+          }
+        }
+      },
+      "correctness_when_answered": {
+        "claude-haiku-5-5": {
+          "mean": 0.857143,
+          "scored": 14,
+          "eligible": 14,
+          "complete": true
+        },
+        "claude-sonnet-5-6": {
+          "mean": 0.885714,
+          "scored": 14,
+          "eligible": 14,
+          "complete": true
+        }
+      },
+      "correct_abstentions": {
+        "count": 0,
+        "total": 0,
+        "value": null
+      },
+      "false_abstentions": {
+        "count": 1,
+        "total": 15,
+        "value": 0.066667
+      },
+      "unauthorized_count": 0,
+      "valid_citations": {
+        "count": 26,
+        "total": 26,
+        "value": 1.0
+      },
+      "rejected_citations": 0,
+      "errors": {
+        "count": 0,
+        "total": 15,
+        "value": 0.0
+      },
+      "retrieval_latency": {
+        "p50_ms": 164.604592,
+        "p95_ms": 244.436009
+      },
+      "generation_latency": {
+        "p50_ms": 3836.458695,
+        "p95_ms": 5904.890533
+      },
+      "total_latency": {
+        "p50_ms": 3969.56431,
+        "p95_ms": 6085.61942
+      },
+      "mean_generation_cost_usd": 0.000861,
+      "mean_generation_cost_without_first_usd": 0.000905,
+      "generation_cost_usd": 0.012913,
+      "estimated_generation_cost_usd": 0,
+      "judge_cost_usd": 0.837764,
+      "estimated_judge_cost_usd": 0,
+      "tokens_by_role": {
+        "viewer": {
+          "calls": 4,
+          "estimated_calls": 0,
+          "input_tokens": 14286,
+          "output_tokens": 3154,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "sales": {
+          "calls": 6,
+          "estimated_calls": 0,
+          "input_tokens": 23215,
+          "output_tokens": 5392,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "hr": {
+          "calls": 2,
+          "estimated_calls": 0,
+          "input_tokens": 5564,
+          "output_tokens": 583,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        },
+        "admin": {
+          "calls": 6,
+          "estimated_calls": 0,
+          "input_tokens": 21735,
+          "output_tokens": 3736,
+          "cache_write_tokens": 0,
+          "cache_read_tokens": 0
+        }
+      }
+    },
+    "final_baseline": {
+      "case_count": 15,
+      "retrieval": null,
+      "judges": {
+        "claude-haiku-5-5": {
+          "answer_relevancy": {
+            "all": {
+              "mean": 0.958115,
+              "scored": 15,
+              "eligible": 15,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.986111,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.92612,
+              "scored": 7,
+              "eligible": 7,
+              "complete": true
+            }
+          },
+          "answer_correctness": {
+            "all": {
+              "mean": 0.906667,
+              "scored": 15,
+              "eligible": 15,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.95,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.857143,
+              "scored": 7,
+              "eligible": 7,
+              "complete": true
+            }
+          }
+        },
+        "claude-sonnet-5-6": {
+          "answer_correctness": {
+            "all": {
+              "mean": 0.96,
+              "scored": 15,
+              "eligible": 15,
+              "complete": true
+            },
+            "es": {
+              "mean": 0.9875,
+              "scored": 8,
+              "eligible": 8,
+              "complete": true
+            },
+            "en": {
+              "mean": 0.928571,
+              "scored": 7,
+              "eligible": 7,
+              "complete": true
+            }
+          }
+        }
+      },
+      "correctness_when_answered": {
+        "claude-haiku-5-5": {
+          "mean": 0.906667,
+          "scored": 15,
+          "eligible": 15,
+          "complete": true
+        },
+        "claude-sonnet-5-6": {
+          "mean": 0.96,
+          "scored": 15,
+          "eligible": 15,
+          "complete": true
+        }
+      },
+      "correct_abstentions": {
+        "count": 0,
+        "total": 0,
+        "value": null
+      },
+      "false_abstentions": {
+        "count": 0,
+        "total": 15,
+        "value": 0.0
+      },
+      "unauthorized_count": 0,
+      "valid_citations": {
+        "count": 39,
+        "total": 39,
+        "value": 1.0
+      },
+      "rejected_citations": 0,
+      "errors": {
+        "count": 0,
+        "total": 15,
+        "value": 0.0
+      },
+      "retrieval_latency": {
+        "p50_ms": null,
+        "p95_ms": null
+      },
+      "generation_latency": {
+        "p50_ms": 4577.185336,
+        "p95_ms": 8700.807156
+      },
+      "total_latency": {
+        "p50_ms": 4577.185336,
+        "p95_ms": 8700.807156
+      },
+      "mean_generation_cost_usd": 0.019282,
+      "mean_generation_cost_without_first_usd": 0.006697,
+      "generation_cost_usd": 0.289229,
+      "estimated_generation_cost_usd": 0,
+      "judge_cost_usd": 0.074165,
+      "estimated_judge_cost_usd": 0,
+      "tokens_by_role": {
+        "viewer": {
+          "calls": 4,
+          "estimated_calls": 0,
+          "input_tokens": 134,
+          "output_tokens": 3809,
+          "cache_write_tokens": 25077,
+          "cache_read_tokens": 75231
+        },
+        "sales": {
+          "calls": 5,
+          "estimated_calls": 0,
+          "input_tokens": 256,
+          "output_tokens": 6167,
+          "cache_write_tokens": 129313,
+          "cache_read_tokens": 517252
+        },
+        "hr": {
+          "calls": 2,
+          "estimated_calls": 0,
+          "input_tokens": 61,
+          "output_tokens": 746,
+          "cache_write_tokens": 79019,
+          "cache_read_tokens": 79019
+        },
+        "admin": {
+          "calls": 4,
+          "estimated_calls": 0,
+          "input_tokens": 148,
+          "output_tokens": 3221,
+          "cache_write_tokens": 183255,
+          "cache_read_tokens": 549765
+        }
+      }
+    }
+  },
+  "comparison": [
+    {
+      "metric": "answer_correctness",
+      "rag": 0.718182,
+      "baseline": 0.940909,
+      "better": "baseline"
+    },
+    {
+      "metric": "answer_correctness_when_answered",
+      "rag": 0.877778,
+      "baseline": 0.940909,
+      "better": "baseline"
+    },
+    {
+      "metric": "answer_relevancy",
+      "rag": 0.97037,
+      "baseline": 0.935985,
+      "better": "rag"
+    },
+    {
+      "metric": "correct_abstention_rate",
+      "rag": 1.0,
+      "baseline": 1.0,
+      "better": "tie"
+    },
+    {
+      "metric": "false_abstention_rate",
+      "rag": 0.181818,
+      "baseline": 0.0,
+      "better": "baseline"
+    },
+    {
+      "metric": "error_rate",
+      "rag": 0.0,
+      "baseline": 0.0,
+      "better": "tie"
+    },
+    {
+      "metric": "mean_generation_cost_usd",
+      "rag": 0.000451,
+      "baseline": 0.010877,
+      "better": "rag"
+    },
+    {
+      "metric": "mean_generation_cost_without_first_usd",
+      "rag": 0.000378,
+      "baseline": 0.004722,
+      "better": "rag"
+    },
+    {
+      "metric": "total_p50_ms",
+      "rag": 3231.648677,
+      "baseline": 3538.739362,
+      "better": "rag"
+    },
+    {
+      "metric": "total_p95_ms",
+      "rag": 5826.255244,
+      "baseline": 6408.947114,
+      "better": "rag"
+    }
+  ],
+  "thresholds": [
+    {
+      "name": "unauthorized_chunks",
+      "rule": "= 0",
+      "blocking": true,
+      "value": 0.0,
+      "result": "PASS",
+      "final_judge_value": null
+    },
+    {
+      "name": "citation_validity",
+      "rule": "= 100%",
+      "blocking": true,
+      "value": 1.0,
+      "result": "PASS",
+      "final_judge_value": null
+    },
+    {
+      "name": "recall_at_5",
+      "rule": ">= 0.85",
+      "blocking": false,
+      "value": 1.0,
+      "result": "PASS",
+      "final_judge_value": null
+    },
+    {
+      "name": "recall_gap",
+      "rule": "<= 0.10",
+      "blocking": false,
+      "value": 0.0,
+      "result": "PASS",
+      "final_judge_value": null
+    },
+    {
+      "name": "correct_abstention",
+      "rule": ">= 0.90",
+      "blocking": false,
+      "value": 1.0,
+      "result": "PASS",
+      "final_judge_value": null
+    },
+    {
+      "name": "faithfulness",
+      "rule": ">= 0.85",
+      "blocking": false,
+      "value": 0.817452,
+      "result": "MISS",
+      "final_judge_value": 0.884425
+    }
+  ],
+  "judge_agreement": [
+    {
+      "run": "final_rag",
+      "metric": "faithfulness",
+      "mean_absolute_difference": 0.141057,
+      "count": 14
+    },
+    {
+      "run": "final_rag",
+      "metric": "answer_relevancy",
+      "mean_absolute_difference": 0.071728,
+      "count": 14
+    },
+    {
+      "run": "final_rag",
+      "metric": "answer_correctness",
+      "mean_absolute_difference": 0.042857,
+      "count": 14
+    },
+    {
+      "run": "final_baseline",
+      "metric": "answer_correctness",
+      "mean_absolute_difference": 0.053333,
+      "count": 15
+    }
+  ],
+  "projection": {
+    "label": "projection, not measured",
+    "context_limit_tokens": 1000000,
+    "rows": [
+      {
+        "role": "viewer",
+        "factor": 1,
+        "tokens": 25081,
+        "cache_read_usd": 0.000251,
+        "cache_write_usd": 0.003135
+      },
+      {
+        "role": "viewer",
+        "factor": 2,
+        "tokens": 50162,
+        "cache_read_usd": 0.000502,
+        "cache_write_usd": 0.00627
+      },
+      {
+        "role": "viewer",
+        "factor": 5,
+        "tokens": 125405,
+        "cache_read_usd": 0.00627,
+        "cache_write_usd": 0.078378
+      },
+      {
+        "role": "viewer",
+        "factor": 10,
+        "tokens": 250810,
+        "cache_read_usd": 0.01254,
+        "cache_write_usd": 0.156756
+      },
+      {
+        "role": "sales",
+        "factor": 1,
+        "tokens": 129317,
+        "cache_read_usd": 0.006466,
+        "cache_write_usd": 0.080823
+      },
+      {
+        "role": "sales",
+        "factor": 2,
+        "tokens": 258634,
+        "cache_read_usd": 0.012932,
+        "cache_write_usd": 0.161646
+      },
+      {
+        "role": "sales",
+        "factor": 5,
+        "tokens": 646585,
+        "cache_read_usd": 0.032329,
+        "cache_write_usd": 0.404116
+      },
+      {
+        "role": "sales",
+        "factor": 10,
+        "tokens": 1293170,
+        "cache_read_usd": null,
+        "cache_write_usd": null
+      },
+      {
+        "role": "hr",
+        "factor": 1,
+        "tokens": 79023,
+        "cache_read_usd": 0.00079,
+        "cache_write_usd": 0.009878
+      },
+      {
+        "role": "hr",
+        "factor": 2,
+        "tokens": 158046,
+        "cache_read_usd": 0.007902,
+        "cache_write_usd": 0.098779
+      },
+      {
+        "role": "hr",
+        "factor": 5,
+        "tokens": 395115,
+        "cache_read_usd": 0.019756,
+        "cache_write_usd": 0.246947
+      },
+      {
+        "role": "hr",
+        "factor": 10,
+        "tokens": 790230,
+        "cache_read_usd": 0.039511,
+        "cache_write_usd": 0.493894
+      },
+      {
+        "role": "admin",
+        "factor": 1,
+        "tokens": 183259,
+        "cache_read_usd": 0.009163,
+        "cache_write_usd": 0.114537
+      },
+      {
+        "role": "admin",
+        "factor": 2,
+        "tokens": 366518,
+        "cache_read_usd": 0.018326,
+        "cache_write_usd": 0.229074
+      },
+      {
+        "role": "admin",
+        "factor": 5,
+        "tokens": 916295,
+        "cache_read_usd": 0.045815,
+        "cache_write_usd": 0.572684
+      },
+      {
+        "role": "admin",
+        "factor": 10,
+        "tokens": 1832590,
+        "cache_read_usd": null,
+        "cache_write_usd": null
+      }
+    ]
+  },
+  "limits": [
+    "The sample has 32 cases, 22 of them with an expected answer. The results are descriptive and support no claim of statistical significance.",
+    "DeepEval version: 4.3.7. Another version can change its prompts and the scores.",
+    "The routine judge is the model that generates the answers, so it can favor its own style. The final judge, when present, is another model.",
+    "The faithfulness of the baseline was not measured, because an extraction over the whole corpus would not be comparable.",
+    "The final judge scores only the correctness of the baseline.",
+    "The baseline has no retrieval stage, so it has no retrieval metrics."
+  ]
+}

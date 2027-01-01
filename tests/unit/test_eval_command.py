@@ -1,5 +1,6 @@
 """`rag eval`: options, order of the checks, exit codes, and resume (S1.3, S5.4, S6.1, S6.2)."""
 
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -121,6 +122,12 @@ def test_confirmed_run_completes(api: FakeAnthropic, system: str) -> None:
     assert (run.identity.system, run.identity.split) == (system, "calibration")
     assert (run.identity.case_selection, run.identity.judge) == ("all", "routine")
     assert not Path(".rag/response_cache.sqlite3").exists()
+    retrieval = {
+        (case.recall is None, case.retrieval_ms is None)
+        for case in EvaluationStore(STORE).case_results(run.run_id)
+        if case.expected_behavior == "answer"
+    }
+    assert retrieval == {(system == "baseline", system == "baseline")}
 
 
 def test_final_judge_adds_the_second_model(api: FakeAnthropic) -> None:
@@ -130,6 +137,28 @@ def test_final_judge_adds_the_second_model(api: FakeAnthropic) -> None:
     models = [body["model"] for body in api.judgements]
     assert models.count("claude-haiku-5-5") == 6
     assert models.count("claude-sonnet-5-6") == 2
+
+
+@pytest.mark.parametrize(("system", "generation_seconds"), [("rag", 30.0), ("baseline", 120.0)])
+def test_each_kind_of_call_has_its_timeout(
+    api: FakeAnthropic, monkeypatch: pytest.MonkeyPatch, system: str, generation_seconds: float
+) -> None:
+    timeouts: dict[str, set[float]] = {"generation": set(), "judge": set()}
+
+    def handle(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        generations, judgements = len(api.generations), len(api.judgements)
+        status, body = api.respond(request.url.path, request.read())
+        seconds = request.extensions["timeout"]["read"]
+        if len(api.generations) > generations:
+            timeouts["generation"].add(seconds)
+        elif len(api.judgements) > judgements:
+            timeouts["judge"].add(seconds)
+        return httpx.Response(status, json=body)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+
+    assert paid("--system", system).exit_code == 0
+    assert timeouts == {"generation": {generation_seconds}, "judge": {120.0}}
 
 
 def test_judge_none_makes_no_judge_call(api: FakeAnthropic) -> None:
@@ -244,6 +273,13 @@ def test_run_cap_stops_the_run_and_keeps_its_cases(
     run = EvaluationStore(STORE).get_run(run_id)
     assert run is not None
     assert run.status == "stopped_budget"
+    summary = json.loads(result.stdout)
+    assert (summary["run_id"], summary["status"]) == (run_id, "stopped_budget")
+    assert summary["case_count"] == len(api.generations)
+    assert summary["spent_usd"] > 0
+
+    plan = json.loads(run_eval("--resume", run_id, "--json").stdout)
+    assert plan["run_spent_usd"] == summary["spent_usd"]
     assert len(EvaluationStore(STORE).case_results(run_id)) == len(api.generations) > 0
 
 
@@ -311,3 +347,36 @@ def test_unexpected_error_does_not_show_its_message(
 
     assert (result.exit_code, "RuntimeError" in result.stderr) == (1, True)
     assert "private text" not in result.output
+
+
+def test_accepted_citation_outside_the_context_exits_1(api: FakeAnthropic) -> None:
+    api.statuses = [502]
+    first = paid("--system", "rag", "--judge", "none")
+    assert first.exit_code == 1
+    assert f"--resume {json.loads(first.stdout)['run_id']}" in first.stderr
+    run_id = json.loads(first.stdout)["run_id"]
+    store = EvaluationStore(STORE)
+    case = next(item for item in store.case_results(run_id) if item.citation_count)
+    store.save_case(run_id, dataclasses.replace(case, valid_citation_count=0), [])
+
+    result = paid("--resume", run_id)
+
+    assert result.exit_code == 1
+    summary = json.loads(result.stdout)
+    assert (summary["status"], summary["invalid_citations"]) == ("completed", case.citation_count)
+    assert "outside the supplied context" in result.stderr
+
+
+def test_final_judge_equal_to_the_routine_one_stops_before_any_request(
+    api: FakeAnthropic, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Both judges would store their scores under the same model name.
+    monkeypatch.setenv("RAG_EVALUATION__FINAL_JUDGE_MODEL", "claude-haiku-5-5")
+
+    result = paid("--system", "rag", "--judge", "final")
+
+    assert result.exit_code == 2
+    assert "evaluation.final_judge_model" in result.stderr
+    assert api.paths == []
+    assert not Path(".rag").exists()
+    assert paid("--system", "rag", "--judge", "routine").exit_code == 0

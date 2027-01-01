@@ -21,7 +21,7 @@ from tests.fakes import FakeEmbedder, FakeTokenizer
 pytestmark = pytest.mark.e2e
 
 ROOT = Path(__file__).resolve().parents[2]
-API_KEY = "sk-ant-marker-0193"
+API_KEY = "sk-ant-marker-0193"  # secret-scan: allow-fixture
 MARKERS = (
     "question-marker-1207",
     "expected-marker-3341",

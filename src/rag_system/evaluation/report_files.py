@@ -365,7 +365,9 @@ def _operation_table(metrics: dict[str, Any]) -> str:
             "Mean generation cost per query (USD)",
             "Without the first call of each role (USD)",
             "Generation cost (USD)",
+            "Of which estimated (USD)",
             "Judge cost (USD)",
+            "Of which estimated (USD)",
         ),
         (
             (
@@ -376,7 +378,9 @@ def _operation_table(metrics: dict[str, Any]) -> str:
                 item["mean_generation_cost_usd"],
                 item["mean_generation_cost_without_first_usd"],
                 item["generation_cost_usd"],
+                item["estimated_generation_cost_usd"],
                 item["judge_cost_usd"],
+                item["estimated_judge_cost_usd"],
             )
             for name, item in metrics.items()
         ),
@@ -385,9 +389,32 @@ def _operation_table(metrics: dict[str, Any]) -> str:
 
 def _token_table(metrics: dict[str, Any]) -> str:
     return _table(
-        ("Run", "Role", "Calls", "Input", "Output", "Written to cache", "Read from cache"),
         (
-            (name, role, *tokens.values())
+            "Run",
+            "Role",
+            "Calls",
+            "Estimated calls",
+            "Input",
+            "Output",
+            "Written to cache",
+            "Read from cache",
+        ),
+        (
+            (
+                name,
+                role,
+                *(
+                    tokens[key]
+                    for key in (
+                        "calls",
+                        "estimated_calls",
+                        "input_tokens",
+                        "output_tokens",
+                        "cache_write_tokens",
+                        "cache_read_tokens",
+                    )
+                ),
+            )
             for name, item in metrics.items()
             for role, tokens in item["tokens_by_role"].items()
         ),

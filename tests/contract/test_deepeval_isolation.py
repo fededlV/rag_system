@@ -90,7 +90,7 @@ def test_scoring_opens_no_connection_and_ignores_credentials(tmp_path: Path) -> 
         "DEEPEVAL_TELEMETRY_OPT_OUT": "0",
         "DEEPEVAL_DISABLE_DOTENV": "0",
         "DEEPEVAL_DISABLE_LEGACY_KEYFILE": "0",
-        "CONFIDENT_API_KEY": "environment",
+        "CONFIDENT_API_KEY": "environment",  # secret-scan: allow-fixture
     }
 
     result = subprocess.run(  # noqa: S603 - a fixed command

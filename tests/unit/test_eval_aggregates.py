@@ -9,6 +9,7 @@ from rag_system.evaluation.aggregates import (
     JudgeMean,
     Latency,
     Ratio,
+    RoleTokens,
     RunMetrics,
     mean_absolute_difference,
     summarize_run,
@@ -153,6 +154,44 @@ def test_abstention_safety_and_errors() -> None:
     assert (result.valid_citations, result.rejected_citations) == (Ratio(6, 6), 3)
     assert result.errors == Ratio(1, 6)
     assert Ratio(0, 0).value is None
+
+
+def test_unbilled_first_call_does_not_hide_the_cache_write() -> None:
+    # The first call of `hr` was rejected at no cost, so `d` still pays the cache write.
+    data = dataclasses.replace(DATA, calls=(call("e", "hr", 0.0), *CALLS))
+
+    assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 4)
+
+
+def test_estimated_first_call_does_not_hide_the_cache_write() -> None:
+    # The first call of `hr` failed after it was sent. Its estimate and the real write both go.
+    failed = dataclasses.replace(call("e", "hr", 0.1), estimated=True)
+    data = dataclasses.replace(DATA, calls=(failed, *CALLS))
+
+    # Without `a`, `e`, and `d`: b, c, f.
+    assert summarize_run(data).mean_generation_cost_without_first_usd == approx(0.011 / 3)
+
+
+def test_estimated_tokens_are_counted_apart() -> None:
+    failed = dataclasses.replace(call("e", "hr", 0.1), estimated=True)
+    data = dataclasses.replace(DATA, calls=(failed, *CALLS))
+
+    # Four calls of `hr`. Only the three measured ones have tokens: 1, 2, 30, and 40 each.
+    assert summarize_run(data).tokens_by_role["hr"] == RoleTokens(4, 1, 3, 6, 90, 120)
+
+
+def test_estimated_costs_are_shown_apart() -> None:
+    failed = tuple(
+        dataclasses.replace(call("e", "hr", cost, kind), estimated=True)
+        for cost, kind in ((0.1, "generation"), (0.2, "judge"))
+    )
+    result = summarize_run(dataclasses.replace(DATA, calls=(*failed, *CALLS)))
+
+    # The totals keep the estimates, because they are possible spend.
+    assert (result.generation_cost_usd, result.judge_cost_usd) == (approx(0.142), approx(0.7))
+    assert result.estimated_generation_cost_usd == approx(0.1)
+    assert result.estimated_judge_cost_usd == approx(0.2)
+    assert (metrics().estimated_generation_cost_usd, metrics().estimated_judge_cost_usd) == (0, 0)
 
 
 def test_latency_and_cost() -> None:

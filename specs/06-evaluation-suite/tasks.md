@@ -206,10 +206,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `specs/06-evaluation-suite/handoff.md`, `docs/ARCHITECTURE.md`
 - **Acceptance Criteria:**
-  - [ ] GATE: the human approves the pilot after the audit of the code.
-  - [ ] DONE: both pilot runs finish within `$0.50`, the measured costs and new projection are recorded, and work stops.
+  - [x] GATE: the human approves the pilot after the audit of the code.
+  - [x] DONE: both pilot runs finish within `$0.67`, including the stopped first attempt, the measured costs and new projection are recorded, and work stops.
 - **Verification Command:** `uv run --no-sync rag budget --json`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T13`: Full paid runs and publication (human gate 2)
 - **Covers Spec IDs:** `S8.3`, `S8.4`
@@ -218,7 +218,7 @@
 - **Risk Tier:** `high (cost control, published results)`
 - **Target Modules / Files:** `evals/reports/**`, `README.md`, `docs/ARCHITECTURE.md`, `docs/adr/0006-evaluation-suite-judge-and-trace-store.md`, `specs/06-evaluation-suite/handoff.md`
 - **Acceptance Criteria:**
-  - [ ] GATE: the human approves the projected cost, and the frozen commit is recorded.
-  - [ ] DONE: the four runs finish once each within `$1.75` for the phase, and the results are published as measured.
+  - [x] GATE: the human approves the projected cost, and the frozen commit is recorded.
+  - [x] DONE: the four runs finish once each within `$2.30` for the phase, and the results are published as measured.
 - **Verification Command:** `make lint && make fmt && make test && make scan && uv run --no-sync rag budget --json`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`

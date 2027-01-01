@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; paid results pending). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
+> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; [results published](#results-rag-against-the-whole-corpus-in-the-prompt)). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -51,7 +51,7 @@ uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 20
 ```
 
 - **Role flag:** `--role` (`viewer`, `sales`, `hr`, `admin`) is a local operator demonstration flag, not authentication. The Phase 7 REST API will derive roles from verified server-side credentials.
-- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`1024`).
+- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`4096`).
 - **Retrieval evaluation (`$0` LLM cost):**
 
 ```bash
@@ -151,12 +151,60 @@ uv run rag eval-report --rag <run_id> --baseline <run_id>           # Writes eva
 uv run rag stats --days 7                                           # Latency, cost, and rates of `rag ask`: $0
 ```
 
-- **Cost control:** each call has a cap (`evaluation.max_cost_per_call_usd`), each run has another one (`evaluation.max_run_cost_usd`), and the project cap of `rag ask` also applies. The cost of a call is reserved before it is sent, so an interrupted run cannot spend its cap twice. No cap can be higher than `budget.max_budget_usd`: if you lower that budget, lower the caps too, or every command rejects the configuration.
+- **Cost control:** each call has a cap (`budget.max_cost_per_query_usd` for the answers of `rag`, and `evaluation.max_cost_per_call_usd` for the baseline and the judge), each run has another one (`evaluation.max_run_cost_usd`), and the project cap of `rag ask` also applies. The cost of a call is reserved before it is sent, so an interrupted run cannot spend its cap twice. No cap can be higher than `budget.max_budget_usd`: if you lower that budget, lower the caps too, or every command rejects the configuration.
 - **Judge:** DeepEval metrics over Claude, `claude-haiku-5-5` for routine runs and `claude-sonnet-5-6` for the final ones. DeepEval is in the `eval` dependency group, which `uv sync` installs, with its telemetry disabled. A failure of the judge is reported as `scored/eligible` and never counts as a score.
 - **Store:** `.rag/eval.sqlite3` keeps runs and one trace for each `rag ask` with IDs, numbers, and static codes. It never holds questions, answers, passages, or document names. Set `evaluation.trace_enabled` to `false` to store no traces.
 - **Exit codes of `rag eval-report`:** `1` if a blocking threshold fails (an unauthorized chunk, or a citation outside the context), and `2` if the runs cannot be compared.
 
-No paid evaluation has been published yet. Its results will be in `evals/reports/`.
+| Key | Default | Environment Override |
+| :--- | :--- | :--- |
+| `evaluation.store_path` | `.rag/eval.sqlite3` | `RAG_EVALUATION__STORE_PATH` |
+| `evaluation.trace_enabled` | `true` | `RAG_EVALUATION__TRACE_ENABLED` |
+| `evaluation.reports_dir` | `evals/reports` | `RAG_EVALUATION__REPORTS_DIR` |
+| `evaluation.final_subset` | `evals/final_subset.json` | `RAG_EVALUATION__FINAL_SUBSET` |
+| `evaluation.routine_judge_model` | `claude-haiku-5-5` | `RAG_EVALUATION__ROUTINE_JUDGE_MODEL` |
+| `evaluation.final_judge_model` | `claude-sonnet-5-6` | `RAG_EVALUATION__FINAL_JUDGE_MODEL` |
+| `evaluation.judge_effort` | `low` | `RAG_EVALUATION__JUDGE_EFFORT` |
+| `evaluation.judge_max_output_tokens` | `4096` | `RAG_EVALUATION__JUDGE_MAX_OUTPUT_TOKENS` |
+| `evaluation.timeout_seconds` | `120` | `RAG_EVALUATION__TIMEOUT_SECONDS` |
+| `evaluation.max_cost_per_call_usd` | `0.15` | `RAG_EVALUATION__MAX_COST_PER_CALL_USD` |
+| `evaluation.max_run_cost_usd` | `1.00` | `RAG_EVALUATION__MAX_RUN_COST_USD` |
+
+### Results: RAG against the whole corpus in the prompt
+
+**On this corpus, which fits in the context of the model, the baseline without retrieval answers better, and RAG costs much less.** Measured on 2026-12-31 over the `report` split, with `claude-haiku-5-5` for the answers of both systems. The full report is [`evals/reports/rag-20261231T224013Z-175e32.md`](evals/reports/rag-20261231T224013Z-175e32.md).
+
+| Metric | RAG | Baseline | Better |
+| :--- | ---: | ---: | :--- |
+| Answer correctness, 22 cases, Haiku judge | 0.718 | 0.941 | baseline |
+| Answer correctness of the answered cases only, Haiku judge | 0.878 (18) | 0.941 (22) | baseline |
+| Answer correctness, 15 cases, Sonnet judge | 0.827 | 0.960 | baseline |
+| Answer correctness, the same 15 cases, Haiku judge | 0.800 | 0.907 | baseline |
+| The same 15 cases, answered only, Sonnet judge | 0.886 (14) | 0.960 (15) | baseline |
+| The same 15 cases, answered only, Haiku judge | 0.857 (14) | 0.907 (15) | baseline |
+| False abstentions | 4 of 22 | 0 of 22 | baseline |
+| Answer relevancy, 22 cases, Haiku judge | 0.970 (18) | 0.936 (22) | RAG |
+| Answer relevancy, the same 15 cases, Haiku judge | 0.924 (14) | 0.958 (15) | baseline |
+| Correct abstentions | 10 of 10 | 10 of 10 | tie |
+| Generation errors | 0 of 32 | 0 of 32 | tie |
+| Mean generation cost for each query | `$0.00045` | `$0.01088` | RAG |
+| The same, without the first call of each role, which writes the cache | `$0.00038` | `$0.00472` | RAG |
+| Total latency, p50 / p95 | 3.2 s / 5.8 s | 3.5 s / 6.4 s | RAG |
+
+- **Safety:** both blocking thresholds pass. No system received an unauthorized chunk or document, and every citation points to the supplied context.
+- **Retrieval is not the main cause of the lower correctness:** `Recall@5` is 1.0 in the main run. RAG loses on 4 false abstentions, on the temporal questions, and on one question that needs several documents. In 2 of those abstentions the evidence gate stopped the question before any generation call.
+- **Missed goal:** the faithfulness of RAG is 0.817 with the routine judge, below the goal of 0.85. The final judge gives 0.884 on the 14 answered cases of its 15, but it does not decide.
+- **Growth:** at 10 times the current size, the documents of `sales` and `admin` no longer fit in the context of 1,000,000 tokens. This is a projection, not a measurement.
+
+Limits of these numbers:
+
+- Neither system is better in relevancy: the order is reversed between the 22 cases and the 15 cases.
+- The cost of the baseline includes a resume, which repeated 2 cases after the cache had expired and wrote 2 prefixes again. Without those 2 repeated generations, its mean cost is `$0.0105`; without any cache write, it is `$0.0045`. RAG, at `$0.00045`, still costs about 10 times less than that.
+- The sample is small: 32 cases, 22 of them with an expected answer. The results are descriptive and support no claim of statistical significance.
+- The routine judge is the model that writes the answers, so it can favor its own style. The faithfulness of the baseline was not measured.
+- The latency and cost of RAG include the questions that the evidence gate stops without a generation call. For generated answers only, the p50 of generation is 3.7 s for RAG and 3.5 s for the baseline.
+- Answers change between runs: 3 of the 15 cases in both RAG runs were answered in one and abstained in the other.
+- Retrieval is not fully deterministic: when two chunks tie in the last position of RRF, either one can enter the context. This happens in 1 of the 22 questions, and lowers `Recall@5` to 0.967 in the run of the final judge.
 
 ## Development
 
