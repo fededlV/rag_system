@@ -6,11 +6,14 @@ import multiprocessing
 import os
 import re
 import stat
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from rag_system.domain.errors import ApiKeyStoreError
 from rag_system.domain.models import Role
 from rag_system.security.api_keys import ApiKeyStore
 
@@ -21,6 +24,48 @@ FIELDS = {"key_id", "client", "role", "sha256", "created_at", "revoked_at"}
 @pytest.fixture
 def keys(tmp_path: Path) -> ApiKeyStore:
     return ApiKeyStore(tmp_path / "state/api_keys.json")
+
+
+def entry(**changes: object) -> dict[str, object]:
+    return {
+        "key_id": "0123abcd",
+        "client": "web",
+        "role": "viewer",
+        "sha256": "a" * 64,
+        "created_at": "2027-01-01T00:00:00Z",
+        "revoked_at": None,
+        **changes,
+    }
+
+
+def without(field: str) -> dict[str, object]:
+    return {name: value for name, value in entry().items() if name != field}
+
+
+def write_keys(path: Path, content: str | bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode())
+    path.chmod(mode)
+
+
+DAMAGED: dict[str, str | bytes] = {
+    "empty": "",
+    "not-json": "{",
+    "not-utf8": b'[{"client": "\xff"}]',
+    "not-a-list": json.dumps({"keys": []}),
+    "not-an-object": "[1]",
+    "too-deep": "[" * 100_000,
+    "unknown-role": json.dumps([entry(role="root")]),
+    "role-not-text": json.dumps([entry(role=1)]),
+    "duplicate-id": json.dumps([entry(), entry(client="other", sha256="b" * 64)]),
+    "extra-field": json.dumps([entry(note="x")]),
+    "bad-id": json.dumps([entry(key_id="0123ABCD")]),
+    "bad-client": json.dumps([entry(client="Web App")]),
+    "bad-digest": json.dumps([entry(sha256="a" * 63)]),
+    "naive-date": json.dumps([entry(created_at="2027-01-01T00:00:00")]),
+    "bad-revocation": json.dumps([entry(revoked_at="yes")]),
+    **{f"no-{field}": json.dumps([without(field)]) for field in sorted(FIELDS)},
+}
 
 
 def test_create_returns_the_key_and_stores_only_its_digest(keys: ApiKeyStore) -> None:
@@ -143,3 +188,84 @@ def test_concurrent_processes_lose_no_entry(keys: ApiKeyStore) -> None:
         worker.join(60)
     assert [worker.exitcode for worker in workers] == [0, 0, 0]
     assert len({key.client for key in keys.load()}) == 30
+
+
+OPERATIONS: dict[str, Callable[[ApiKeyStore], Any]] = {
+    "load": lambda store: store.load(),
+    "create": lambda store: store.create("new", Role.VIEWER),
+    "revoke": lambda store: store.revoke("0123abcd"),
+}
+
+
+@pytest.mark.parametrize("operation", OPERATIONS.values(), ids=OPERATIONS)
+@pytest.mark.parametrize("content", DAMAGED.values(), ids=DAMAGED)
+def test_a_damaged_file_is_rejected_and_never_rewritten(
+    keys: ApiKeyStore, content: str | bytes, operation: Callable[[ApiKeyStore], Any]
+) -> None:
+    write_keys(keys.path, content)
+    before = keys.path.read_bytes()
+    with pytest.raises(ApiKeyStoreError) as caught:
+        operation(keys)
+    assert keys.path.read_bytes() == before
+    assert "a" * 63 not in str(caught.value)
+    # A chained validation error would quote the file in a traceback.
+    assert caught.value.__context__ is None or caught.value.__suppress_context__
+
+
+@pytest.mark.parametrize("operation", OPERATIONS.values(), ids=OPERATIONS)
+@pytest.mark.parametrize("bit", [0o040, 0o020, 0o010, 0o004, 0o002, 0o001])
+def test_any_permission_for_others_is_rejected(
+    keys: ApiKeyStore, bit: int, operation: Callable[[ApiKeyStore], Any]
+) -> None:
+    write_keys(keys.path, json.dumps([entry()]), 0o600 | bit)
+    with pytest.raises(ApiKeyStoreError, match="0600"):
+        operation(keys)
+    assert stat.S_IMODE(keys.path.stat().st_mode) == 0o600 | bit
+    assert json.loads(keys.path.read_bytes()) == [entry()]
+
+
+@pytest.mark.parametrize("operation", OPERATIONS.values(), ids=OPERATIONS)
+@pytest.mark.parametrize("make", [Path.mkdir, os.mkfifo], ids=["directory", "fifo"])
+def test_a_path_that_is_not_a_regular_file_is_rejected(
+    keys: ApiKeyStore, make: Callable[..., None], operation: Callable[[ApiKeyStore], Any]
+) -> None:
+    keys.path.parent.mkdir()
+    make(keys.path, mode=0o600)
+    with pytest.raises(ApiKeyStoreError, match="regular file"):
+        operation(keys)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
+@pytest.mark.parametrize("operation", OPERATIONS.values(), ids=OPERATIONS)
+def test_an_unreadable_file_is_rejected(
+    keys: ApiKeyStore, operation: Callable[[ApiKeyStore], Any]
+) -> None:
+    write_keys(keys.path, json.dumps([entry()]), 0o000)
+    with pytest.raises(ApiKeyStoreError, match="PermissionError"):
+        operation(keys)
+
+
+def test_a_failed_replacement_keeps_the_stored_keys(
+    keys: ApiKeyStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys.create("web", Role.VIEWER)
+    before = keys.path.read_bytes()
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("rag_system.security.api_keys.os.replace", fail)
+    with pytest.raises(ApiKeyStoreError, match="OSError"):
+        keys.create("other", Role.VIEWER)
+    assert keys.path.read_bytes() == before
+    assert {path.name for path in keys.path.parent.iterdir()} == {
+        "api_keys.json",
+        "api_keys.json.lock",
+    }
+
+
+def test_a_directory_that_cannot_be_created_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    store = ApiKeyStore(tmp_path / "file/api_keys.json")
+    with pytest.raises(ApiKeyStoreError):
+        store.create("web", Role.VIEWER)
