@@ -21,6 +21,7 @@ from rag_system.domain.errors import (
     EvaluationStoreError,
     GenerationError,
     GuardrailError,
+    InvalidQuestionError,
     RateLimitError,
     VectorStoreError,
 )
@@ -80,6 +81,7 @@ _RETRYABLE: frozenset[ProblemCode] = frozenset({"rate_limited", "circuit_open", 
 # The handler of the closest class wins, so `CircuitOpenError` is not a `GenerationError` here.
 _DOMAIN_ERRORS: Mapping[type[Exception], ProblemCode] = {
     GuardrailError: "query_blocked",
+    InvalidQuestionError: "invalid_request",
     RateLimitError: "rate_limited",
     CircuitOpenError: "circuit_open",
     GenerationError: "generation_failed",
@@ -200,7 +202,9 @@ async def _handle_domain_error(request: Request, error: Exception) -> JSONRespon
     if PROBLEMS[code] >= 500:
         log_failure(error)
     retry_after = getattr(error, "retry_after", None)
-    return problem_response(code, _request_id(request), retry_after=retry_after)
+    # Only an invalid question is an `invalid_request`, and only that code shows the errors.
+    errors = [_describe(("body", "question"), "invalid_question")]
+    return problem_response(code, _request_id(request), errors=errors, retry_after=retry_after)
 
 
 def _safe_location(item: Mapping[str, Any]) -> Location:

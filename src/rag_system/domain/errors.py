@@ -39,6 +39,10 @@ class RerankerError(Exception):
 class CircuitOpenError(GenerationError):
     """The circuit breaker is open and rejected the external call fast."""
 
+    def __init__(self, message: str = "", *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 class GuardrailError(Exception):
     """A user query violated input sanitization, length, or prompt-injection guardrails."""

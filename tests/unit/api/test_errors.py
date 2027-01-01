@@ -20,6 +20,7 @@ from rag_system.domain.errors import (
     EvaluationStoreError,
     GenerationError,
     GuardrailError,
+    InvalidQuestionError,
     RateLimitError,
     VectorStoreError,
 )
@@ -139,6 +140,7 @@ def test_an_api_error_is_a_problem(app: FastAPI, client: TestClient, code: str) 
     ("error", "code"),
     [
         (GuardrailError(MARKER), "query_blocked"),
+        (InvalidQuestionError(MARKER), "invalid_request"),
         (RateLimitError(MARKER, retry_after=2.1), "rate_limited"),
         (CircuitOpenError(MARKER), "circuit_open"),
         (GenerationError(MARKER, status_code=400), "generation_failed"),
@@ -169,11 +171,24 @@ def test_an_exception_is_a_problem_without_its_message(
         assert failure["exceptions"][0]["type"] == type(error).__name__
 
 
+def test_an_invalid_question_has_a_static_reason(app: FastAPI, client: TestClient) -> None:
+    raising(app, InvalidQuestionError(MARKER))
+
+    problem = check(client.get("/test/fail"), "invalid_request")
+
+    assert problem["errors"] == [{"location": ["body", "question"], "reason": "invalid_question"}]
+
+
+@pytest.mark.parametrize("error_class", [RateLimitError, CircuitOpenError])
 @pytest.mark.parametrize(("seconds", "header"), [(2.1, "3"), (2.0, "2"), (0.0, "1"), (None, "1")])
 def test_retry_after_is_rounded_up(
-    app: FastAPI, client: TestClient, seconds: float | None, header: str
+    app: FastAPI,
+    client: TestClient,
+    error_class: type[RateLimitError | CircuitOpenError],
+    seconds: float | None,
+    header: str,
 ) -> None:
-    raising(app, RateLimitError("wait", retry_after=seconds))
+    raising(app, error_class("wait", retry_after=seconds))
 
     assert client.get("/test/fail").headers["retry-after"] == header
 

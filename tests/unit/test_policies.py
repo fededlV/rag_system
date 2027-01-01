@@ -178,6 +178,29 @@ def test_circuit_breaker_ignores_stale_generation_results() -> None:
     assert _state(cb) == "closed"
 
 
+def test_rejected_request_has_the_remaining_recovery_time() -> None:
+    now = [0.0]
+    cb = CircuitBreaker(
+        component="anthropic",
+        failure_threshold=1,
+        recovery_timeout_seconds=30.0,
+        clock=lambda: now[0],
+    )
+    cb.record_failure(cb.allow_request())
+
+    now[0] += 12.5
+    with pytest.raises(CircuitOpenError) as rejected:
+        cb.allow_request()
+    assert rejected.value.retry_after == pytest.approx(17.5)
+
+    # The recovery time is over, and only the probe decides.
+    now[0] += 17.5
+    cb.allow_request()
+    with pytest.raises(CircuitOpenError) as probing:
+        cb.allow_request()
+    assert probing.value.retry_after == 0.0
+
+
 def test_policies_validate_arguments() -> None:
     with pytest.raises(ValueError, match="max_attempts"):
         RetryPolicy(max_attempts=0, base_delay_seconds=0.5, max_delay_seconds=1.0, jitter_ratio=0.0)

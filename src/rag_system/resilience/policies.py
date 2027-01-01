@@ -116,14 +116,16 @@ class CircuitBreaker:
             if self._state == "open":
                 now = self._clock()
                 assert self._opened_at is not None
-                if now - self._opened_at < self._recovery_timeout_seconds:
+                elapsed = now - self._opened_at
+                if elapsed < self._recovery_timeout_seconds:
                     _LOGGER.warning(
                         "resilience.circuit_rejected",
                         component=self._component,
                         circuit_state="open",
                     )
                     raise CircuitOpenError(
-                        f"{self._component} circuit breaker is open; try again later"
+                        f"{self._component} circuit breaker is open; try again later",
+                        retry_after=self._recovery_timeout_seconds - elapsed,
                     )
                 self._state = "half_open"
                 self._generation += 1
@@ -138,7 +140,8 @@ class CircuitBreaker:
                     circuit_state="half_open",
                 )
                 raise CircuitOpenError(
-                    f"{self._component} circuit breaker is half-open and probe is in flight"
+                    f"{self._component} circuit breaker is half-open and probe is in flight",
+                    retry_after=0.0,
                 )
             self._half_open_in_flight += 1
             return self._generation
