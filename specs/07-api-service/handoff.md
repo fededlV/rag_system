@@ -56,6 +56,10 @@
 | T2 | claude | opus | 7ff9579c-037d-4473-b1ce-5231a724893e | api-budget | 2027-01-01 |
 | T3 | claude | opus | 84e9c793-e0ee-48d1-b6a9-c7d5ccee0c01 | api-budget | 2027-01-01 |
 | T11 | claude | opus | 95610489-8e7b-497d-b736-3e79f3e6059f | api-keys | 2027-01-01 |
+| T4 | claude | opus | a833fa74-59f5-484e-bd31-8f01a2b827e3 | api-pipeline | 2027-01-01 |
+| T7 | claude | opus | 8f78391d-0007-478d-a063-8039bfcec353 | api-shell | 2027-01-01 |
+| T8 | claude | opus | d704b1b2-92ed-4887-b51a-a906a3e1c52c | api-shell | 2027-01-01 |
+| T5 | claude | opus | 0b2db9e3-f696-4f0f-a377-c67eae716b85 | api-pipeline | 2027-01-01 |
 
 ---
 
@@ -74,6 +78,10 @@
 | T2 | builder/tdd-slice@v2 | opus | - | - | - |
 | T3 | builder/tdd-slice@v2 | opus | - | - | - |
 | T11 | builder/tdd-slice@v2 | opus | - | - | - |
+| T4 | builder/tdd-slice@v2 | opus | - | - | - |
+| T7 | builder/tdd-slice@v2 | opus | - | - | - |
+| T8 | builder/tdd-slice@v2 | opus | - | - | - |
+| T5 | builder/tdd-slice@v2 | opus | - | - | - |
 
 ---
 
