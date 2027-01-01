@@ -51,6 +51,7 @@
 | challenge-r4 | claude | sonnet | 0e0ac47b-1bb5-4bd2-8e11-1b29fc82b41e | - | 2027-01-01 |
 | challenge-r5 | claude | sonnet | 7314bb6b-9f29-4bf3-b1e4-f5cf47267712 | - | 2027-01-01 |
 | challenge-r6 | claude | sonnet | d916d219-b899-4a84-bfd1-5e06f6bf7ae7 | - | 2027-01-01 |
+| T1 | claude | opus | 690e07da-afe7-4a5a-ba65-39bf2ab6c507 | api-t1 | 2027-01-01 |
 
 ---
 
@@ -64,6 +65,7 @@
 | challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r6 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| T1 | builder/tdd-slice@v2 | opus | - | - | - |
 
 ---
 
