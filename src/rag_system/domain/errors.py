@@ -44,6 +44,10 @@ class GuardrailError(Exception):
     """A user query violated input sanitization, length, or prompt-injection guardrails."""
 
 
+class InvalidQuestionError(GuardrailError):
+    """The question is blank, too long, or not valid text. It is not a blocked injection."""
+
+
 class RateLimitError(Exception):
     """The rate limiter rejected a request; wait before retrying."""
 
