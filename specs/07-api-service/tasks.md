@@ -26,10 +26,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/resilience/reservations.py`, `src/rag_system/resilience/cost_guard.py`, `tests/unit/test_reservations.py`, `tests/unit/test_cost_guard.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for threads, two processes, the exact limit, the file mode, a corrupt or locked file, and a read that must not create the file.
-  - [ ] GREEN: they pass, and the ledger format does not change.
+  - [x] RED: tests fail for threads, two processes, the exact limit, the file mode, a corrupt or locked file, and a read that must not create the file.
+  - [x] GREEN: they pass, and the ledger format does not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Reservations in the transport
 - **Covers Spec IDs:** `S5.1`, `S5.2`
@@ -38,10 +38,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/generation/anthropic_transport.py`, `tests/unit/test_anthropic_transport.py`, `tests/unit/test_run_budget.py`
 - **Acceptance Criteria:**
-  - [ ] RED: the scenario of `A2` exceeds the cap; tests fail for billed, possibly billed, not billed, retried, and interrupted calls, for a lock timeout at settlement, and for a failed removal of an unbilled reservation.
-  - [ ] GREEN: they pass, and the existing assertions of the client and transport tests do not change.
+  - [x] RED: the scenario of `A2` exceeds the cap; tests fail for billed, possibly billed, not billed, retried, and interrupted calls, for a lock timeout at settlement, and for a failed removal of an unbilled reservation.
+  - [x] GREEN: they pass, and the existing assertions of the client and transport tests do not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Visible and releasable reservations
 - **Covers Spec IDs:** `S5.4`
