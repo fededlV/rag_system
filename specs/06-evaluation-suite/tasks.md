@@ -98,10 +98,10 @@
 - **Risk Tier:** `high (RBAC, untrusted content, cost control)`
 - **Target Modules / Files:** `src/rag_system/evaluation/baseline.py`, `src/rag_system/generation/service.py`, `src/rag_system/generation/prompts.py`, `tests/unit/test_baseline.py`, `tests/contract/test_baseline_corpus.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the exact document set of each role, the identical prefix, the single cache mark, the reference date, and rejected citations.
-  - [ ] GREEN: they pass, and the existing service tests pass with unchanged assertions.
+  - [x] RED: tests fail for the exact document set of each role, the identical prefix, the single cache mark, the reference date, and rejected citations.
+  - [x] GREEN: they pass, and the existing service tests pass with unchanged assertions.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7a`: Judge adapter, schemas, and DeepEval isolation
 - **Covers Spec IDs:** `S1.1`, `S1.2`, `S4.1`, `S1.5`
@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (cost control, untrusted content, telemetry)`
 - **Target Modules / Files:** `src/rag_system/evaluation/judge.py`, `src/rag_system/evaluation/judge_schema.py`, `tests/unit/test_judge.py`, `tests/unit/test_judge_schema.py`, `tests/contract/test_deepeval_isolation.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the request body, each schema and removed keyword, the lazy import, and any connection attempt.
-  - [ ] GREEN: they pass with a fake transport.
+  - [x] RED: tests fail for the request body, each schema and removed keyword, the lazy import, and any connection attempt.
+  - [x] GREEN: they pass with a fake transport.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7b`: Metrics and judge failures
 - **Covers Spec IDs:** `S4.2`, `S4.3`, `S4.4`, `S4.5`
@@ -122,10 +122,10 @@
 - **Risk Tier:** `high (cost control, untrusted content, telemetry)`
 - **Target Modules / Files:** `src/rag_system/evaluation/generation_metrics.py`, `tests/unit/test_generation_metrics.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the 6, 3, and 1 calls, unsupported claims, abstentions, each judge failure, and empty lists.
-  - [ ] GREEN: they pass with a fake transport, and the module gets the DeepEval classes only from `judge.py`.
+  - [x] RED: tests fail for the 6, 3, and 1 calls, unsupported claims, abstentions, each judge failure, and empty lists.
+  - [x] GREEN: they pass with a fake transport, and the module gets the DeepEval classes only from `judge.py`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8a`: Case selections and permission guard
 - **Covers Spec IDs:** `S6.1`, `S6.2`

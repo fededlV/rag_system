@@ -12,7 +12,11 @@ import httpx
 
 from rag_system.domain.errors import GenerationError
 from rag_system.domain.models import Chunk, GenerationResponse, RawCitation
-from rag_system.generation.anthropic_transport import AnthropicTransport, CallReservations
+from rag_system.generation.anthropic_transport import (
+    AnthropicTransport,
+    CallReservations,
+    MessagesResponse,
+)
 from rag_system.generation.prompts import (
     DEFAULT_PROMPT_VERSION,
     build_system_prompt,
@@ -89,16 +93,21 @@ class AnthropicClient:
             ],
         }
         response = self._messages.send(body)
-        stop_reason, text, raw_citations = _parse_response_body(response.payload)
-        return GenerationResponse(
-            text=text,
-            raw_citations=raw_citations,
-            usage=response.usage,
-            stop_reason=stop_reason,
-            model=self._model,
-            cost_usd=response.cost_usd,
-            budget_spent_usd=response.budget_spent_usd,
-        )
+        return parse_generation(response, self._model)
+
+
+def parse_generation(response: MessagesResponse, model: str) -> GenerationResponse:
+    """Return the text and the citations of a Messages API answer."""
+    stop_reason, text, raw_citations = _parse_response_body(response.payload)
+    return GenerationResponse(
+        text=text,
+        raw_citations=raw_citations,
+        usage=response.usage,
+        stop_reason=stop_reason,
+        model=model,
+        cost_usd=response.cost_usd,
+        budget_spent_usd=response.budget_spent_usd,
+    )
 
 
 def _parse_response_body(payload: dict[str, Any]) -> tuple[str, str, tuple[RawCitation, ...]]:
