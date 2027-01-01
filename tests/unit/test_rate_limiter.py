@@ -54,3 +54,58 @@ def test_rate_limiter_validates_arguments() -> None:
         SlidingWindowRateLimiter(max_requests=0, window_seconds=10.0)
     with pytest.raises(ValueError, match="window_seconds"):
         SlidingWindowRateLimiter(max_requests=1, window_seconds=0.0)
+
+
+def test_expired_entries_are_dropped() -> None:
+    now = [0.0]
+    limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=10.0, clock=lambda: now[0])
+    limiter.check("a")
+    now[0] = 5.0
+    limiter.check("b")
+    assert limiter.tracked_keys == 2
+
+    now[0] = 10.0
+    limiter.check("c")
+
+    assert limiter.tracked_keys == 2
+
+
+def test_a_new_key_replaces_the_one_with_the_oldest_last_request() -> None:
+    now = [0.0]
+    limiter = SlidingWindowRateLimiter(
+        max_requests=2, window_seconds=100.0, max_keys=2, clock=lambda: now[0]
+    )
+    for key in ("a", "b", "a", "c"):
+        now[0] += 1.0
+        limiter.check(key)
+    assert limiter.tracked_keys == 2
+
+    # "a" was first, but its last request is newer than the one of "b", so it is still full.
+    with pytest.raises(RateLimitError):
+        limiter.check("a")
+    limiter.check("c")
+    with pytest.raises(RateLimitError):
+        limiter.check("c")
+
+
+def test_a_rejected_request_counts_as_the_last_one_but_does_not_extend_the_window() -> None:
+    now = [0.0]
+    limiter = SlidingWindowRateLimiter(
+        max_requests=1, window_seconds=10.0, max_keys=2, clock=lambda: now[0]
+    )
+    limiter.check("a")
+    limiter.check("b")
+    now[0] = 9.0
+    with pytest.raises(RateLimitError):
+        limiter.check("a")
+    limiter.check("c")  # Replaces "b".
+    with pytest.raises(RateLimitError):
+        limiter.check("a")
+
+    now[0] = 10.0
+    limiter.check("a")
+
+
+def test_the_maximum_of_keys_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="max_keys"):
+        SlidingWindowRateLimiter(max_keys=0)
