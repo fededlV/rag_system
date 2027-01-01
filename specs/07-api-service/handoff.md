@@ -1,0 +1,76 @@
+# Handoff Log: `07-api-service`
+
+- **Spec:** `specs/07-api-service/spec.md`
+- **Tasks:** `specs/07-api-service/tasks.md`
+- **Current Phase:** `Build`
+- **Author Agent:** `claude`
+- **Created:** `2027-01-01`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Approved`
+- **Completed Tasks:** `None`
+- **Pending Tasks:** `T1` to `T17`
+
+---
+
+## 2. Spec-Challenge & Review Notes
+
+- **Author evidence (2027-01-01, `$0` spent):**
+  - Budget race: 8 threads, a mock transport, and a cap of `$0.01` sent 8 calls and recorded `$0.024`.
+  - FastAPI 0.170.9 returned the rejected value of `question` in the `input` field of its default `422`.
+  - `fastapi` 0.170.9, `uvicorn` 0.58.0, and `schemathesis` 4.36.5 were resolved in a scratch copy: 11 new packages, no existing version changed, `pip-audit --strict` clean.
+- **Round 1 (Claude, 2027-01-01): `READY`** (0 Blocking, 8 Important, 3 Minor). All findings accepted and fixed in the spec and the tasks:
+  - Important: Uvicorn logs through the redacted handler and a marker test on a real process; separate errors for invalid questions; slots held until the work ends; serialized reranking; key-file failures in the commands and at startup; typed filters and run states; a test launcher for `make e2e`; task targets and dependencies.
+  - Minor: reservation edge cases and field names, unknown names in `422` answers, and values that had no definition.
+- **Round 2 (Claude, 2027-01-01): `READY`** (0 Blocking, 6 Important, 4 Minor). All findings accepted and fixed in the spec and the tasks:
+  - Important: reservation store on reads, at settlement, and in the readiness and startup checks; parallel first writes to a new trace store; `language` of cached answers; the launcher moves to `T13`; the outcome of a bind failure and the startup line.
+  - Minor: injected factories, strict `as_of_date`, response shapes, and the entries of `--release-stale`.
+- **Round 3 (Claude, 2027-01-01): `READY`** (0 Blocking, 2 Important, 4 Minor). All findings accepted and fixed: one read transaction in the ownership check of the trace store, `api/**` in the targets of `T14`, a failed removal of an unbilled reservation, traces of unexpected errors, the order of authentication and body checks, and missing target files.
+- **Round 4 (Claude, 2027-01-01): `READY`** (0 Blocking, 1 Important, 8 Minor). Fixed after the round, so the receipt does not cover these edits: the body of `/ready`, the order of the request checks, shutdown, traces of unexpected errors only in the API, and dependencies, targets, and isolation of four tasks. The last finding lists claims that the reviewer could not run; the author evidence above covers them, and `T1` repeats them.
+- **Round 5 (Claude, 2027-01-01): `READY`** (0 Blocking, 1 Important, 3 Minor). The human approved the spec together with the three fixes: a signal test on a real process (`T13`), text that cannot be encoded, and constant log values for unknown routes and methods. The fourth finding asks for no change.
+- **Round 6 (Claude, 2027-01-01): `READY`** (0 Blocking, 3 Important, 3 Minor), on the approved text. The command only accepts a `Draft`, so the author set that status for the run and then restored the approval. The spec did not change. Notes for the builders:
+  - `T2`, `T11`: a `close()` on any descriptor of a SQLite file drops the POSIX locks that the process holds on it. Create the file only when it is missing, and never open it outside SQLite while a connection of the process can be live. Test it with a transaction in one thread, an opening in another, and a second process that must not get the lock.
+  - `T2`, `T13`: the lock timeout and the shutdown grace are internal constructor parameters with the values of the spec as defaults, so that tests can shorten them. The grace must leave time to exit within the `10 s` of `S6.3`.
+  - `T4`, `T16`: a release turns a reservation into recorded spend. It does not restore the budget, and the documentation must say so.
+  - `T7`: disable the redirects of trailing slashes; such a path gets the `404` problem.
+- **Human approval (2027-01-01):** local commits are authorized; a push is not.
+- **Human instruction (2027-01-01):** Claude does the challenges, the audits, and the build. The author is also Claude, so the Tier 3 audit needs `ai-workflow review confirm` by the human.
+
+---
+
+## 3. Delegation Sessions
+
+| Task | Agent | Model | Session ID | Worktree | Updated |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | claude | sonnet | 63466fc5-5ae9-4986-a03e-dc9e6b027eda | - | 2027-01-01 |
+| challenge-r2 | claude | sonnet | f38e7604-e288-4972-96f6-c2fa6af59d6b | - | 2027-01-01 |
+| challenge-r3 | claude | sonnet | 885c1bec-6d28-4353-9545-67deeea864d0 | - | 2027-01-01 |
+| challenge-r4 | claude | sonnet | 0e0ac47b-1bb5-4bd2-8e11-1b29fc82b41e | - | 2027-01-01 |
+| challenge-r5 | claude | sonnet | 7314bb6b-9f29-4bf3-b1e4-f5cf47267712 | - | 2027-01-01 |
+| challenge-r6 | claude | sonnet | d916d219-b899-4a84-bfd1-5e06f6bf7ae7 | - | 2027-01-01 |
+
+---
+
+## 4. Prompt Versions
+
+| Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r2 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r3 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r6 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+
+---
+
+## 5. Durable Decisions & Rationale
+
+| Date | Actor | Decision | Rationale / Tradeoff | Ref |
+| :--- | :--- | :--- | :--- | :--- |
+| `2027-01-01` | `human` | API keys tied to a role, instead of users with JWT | Server-side RBAC without an identity system for users that do not exist | `ADR-0007` |
+| `2027-01-01` | `human` | Claude as reviewer and builder | Instruction of the human for this phase | - |
+| `2027-01-01` | `claude` | Durable reservations next to the ledger | The cap must hold across threads and processes | `ADR-0007` |
