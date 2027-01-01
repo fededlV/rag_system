@@ -19,6 +19,7 @@ from rag_system.resilience.policies import CircuitBreaker, RetryPolicy, parse_re
 
 _LOGGER = get_logger("rag_system.generation.anthropic_transport")
 _INPUT_ESTIMATE_ALLOWANCE = 512
+_COUNTED_FIELDS = ("model", "system", "messages")
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 503, 529})
 _RETRY_AFTER_STATUS_CODES = frozenset({429, 503})
 _RETRYABLE_PRE_SEND_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
@@ -67,17 +68,32 @@ class AnthropicTransport:
         self._rng = rng
         self._transport = transport
 
-    def send(self, body: Mapping[str, Any]) -> MessagesResponse:
-        """Send `body`, which must hold `model` and `max_tokens`, and record its cost."""
+    def send(
+        self,
+        body: Mapping[str, Any],
+        *,
+        estimated_input_tokens: int | None = None,
+        estimated_cache_write_tokens: int = 0,
+        max_cost_per_call_usd: float | None = None,
+    ) -> MessagesResponse:
+        """Send `body`, which must hold `model` and `max_tokens`, and record its cost.
+
+        `estimated_input_tokens` excludes the cache writes. Without it, the estimate is one
+        token for each byte of the request.
+        """
         model: str = body["model"]
         max_output_tokens: int = body["max_tokens"]
         body_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        estimated_input = len(body_bytes) + _INPUT_ESTIMATE_ALLOWANCE
-        headers = {
-            "x-api-key": self._api_key,
-            "anthropic-version": self._api_version,
-            "content-type": "application/json",
-        }
+        estimate = TokenUsage(
+            input_tokens=(
+                len(body_bytes) + _INPUT_ESTIMATE_ALLOWANCE
+                if estimated_input_tokens is None
+                else estimated_input_tokens
+            ),
+            output_tokens=max_output_tokens,
+            cache_creation_input_tokens=estimated_cache_write_tokens,
+        )
+        headers = self._headers()
         max_attempts = self._retry_policy.max_attempts if self._retry_policy is not None else 1
 
         for attempt in range(1, max_attempts + 1):
@@ -87,7 +103,13 @@ class AnthropicTransport:
             )
             outcome: Literal["success", "failure", "release"] = "release"
             try:
-                self._cost_guard.check_budget(model, estimated_input, max_output_tokens)
+                self._cost_guard.check_budget(
+                    model,
+                    estimate.input_tokens,
+                    max_output_tokens,
+                    estimated_cache_write_tokens=estimated_cache_write_tokens,
+                    max_cost_per_call_usd=max_cost_per_call_usd,
+                )
                 try:
                     with httpx.Client(
                         timeout=self._timeout_seconds,
@@ -118,11 +140,11 @@ class AnthropicTransport:
                     ) from None
                 except KeyboardInterrupt:
                     outcome = "release"
-                    self._record_estimated(model, estimated_input, max_output_tokens)
+                    self._cost_guard.record_usage(model, estimate, estimated=True)
                     raise
                 except BaseException as error:
                     outcome = "failure"
-                    self._record_estimated(model, estimated_input, max_output_tokens)
+                    self._cost_guard.record_usage(model, estimate, estimated=True)
                     raise GenerationError(
                         f"Anthropic request interrupted ({type(error).__name__})"
                     ) from None
@@ -147,25 +169,31 @@ class AnthropicTransport:
                                 duration_ms=retry_delay * 1000.0,
                             )
                         else:
-                            raise GenerationError(f"Anthropic API returned HTTP {status}")
+                            raise GenerationError(
+                                f"Anthropic API returned HTTP {status}", status_code=status
+                            )
                     elif 500 <= status <= 599:
                         outcome = "failure"
-                        self._record_estimated(model, estimated_input, max_output_tokens)
-                        raise GenerationError(f"Anthropic API returned HTTP {status}")
+                        self._cost_guard.record_usage(model, estimate, estimated=True)
+                        raise GenerationError(
+                            f"Anthropic API returned HTTP {status}", status_code=status
+                        )
                     elif status != httpx.codes.OK:
                         outcome = "release"
-                        raise GenerationError(f"Anthropic API returned HTTP {status}")
+                        raise GenerationError(
+                            f"Anthropic API returned HTTP {status}", status_code=status
+                        )
                     else:
                         try:
                             payload = response.json()
                             usage = _parse_usage(payload)
                         except KeyboardInterrupt:
                             outcome = "release"
-                            self._record_estimated(model, estimated_input, max_output_tokens)
+                            self._cost_guard.record_usage(model, estimate, estimated=True)
                             raise
                         except BaseException:
                             outcome = "failure"
-                            self._record_estimated(model, estimated_input, max_output_tokens)
+                            self._cost_guard.record_usage(model, estimate, estimated=True)
                             raise GenerationError(
                                 "Anthropic API returned malformed usage payload"
                             ) from None
@@ -194,9 +222,43 @@ class AnthropicTransport:
 
         raise GenerationError("Anthropic request exhausted retry attempts")
 
-    def _record_estimated(self, model: str, input_tokens: int, output_tokens: int) -> None:
-        usage = TokenUsage(input_tokens=input_tokens, output_tokens=output_tokens)
-        self._cost_guard.record_usage(model, usage, estimated=True)
+    def count_tokens(self, body: Mapping[str, Any]) -> int:
+        """Return the input tokens of `body` from the free counting endpoint, or fail."""
+        prompt = {key: body[key] for key in _COUNTED_FIELDS if key in body}
+        try:
+            with httpx.Client(
+                timeout=self._timeout_seconds,
+                trust_env=False,
+                follow_redirects=False,
+                transport=self._transport,
+            ) as client:
+                response = client.post(
+                    f"{self._endpoint}/count_tokens",
+                    content=json.dumps(prompt, ensure_ascii=False).encode("utf-8"),
+                    headers=self._headers(),
+                )
+        except httpx.HTTPError as error:
+            raise GenerationError(f"token count failed ({type(error).__name__})") from None
+        if response.status_code != httpx.codes.OK:
+            raise GenerationError(
+                f"token count failed (HTTP {response.status_code})",
+                status_code=response.status_code,
+            )
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        tokens = payload.get("input_tokens") if isinstance(payload, dict) else None
+        if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
+            raise GenerationError("token count failed (malformed answer)")
+        return tokens
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "x-api-key": self._api_key,
+            "anthropic-version": self._api_version,
+            "content-type": "application/json",
+        }
 
 
 def _parse_non_negative_int(value: object, *, allow_none: bool = False) -> int:
