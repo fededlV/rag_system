@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import tempfile
 from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
@@ -22,10 +23,6 @@ from rag_system.domain.models import TokenUsage
 SCHEMA_VERSION = 1
 # "RAGE". A version number is common, so it does not identify the files of this project.
 APPLICATION_ID = 0x52414745
-# The header of a SQLite file, and the places of both numbers in it.
-_HEADER_BYTES = 100
-_VERSION_FIELD = slice(60, 64)
-_APPLICATION_FIELD = slice(68, 72)
 
 type CallKind = Literal["generation", "judge"]
 type ScoreSource = Literal["judge", "deterministic"]
@@ -444,21 +441,48 @@ class EvaluationStore:
     def _write(self) -> Iterator[sqlite3.Connection]:
         """Open one transaction, creating the database if the file is missing or empty."""
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            os.close(os.open(self._path, os.O_CREAT | os.O_RDWR, 0o600))
+            self._create_file()
             empty = self._check_owner()
             self._path.chmod(0o600)
             with closing(sqlite3.connect(self._path)) as connection:
                 connection.execute("PRAGMA foreign_keys = ON")
                 if empty:
-                    connection.executescript(
-                        f"BEGIN; {_SCHEMA} PRAGMA application_id = {APPLICATION_ID};"
-                        f" PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-                    )
+                    self._create_schema(connection)
                 with connection:
                     yield connection
         except (sqlite3.Error, OSError) as error:
             raise self._failure(error) from None
+
+    def _create_file(self) -> None:
+        """Create a missing file with its final mode, without opening it at its path.
+
+        Closing any descriptor of a SQLite file drops the locks that this process holds on it,
+        so only SQLite may open the file once another thread can see it.
+        """
+        if self._path.exists():
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        target = os.path.realpath(self._path)
+        descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(target))
+        os.close(descriptor)
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            pass  # Another writer created it first.
+        finally:
+            os.unlink(temporary)
+
+    def _create_schema(self, connection: sqlite3.Connection) -> None:
+        """Create the schema, unless another writer did it after the first check."""
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if not self._is_empty(connection):
+                return
+            # `executescript` would commit the transaction first.
+            for statement in _SCHEMA.split(";"):
+                connection.execute(statement)
+            connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @contextmanager
     def _read(self) -> Iterator[sqlite3.Connection]:
@@ -474,9 +498,13 @@ class EvaluationStore:
         """Return whether the database is empty, or fail if it belongs to something else."""
         self._recover()
         with closing(self._open_read_only()) as connection:
-            application = connection.execute("PRAGMA application_id").fetchone()[0]
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            objects = _schema_of(connection)
+            # One transaction, so that a schema committed in the middle is seen whole or not at all.
+            connection.execute("BEGIN")
+            return self._is_empty(connection)
+
+    def _is_empty(self, connection: sqlite3.Connection) -> bool:
+        application, version = _identifiers_of(connection)
+        objects = _schema_of(connection)
         if application == 0 and version == 0 and not objects:
             return True
         # The first stores have no application ID. `prepare` adds it if the schema is exact.
@@ -490,27 +518,32 @@ class EvaluationStore:
     def _recover(self) -> None:
         """Roll back the transaction of a killed process, which needs a writable connection.
 
-        The header is read as bytes, so that the file of another program is never changed.
+        Both numbers are read first without locks or recovery, so that the file of another
+        program is never changed. SQLite does it, because of the locks (see `_create_file`).
         """
         if not self._path.with_name(f"{self._path.name}-journal").exists():
             return
-        with self._path.open("rb") as file:
-            header = file.read(_HEADER_BYTES)
-        if (
-            header.startswith(b"SQLite format 3\x00")
-            and int.from_bytes(header[_APPLICATION_FIELD], "big") == APPLICATION_ID
-            and int.from_bytes(header[_VERSION_FIELD], "big") == SCHEMA_VERSION
-        ):
+        with closing(self._open_read_only("&immutable=1")) as connection:
+            # Accepts a file that is shorter than its header says, after an interrupted commit.
+            connection.execute("PRAGMA writable_schema = ON")
+            owned = _identifiers_of(connection) == (APPLICATION_ID, SCHEMA_VERSION)
+        if owned:
             with closing(sqlite3.connect(self._path)) as connection:
                 connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
 
-    def _open_read_only(self) -> sqlite3.Connection:
-        return sqlite3.connect(f"{self._path.resolve().as_uri()}?mode=ro", uri=True)
+    def _open_read_only(self, options: str = "") -> sqlite3.Connection:
+        return sqlite3.connect(f"{self._path.resolve().as_uri()}?mode=ro{options}", uri=True)
 
     def _failure(self, error: Exception) -> EvaluationStoreError:
         return EvaluationStoreError(
             f"{self._path}: cannot use the evaluation store ({type(error).__name__})"
         )
+
+
+def _identifiers_of(connection: sqlite3.Connection) -> tuple[int, int]:
+    application = connection.execute("PRAGMA application_id").fetchone()[0]
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    return application, version
 
 
 def _schema_of(connection: sqlite3.Connection) -> set[tuple[str, str | None]]:
