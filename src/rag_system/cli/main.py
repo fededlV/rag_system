@@ -18,6 +18,16 @@ from typing import Annotated, NoReturn, cast
 import httpx
 import typer
 
+from rag_system.application.factories import (
+    create_circuit_breaker,
+    create_retry_policy,
+    load_model_pricing,
+    read_api_key,
+)
+from rag_system.application.factories import create_cost_guard as _create_cost_guard
+from rag_system.application.factories import create_encoder as _create_encoder
+from rag_system.application.factories import create_llm_client as _create_llm_client
+from rag_system.application.factories import create_reranker as _create_reranker
 from rag_system.cli import api_key, stats
 from rag_system.cli import eval as eval_command
 from rag_system.cli.eval_systems import Clients
@@ -35,7 +45,7 @@ from rag_system.domain.errors import (
     VectorStoreError,
 )
 from rag_system.domain.models import AnswerResult, RetrievalMode, Role
-from rag_system.domain.ports import Embedder, LLMClient, Reranker, ResponseCache, Tokenizer
+from rag_system.domain.ports import Reranker, ResponseCache
 from rag_system.evaluation.abstention import SplitAbstentionReport, evaluate_abstention
 from rag_system.evaluation.comparison import ReportError, load_runs
 from rag_system.evaluation.dataset import DatasetError, load_dataset
@@ -48,7 +58,6 @@ from rag_system.evaluation.retrieval_runner import (
     evaluate_retrieval_pipeline,
 )
 from rag_system.evaluation.runner import UnauthorizedContextError
-from rag_system.generation.anthropic_client import AnthropicClient
 from rag_system.generation.anthropic_transport import AnthropicTransport, CallReservations
 from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
@@ -61,13 +70,11 @@ from rag_system.resilience.cache import (
     compute_index_state_hash,
 )
 from rag_system.resilience.cost_guard import CostGuard, ReleasedReservations
-from rag_system.resilience.policies import CircuitBreaker, RetryPolicy
-from rag_system.resilience.pricing import PricingTable, load_pricing
+from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval import dense, model_files, qdrant_store
 from rag_system.retrieval.hybrid import HybridRetriever
-from rag_system.retrieval.model_files import DEFAULT_MODEL_KEY, ModelFilesError
+from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.retrieval.qdrant_store import QdrantStore
-from rag_system.retrieval.reranker import OnnxCrossEncoderReranker
 from rag_system.security.guardrails import hash_query, validate_query
 
 REQUIRED_PYTHON = "3.12"
@@ -788,16 +795,6 @@ def show_stats(
     typer.echo((stats.format_json if json_output else stats.format_text)(result, summary))
 
 
-def _create_cost_guard(settings: Settings, pricing: PricingTable) -> CostGuard:
-    return CostGuard(
-        pricing=pricing,
-        ledger_path=settings.budget.ledger_path,
-        max_budget_usd=settings.budget.max_budget_usd,
-        max_cost_per_query_usd=settings.budget.max_cost_per_query_usd,
-        warn_threshold_ratio=settings.budget.warn_threshold_ratio,
-    )
-
-
 @app.command(name="ask")
 def ask_question(
     question: Annotated[str, typer.Argument(help="Question in Spanish or English.")],
@@ -834,18 +831,12 @@ def ask_question(
 
     # Step 3: Pricing table + configured model check.
     try:
-        pricing = load_pricing(settings.budget.pricing_file)
+        pricing = load_model_pricing(settings)
     except PricingError as error:
         _fail_invalid(f"Pricing: {error}")
-    if not pricing.has_model(settings.generation.model):
-        _fail_invalid(f"Pricing: generation.model is not defined in {settings.budget.pricing_file}")
 
     # Step 4: API key fail-fast before any model load, Qdrant call, or HTTP call.
-    api_key = (
-        settings.anthropic_api_key.get_secret_value().strip()
-        if settings.anthropic_api_key is not None
-        else ""
-    )
+    api_key = read_api_key(settings)
     if not api_key:
         _fail("ANTHROPIC_API_KEY is not set; add it to .env or the environment")
 
@@ -1054,28 +1045,6 @@ def _parse_as_of(value: str | None) -> date | None:
         _fail_invalid("invalid --as-of date; expected YYYY-MM-DD")
 
 
-def _create_llm_client(
-    *,
-    settings: Settings,
-    api_key: str,
-    cost_guard: CostGuard,
-    reservations: CallReservations | None = None,
-) -> LLMClient:
-    return AnthropicClient(
-        api_key=api_key,
-        model=settings.generation.model,
-        api_base_url=str(settings.generation.api_base_url),
-        api_version=settings.generation.api_version,
-        timeout_seconds=settings.generation.timeout_seconds,
-        max_output_tokens=settings.generation.max_output_tokens,
-        cost_guard=cost_guard,
-        prompt_version=settings.generation.prompt_version,
-        retry_policy=_create_retry_policy(settings),
-        circuit_breaker=_create_circuit_breaker(settings),
-        reservations=reservations,
-    )
-
-
 def _create_evaluation_transport(
     *,
     settings: Settings,
@@ -1091,28 +1060,8 @@ def _create_evaluation_transport(
         timeout_seconds=settings.evaluation.timeout_seconds,
         cost_guard=cost_guard,
         reservations=reservations,
-        retry_policy=_create_retry_policy(settings),
-        circuit_breaker=_create_circuit_breaker(settings),
-    )
-
-
-def _create_retry_policy(settings: Settings) -> RetryPolicy:
-    retry = settings.resilience.retry
-    return RetryPolicy(
-        max_attempts=retry.max_attempts,
-        base_delay_seconds=retry.base_delay_seconds,
-        max_delay_seconds=retry.max_delay_seconds,
-        jitter_ratio=retry.jitter_ratio,
-    )
-
-
-def _create_circuit_breaker(settings: Settings) -> CircuitBreaker:
-    breaker = settings.resilience.circuit_breaker
-    return CircuitBreaker(
-        component="anthropic",
-        failure_threshold=breaker.failure_threshold,
-        recovery_timeout_seconds=breaker.recovery_timeout_seconds,
-        half_open_max_calls=breaker.half_open_max_calls,
+        retry_policy=create_retry_policy(settings),
+        circuit_breaker=create_circuit_breaker(settings),
     )
 
 
@@ -1202,16 +1151,6 @@ def _format_answer(result: AnswerResult, warn_threshold_ratio: float = 0.80) -> 
         f"{suffixes}"
     )
     return "\n".join(lines)
-
-
-def _create_encoder(
-    cache_dir: Path, model_key: str = DEFAULT_MODEL_KEY
-) -> tuple[Tokenizer, Embedder]:
-    return dense.create_encoder(cache_dir, model_key)
-
-
-def _create_reranker(cache_dir: Path, model_key: str) -> Reranker:
-    return OnnxCrossEncoderReranker(cache_dir, model_key)
 
 
 def _load_settings() -> Settings:
