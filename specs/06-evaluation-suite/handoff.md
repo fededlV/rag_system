@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`
-- **Pending Tasks:** `T10a`, `T10b`, `T11`, `T12`, `T13`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4a`, `T4b`, `T5a`, `T5b`, `T6`, `T7a`, `T7b`, `T8a`, `T8b`, `T9`, `T10a`, `T10b`, `T11`
+- **Pending Tasks:** `T12`, `T13`
 
 ---
 

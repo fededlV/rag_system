@@ -239,7 +239,7 @@ def test_run_cap_stops_the_run_and_keeps_its_cases(
     result = paid("--system", "rag", "--judge", "none")
 
     assert result.exit_code == 1
-    assert "run cap ($0.00)" in result.stderr or "run cap" in result.stderr
+    assert "run cap ($0.000800)" in result.stderr
     run_id = result.stderr.split("run_id=")[1].split()[0]
     run = EvaluationStore(STORE).get_run(run_id)
     assert run is not None

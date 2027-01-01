@@ -30,7 +30,7 @@ class RunBudget:
         if spent + estimated_cost_usd > self._max_run_cost_usd:
             raise BudgetExceededError(
                 f"run spend (${spent:.6f}) plus estimated call (${estimated_cost_usd:.6f}) "
-                f"exceeds the run cap (${self._max_run_cost_usd:.2f})"
+                f"exceeds the run cap (${self._max_run_cost_usd:.6f})"
             )
         return self._store.reserve_call(
             self._run_id,

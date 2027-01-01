@@ -116,7 +116,7 @@ def test_run_cap_is_inclusive_and_survives_a_new_process(store: EvaluationStore)
 
     resumed = make_budget(EvaluationStore(store.path), cap=0.5)
     assert resumed.spent() == 0.25
-    with pytest.raises(BudgetExceededError, match=r"0\.250000.*0\.250100.*run cap \(\$0\.50\)"):
+    with pytest.raises(BudgetExceededError, match=r"0\.250000.*0\.250100.*run cap \(\$0\.500000\)"):
         resumed.reserve("judge", "m", 0.2501)
     resumed.reserve("judge", "m", 0.25)
 

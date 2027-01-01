@@ -170,10 +170,10 @@
 - **Risk Tier:** `medium (published results)`
 - **Target Modules / Files:** `src/rag_system/evaluation/report.py`, `tests/unit/test_eval_report.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each rejected pair of runs, hand-calculated aggregates, incomplete metrics, a better baseline, and each threshold result.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for each rejected pair of runs, hand-calculated aggregates, incomplete metrics, a better baseline, and each threshold result.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10b`: Report: projection, files, and command
 - **Covers Spec IDs:** `S7.1`, `S7.3`, `S7.4`
@@ -182,10 +182,10 @@
 - **Risk Tier:** `medium (published results)`
 - **Target Modules / Files:** `src/rag_system/evaluation/projection.py`, `src/rag_system/evaluation/report_files.py`, `src/rag_system/cli/eval.py`, `src/rag_system/cli/main.py`, `tests/unit/test_eval_report_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the price tiers, a prompt over the context limit, the exit codes, and files that are not identical.
-  - [ ] GREEN: they pass, and two executions produce identical bytes.
+  - [x] RED: tests fail for the price tiers, a prompt over the context limit, the exit codes, and files that are not identical.
+  - [x] GREEN: they pass, and two executions produce identical bytes.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: End-to-end test with a fake API and full free verification
 - **Covers Spec IDs:** `S5.2`, `S8.1`
@@ -194,10 +194,10 @@
 - **Risk Tier:** `high (RBAC, PII)`
 - **Target Modules / Files:** `tests/integration/test_eval_e2e.py`, `README.md`, `GLOSSARY.md`
 - **Acceptance Criteria:**
-  - [ ] RED: an integration test fails for both systems, a resume, a report, and the marker search in database, reports, and logs.
-  - [ ] GREEN: it passes with real Qdrant and a fake API, and the commands are documented.
+  - [x] RED: an integration test fails for both systems, a resume, a report, and the marker search in database, reports, and logs.
+  - [x] GREEN: it passes with real Qdrant and a fake API, and the commands are documented.
 - **Verification Command:** `make lint && make fmt && make test-diff && make scan && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T12`: Paid pilot (human gate 1)
 - **Covers Spec IDs:** `S8.2`
