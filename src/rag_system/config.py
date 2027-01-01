@@ -36,6 +36,12 @@ _DENSE_RERANKER_ERROR = "dense_mode_with_reranker"
 _CANDIDATES_BELOW_TOP_K_ERROR = "reranker_candidates_below_top_k"
 _CANDIDATES_ABOVE_PREFETCH_ERROR = "reranker_candidates_above_prefetch"
 _RETRY_DELAY_ORDER_ERROR = "retry_max_delay_below_base"
+_CALL_CAP_ERROR = "evaluation_call_cap_exceeds_budget"
+_RUN_CAP_ERROR = "evaluation_run_cap_exceeds_budget"
+_EVALUATION_CAPS = {
+    _CALL_CAP_ERROR: "max_cost_per_call_usd",
+    _RUN_CAP_ERROR: "max_run_cost_usd",
+}
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 type Variables = Mapping[str, str | None]
@@ -43,6 +49,7 @@ type EmbedderModelKey = Literal["e5-small", "bge-m3"]
 type RerankerModelKey = Literal["mmarco-minilm"]
 type RetrievalModeSetting = Literal["dense", "hybrid"]
 type PromptVersionKey = Literal["v1"]
+type JudgeEffortSetting = Literal["low", "medium", "high"]
 
 
 class SettingsError(Exception):
@@ -248,6 +255,20 @@ class SecuritySettings(_Model):
     rate_limit: RateLimitSettings
 
 
+class EvaluationSettings(_Model):
+    store_path: _FilledPath
+    trace_enabled: _StrictBool
+    reports_dir: _FilledPath
+    final_subset: _FilledPath
+    routine_judge_model: _FilledStr
+    final_judge_model: _FilledStr
+    judge_effort: JudgeEffortSetting
+    judge_max_output_tokens: _Integer = Field(ge=256, le=16000)
+    timeout_seconds: _Float = Field(gt=0.0, le=600.0, allow_inf_nan=False)
+    max_cost_per_call_usd: _Float = Field(gt=0.0, allow_inf_nan=False)
+    max_run_cost_usd: _Float = Field(gt=0.0, allow_inf_nan=False)
+
+
 class Settings(_Model):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     corpus_dir: _FilledPath
@@ -259,7 +280,17 @@ class Settings(_Model):
     budget: BudgetSettings
     resilience: ResilienceSettings
     security: SecuritySettings
+    evaluation: EvaluationSettings
     anthropic_api_key: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def _check_evaluation_caps(self) -> Self:
+        for error_type, key in _EVALUATION_CAPS.items():
+            if getattr(self.evaluation, key) > self.budget.max_budget_usd:
+                raise PydanticCustomError(
+                    error_type, "Evaluation cap should not exceed total budget"
+                )
+        return self
 
 
 def load_settings() -> Settings:
@@ -302,6 +333,12 @@ def load_settings() -> Settings:
                 per_query = _describe((*location, "max_cost_per_query_usd"), origins, config_file)
                 total = _describe((*location, "max_budget_usd"), origins, config_file)
                 problems.append(f"{per_query}: Input should be at most {total}")
+            elif item["type"] in _EVALUATION_CAPS:
+                cap = _describe(
+                    ("evaluation", _EVALUATION_CAPS[item["type"]]), origins, config_file
+                )
+                total = _describe(("budget", "max_budget_usd"), origins, config_file)
+                problems.append(f"{cap}: Input should be at most {total}")
             elif item["type"] == _DENSE_RERANKER_ERROR:
                 mode_desc = _describe((*location, "mode"), origins, config_file)
                 enabled_desc = _describe((*location, "reranker", "enabled"), origins, config_file)

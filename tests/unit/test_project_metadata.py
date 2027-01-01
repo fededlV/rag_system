@@ -32,6 +32,7 @@ DEVELOPMENT = {
     "types-pyyaml",
     "pip-audit",
 }
+EVALUATION = {"deepeval"}
 
 
 def load(name: str) -> dict[str, Any]:
@@ -48,7 +49,24 @@ def test_dependencies_are_declared_and_locked() -> None:
 
     assert names(project["project"]["dependencies"]) == RUNTIME
     assert names(project["dependency-groups"]["dev"]) == DEVELOPMENT
-    assert locked >= RUNTIME | DEVELOPMENT
+    assert names(project["dependency-groups"]["eval"]) == EVALUATION
+    assert locked >= RUNTIME | DEVELOPMENT | EVALUATION
+
+
+def test_deepeval_is_pinned_and_installed_only_as_a_group() -> None:
+    project = load("pyproject.toml")
+
+    assert project["dependency-groups"]["eval"] == ["deepeval>=4.3.7,<4.4"]
+    assert project["tool"]["uv"]["default-groups"] == ["dev", "eval"]
+    assert not project["project"].get("optional-dependencies")
+
+
+def test_deepeval_pytest_plugin_is_disabled(pytestconfig: pytest.Config) -> None:
+    options = load("pyproject.toml")["tool"]["pytest"]["ini_options"]["addopts"]
+
+    assert "-p" in options
+    assert options[options.index("-p") + 1] == "no:deepeval"
+    assert not pytestconfig.pluginmanager.hasplugin("deepeval")
 
 
 def test_interpreter_is_the_pinned_python() -> None:
