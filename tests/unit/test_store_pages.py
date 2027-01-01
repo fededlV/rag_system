@@ -1,5 +1,6 @@
 """Parallel first writes, file locks, and paged reads of the evaluation store (S4.4, S7.2-S7.4)."""
 
+import dataclasses
 import sqlite3
 import stat
 import subprocess
@@ -8,14 +9,23 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from rag_system.domain.errors import EvaluationStoreError
-from rag_system.observability.store import EvaluationStore, Trace
-from tests.unit.test_evaluation_store_resume import _KILLED_WRITER
+from rag_system.evaluation.comparison import find_run
+from rag_system.observability.store import (
+    EvaluationStore,
+    RunStatus,
+    StoredTrace,
+    Trace,
+    TraceFilters,
+)
+from tests.unit.test_evaluation_store import IDENTITY
+from tests.unit.test_evaluation_store_resume import _KILLED_WRITER, RESULT, SCORES
 
 WRITERS = 8
 TRACE = Trace(role="viewer", language="es", model="haiku", prompt_version="v1")
@@ -166,3 +176,170 @@ def test_commit_killed_before_the_file_grew_is_rolled_back(tmp_path: Path) -> No
         file.write((999_999).to_bytes(4, "big"))
 
     assert store.traces() == (TRACE,)
+
+
+@pytest.fixture
+def traces(tmp_path: Path) -> EvaluationStore:
+    """Five traces with the IDs 1 to 5."""
+    store = EvaluationStore(tmp_path / "eval.sqlite3")
+    for changes in (
+        {"abstained": False, "cached": True},
+        {"role": "hr", "abstained": True},
+        {"language": "en", "error_type": "GenerationError"},
+        {"model": "sonnet", "abstained": False},
+        {"role": "hr", "language": "en", "abstained": False, "degraded": True},
+    ):
+        store.save_trace(dataclasses.replace(TRACE, **changes))
+    return store
+
+
+def ids(traces: tuple[StoredTrace, ...]) -> list[int]:
+    return [trace.trace_id for trace in traces]
+
+
+def test_trace_pages_have_no_gaps_or_duplicates_when_rows_are_added(
+    traces: EvaluationStore,
+) -> None:
+    first = traces.trace_page(limit=2)
+    traces.save_trace(TRACE)
+    second = traces.trace_page(limit=2, before=first.next_before)
+    third = traces.trace_page(limit=2, before=second.next_before)
+
+    assert [ids(page.items) for page in (first, second, third)] == [[5, 4], [3, 2], [1]]
+    assert third.next_before is None
+    assert ids(traces.trace_page(limit=1).items) == [6]
+
+
+def test_a_full_last_page_has_no_next_page(traces: EvaluationStore) -> None:
+    assert traces.trace_page(limit=5).next_before is None
+    assert traces.trace_page(limit=4).next_before == 2
+
+
+def test_a_stored_trace_has_its_id_time_and_values(traces: EvaluationStore) -> None:
+    oldest = traces.trace_page(limit=5).items[-1]
+
+    assert oldest.trace_id == 1
+    assert datetime.fromisoformat(oldest.created_at).tzinfo is not None
+    assert oldest.trace == dataclasses.replace(TRACE, abstained=False, cached=True)
+    assert oldest.trace.cached is True
+
+
+@pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        (TraceFilters(), [5, 4, 3, 2, 1]),
+        (TraceFilters(role="hr"), [5, 2]),
+        (TraceFilters(language="en"), [5, 3]),
+        (TraceFilters(model="sonnet"), [4]),
+        (TraceFilters(model="sonn%"), []),
+        (TraceFilters(model="SONNET"), []),
+        (TraceFilters(model="' OR 1=1 --"), []),
+        # A failed request has no `abstained`, so neither value selects it.
+        (TraceFilters(abstained=True), [2]),
+        (TraceFilters(abstained=False), [5, 4, 1]),
+        (TraceFilters(failed=True), [3]),
+        (TraceFilters(failed=False), [5, 4, 2, 1]),
+        (TraceFilters(role="hr", language="en", abstained=False, failed=False), [5]),
+    ],
+)
+def test_each_filter_selects_exact_values(
+    traces: EvaluationStore, filters: TraceFilters, expected: list[int]
+) -> None:
+    assert ids(traces.trace_page(limit=5, filters=filters).items) == expected
+
+
+def test_a_filter_applies_before_the_limit(traces: EvaluationStore) -> None:
+    filters = TraceFilters(role="hr")
+
+    first = traces.trace_page(limit=1, filters=filters)
+    second = traces.trace_page(limit=1, before=first.next_before, filters=filters)
+
+    assert (ids(first.items), ids(second.items), second.next_before) == ([5], [2], None)
+
+
+def add_runs(store: EvaluationStore, **times: str) -> None:
+    for run_id in times:
+        store.create_run(run_id, IDENTITY, git_commit=None, git_dirty=False)
+    with closing(_CONNECT(store.path)) as connection, connection:
+        connection.executemany(
+            "UPDATE runs SET started_at = ? WHERE run_id = ?",
+            [(f"2027-01-0{day}T00:00:00+00:00", run_id) for run_id, day in times.items()],
+        )
+
+
+def test_run_pages_order_equal_times_by_id_and_accept_new_runs(tmp_path: Path) -> None:
+    store = EvaluationStore(tmp_path / "eval.sqlite3")
+    add_runs(store, b="2", z="1", c="2", a="2")
+
+    first = store.run_page(limit=2)
+    add_runs(store, new="3")
+    second = store.run_page(limit=2, before=first.next_before)
+
+    assert [[run.run_id for run in page.items] for page in (first, second)] == [
+        ["c", "b"],
+        ["a", "z"],
+    ]
+    assert first.next_before == ("2027-01-02T00:00:00+00:00", "b")
+    assert second.next_before is None
+    newest = store.run_page(limit=1).items[0]
+    assert (newest, newest.identity) == (store.get_run("new"), IDENTITY)
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_a_page_needs_a_positive_limit(tmp_path: Path, limit: int) -> None:
+    store = EvaluationStore(tmp_path / "eval.sqlite3")
+
+    with pytest.raises(ValueError, match="limit"):
+        store.trace_page(limit=limit)
+    with pytest.raises(ValueError, match="limit"):
+        store.run_page(limit=limit)
+
+
+@pytest.mark.parametrize("state", ["missing", "being created"])
+def test_a_store_without_data_has_empty_pages(tmp_path: Path, state: str) -> None:
+    store = EvaluationStore(tmp_path / "data" / "eval.sqlite3")
+    if state == "being created":
+        store.path.parent.mkdir()
+        store.path.touch()
+
+    assert (store.trace_page(limit=1).items, store.trace_page(limit=1).next_before) == ((), None)
+    assert (store.run_page(limit=1).items, store.run_page(limit=1).next_before) == ((), None)
+    assert find_run(store, "run") is None
+
+    assert store.exists() is (state == "being created")
+    assert store.path.parent.exists() is (state == "being created")
+
+
+def test_a_foreign_file_is_an_error_and_not_an_empty_page(tmp_path: Path) -> None:
+    store = EvaluationStore(tmp_path / "eval.sqlite3")
+    store.path.write_bytes(b"plain text, long enough to be read as a header" * 40)
+
+    for read in (store.trace_page, store.run_page):
+        with pytest.raises(EvaluationStoreError):
+            read(limit=1)
+    with pytest.raises(EvaluationStoreError):
+        find_run(store, "run")
+
+
+@pytest.mark.parametrize(
+    ("status", "finished"),
+    [
+        ("running", False),
+        ("stopped_budget", False),
+        ("failed", False),
+        ("completed", True),
+        ("completed_with_errors", True),
+    ],
+)
+def test_a_run_is_found_in_every_state(
+    store: EvaluationStore, status: RunStatus, finished: bool
+) -> None:
+    store.save_case("run", RESULT, SCORES)
+    store.set_status("run", status)
+
+    data = find_run(store, "run")
+
+    assert data is not None
+    assert (data.run.status, data.finished) == (status, finished)
+    assert (data.cases, data.scores, data.calls) == ((RESULT,), SCORES, ())
+    assert find_run(store, "missing") is None

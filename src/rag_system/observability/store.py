@@ -15,12 +15,13 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from rag_system.domain.errors import EvaluationStoreError
 from rag_system.domain.models import TokenUsage
 
 SCHEMA_VERSION = 1
+_MAX_ROW_ID = 2**63 - 1
 # "RAGE". A version number is common, so it does not identify the files of this project.
 APPLICATION_ID = 0x52414745
 
@@ -251,6 +252,34 @@ class Trace:
     generation_ms: float | None = None
 
 
+@dataclass(frozen=True)
+class StoredTrace:
+    """A trace with the values that the store assigned to it."""
+
+    trace_id: int
+    created_at: str
+    trace: Trace
+
+
+@dataclass(frozen=True)
+class TraceFilters:
+    """Exact values that a trace must have. `None` accepts any value."""
+
+    role: str | None = None
+    language: str | None = None
+    model: str | None = None
+    abstained: bool | None = None
+    failed: bool | None = None
+
+
+@dataclass(frozen=True)
+class Page[Item, Position]:
+    """Items from newest to oldest. `next_before` is `None` on the last page."""
+
+    items: tuple[Item, ...]
+    next_before: Position | None
+
+
 class EvaluationStore:
     """Creates the database on the first write, and never changes a file it does not own."""
 
@@ -265,6 +294,15 @@ class EvaluationStore:
         try:
             return self._path.exists()
         except OSError as error:
+            raise self._failure(error) from None
+
+    def has_data(self) -> bool:
+        """Return whether the schema exists. A missing file is not created."""
+        if not self.exists():
+            return False
+        try:
+            return not self._check_owner()
+        except (sqlite3.Error, OSError) as error:
             raise self._failure(error) from None
 
     def prepare(self) -> None:
@@ -298,8 +336,28 @@ class EvaluationStore:
                 " FROM runs WHERE run_id = ?",
                 (run_id,),
             ).fetchone()
-        if row is None:
-            return None
+        return None if row is None else self._stored_run(row)
+
+    def run_page(
+        self, *, limit: int, before: tuple[str, str] | None = None
+    ) -> Page[StoredRun, tuple[str, str]]:
+        """Return the runs that are older than `before`, a start time and a run ID."""
+        _require_positive(limit)
+        if not self.has_data():
+            return Page((), None)
+        started_at, run_id = before or (None, None)
+        with self._read() as connection:
+            rows = connection.execute(
+                "SELECT run_id, started_at, status, identity, git_commit, git_dirty FROM runs"
+                " WHERE :started_at IS NULL OR (started_at, run_id) < (:started_at, :run_id)"
+                " ORDER BY started_at DESC, run_id DESC LIMIT :limit",
+                {"started_at": started_at, "run_id": run_id, "limit": limit + 1},
+            ).fetchall()
+        runs = tuple(self._stored_run(row) for row in rows[:limit])
+        more = len(rows) > limit
+        return Page(runs, (runs[-1].started_at, runs[-1].run_id) if more else None)
+
+    def _stored_run(self, row: Sequence[Any]) -> StoredRun:
         try:
             identity = RunIdentity(**json.loads(row[3]))
         except (TypeError, ValueError):
@@ -427,15 +485,33 @@ class EvaluationStore:
             rows = connection.execute(
                 "SELECT * FROM traces WHERE created_at >= ? ORDER BY trace_id", (start,)
             ).fetchall()
-        traces = []
-        for row in rows:
-            values = dict(row)
-            del values["trace_id"], values["created_at"]
-            for name in ("abstained", "degraded", "cached"):
-                if values[name] is not None:
-                    values[name] = bool(values[name])
-            traces.append(Trace(**values))
-        return tuple(traces)
+        return tuple(_stored_trace(row).trace for row in rows)
+
+    def trace_page(
+        self, *, limit: int, before: int | None = None, filters: TraceFilters | None = None
+    ) -> Page[StoredTrace, int]:
+        """Return the traces that match the filters and have an ID lower than `before`."""
+        _require_positive(limit)
+        if not self.has_data():
+            return Page((), None)
+        with self._read() as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT * FROM traces WHERE trace_id < :before"
+                " AND (:role IS NULL OR role = :role)"
+                " AND (:language IS NULL OR language = :language)"
+                " AND (:model IS NULL OR model = :model)"
+                " AND (:abstained IS NULL OR abstained = :abstained)"
+                " AND (:failed IS NULL OR (error_type IS NOT NULL) = :failed)"
+                " ORDER BY trace_id DESC LIMIT :limit",
+                {
+                    **asdict(filters or TraceFilters()),
+                    "before": _MAX_ROW_ID if before is None else before,
+                    "limit": limit + 1,
+                },
+            ).fetchall()
+        traces = tuple(_stored_trace(row) for row in rows[:limit])
+        return Page(traces, traces[-1].trace_id if len(rows) > limit else None)
 
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
@@ -538,6 +614,20 @@ class EvaluationStore:
         return EvaluationStoreError(
             f"{self._path}: cannot use the evaluation store ({type(error).__name__})"
         )
+
+
+def _require_positive(limit: int) -> None:
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
+
+
+def _stored_trace(row: sqlite3.Row) -> StoredTrace:
+    values = dict(row)
+    trace_id, created_at = values.pop("trace_id"), values.pop("created_at")
+    for name in ("abstained", "degraded", "cached"):
+        if values[name] is not None:
+            values[name] = bool(values[name])
+    return StoredTrace(trace_id, created_at, Trace(**values))
 
 
 def _identifiers_of(connection: sqlite3.Connection) -> tuple[int, int]:
