@@ -6,11 +6,12 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
 from rag_system.application import factories as defaults
+from rag_system.application.ingestion import IndexActivity, QueryWindow, WindowedCache
 from rag_system.config import Settings
 from rag_system.domain.errors import (
     BudgetExceededError,
@@ -32,6 +33,7 @@ from rag_system.domain.ports import (
 )
 from rag_system.generation.prompts import detect_language, get_prompt
 from rag_system.generation.service import answer_question, build_cached_answer_result
+from rag_system.ingestion.pipeline import IngestionReport, ingest
 from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cache import (
@@ -109,6 +111,8 @@ class QueryPipeline:
         self._settings = settings
         self._cost_guard = cost_guard
         self._factories = build = factories or QueryFactories()
+        # The owner of an ingestion in the same process reports it here.
+        self.index_activity = IndexActivity()
         self._store = _Shared(lambda: build.store(settings))
         self._encoder = _Shared(self._load_encoder)
         self._reranker = _Shared(self._load_reranker)
@@ -127,15 +131,32 @@ class QueryPipeline:
         """Answer `question` for `role`.
 
         An invalid or blocked question raises `GuardrailError` and stores no trace. The errors
-        of `QUERY_ERRORS` store their trace here.
+        of `QUERY_ERRORS` store their trace here. An answer that overlaps with an ingestion of
+        `index_activity` is degraded and not cached.
         """
         cleaned = validate_query(question, max_chars=self._settings.security.max_query_chars)
+        window = self.index_activity.watch()
         try:
-            result = self._answer(cleaned, role, as_of_date, use_cache)
+            result = self._answer(cleaned, role, as_of_date, use_cache, window)
         except QUERY_ERRORS as error:
             self.save_trace(failure_trace(self._settings, role, cleaned, error))
             raise
+        if window.overlapped():
+            _LOGGER.warning("ask.index_changed", role=role.value, degraded=True)
+            result = replace(result, degraded=True)
         return QueryOutcome(result, _answer_trace(result, cleaned))
+
+    def ingest(self) -> IngestionReport:
+        """Index the corpus as `rag ingest` does, with the store and the model of the queries."""
+        _, store = self._store.get()
+        tokenizer, embedder = self._encoder.get()
+        return ingest(
+            self._settings.corpus_dir,
+            chunking=self._settings.chunking,
+            tokenizer=tokenizer,
+            embedder=embedder,
+            store=store,
+        )
 
     def save_trace(self, trace: Trace) -> None:
         """Store the trace. A failure is only logged, because the user already has a result."""
@@ -153,7 +174,12 @@ class QueryPipeline:
             opened[0].close()
 
     def _answer(
-        self, question: str, role: Role, as_of_date: date | None, use_cache: bool
+        self,
+        question: str,
+        role: Role,
+        as_of_date: date | None,
+        use_cache: bool,
+        window: QueryWindow,
     ) -> AnswerResult:
         settings = self._settings
         spent = self._cost_guard.total_spent()
@@ -164,10 +190,11 @@ class QueryPipeline:
         cache_key: str | None = None
         cache_degraded = False
         if settings.resilience.cache.enabled and use_cache:
-            cache = SqliteResponseCache(
+            stored = SqliteResponseCache(
                 settings.resilience.cache.path,
                 max_entries=settings.resilience.cache.max_entries,
             )
+            cache = WindowedCache(stored, window)
             cache_key = self._cache_key(question, role, as_of_date, store)
             started = time.perf_counter()
             try:

@@ -29,6 +29,8 @@ type Endpoint = tuple[str, str]
 MATRIX: dict[Endpoint, Access] = {
     ("GET", "/openapi.json"): "public",
     ("POST", "/v1/query"): "any_role",
+    ("POST", "/v1/ingest"): "admin",
+    ("GET", "/v1/ingest"): "admin",
 }
 # Stand-ins for the rules that no registered route uses yet.
 TEST_MATRIX: dict[Endpoint, Access] = {

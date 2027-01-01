@@ -1,13 +1,14 @@
 """Request and response bodies of the service. Every request body forbids unknown fields."""
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema
 from pydantic_core import PydanticCustomError
 
+from rag_system.application.ingestion import IngestionError, IngestionState
 from rag_system.domain.models import Role
 
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -67,3 +68,39 @@ class QueryResponse(BaseModel):
     degraded: bool
     cached: bool
     request_id: str
+
+
+class ContractCoverageResponse(BaseModel):
+    """How many contracts have each field that is extracted from their text."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    total: int
+    entity: int
+    product: int
+    contract_date: int
+
+
+class IngestionReportResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    added: int
+    updated: int
+    removed: int
+    unchanged: int
+    chunks: int
+    embedded: int
+    contracts: ContractCoverageResponse
+    index_version: str
+
+
+class IngestionResponse(BaseModel):
+    """`report` is only set after a success, and `error` only after a failure."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    state: IngestionState
+    started_at: datetime | None
+    finished_at: datetime | None
+    report: IngestionReportResponse | None
+    error: IngestionError | None
