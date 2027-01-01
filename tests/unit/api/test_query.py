@@ -1,17 +1,26 @@
 """`POST /v1/query`: contract, errors, slots, and traces (S3.2, S4.1, S4.3, S4.4)."""
 
+import asyncio
 import json
 import shutil
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import suppress
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from rag_system.api.app import create_app
+from rag_system.api.routes.query import QueryService
 from rag_system.api.schemas import QueryRequest
+from rag_system.application.factories import create_cost_guard, create_llm_client
+from rag_system.application.query import QueryPipeline
 from rag_system.config import load_settings
 from rag_system.domain.errors import (
     BudgetExceededError,
@@ -20,12 +29,13 @@ from rag_system.domain.errors import (
     GenerationError,
     VectorStoreError,
 )
-from rag_system.domain.models import Role
+from rag_system.domain.models import Chunk, GenerationResponse, Role
 from rag_system.observability.store import EvaluationStore, Trace
+from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.security.api_keys import ApiKeyStore
 from tests.fakes import FakeLLMClient
-from tests.unit.api import captured_logs, events
+from tests.unit.api import JSON, call, captured_logs, events
 from tests.unit.test_query_pipeline import ROOT, System
 
 QUESTION = "What is Carllm?"
@@ -49,10 +59,33 @@ FIELDS = {
 }
 
 
+class BlockedLLM(FakeLLMClient):
+    """Blocks each call until the test releases it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = threading.Semaphore(0)
+        self.release = threading.Event()
+
+    def generate(
+        self, question: str, chunks: Sequence[Chunk], *, as_of_date: date | None = None
+    ) -> GenerationResponse:
+        self.started.release()
+        assert self.release.wait(timeout=20)
+        return super().generate(question, chunks, as_of_date=as_of_date)
+
+
 @pytest.fixture
 def system(workdir: Path) -> System:
     shutil.copy(ROOT / "configs/pricing.yaml", workdir / "configs/pricing.yaml")
     return System()
+
+
+@pytest.fixture
+def blocked(system: System) -> Iterator[BlockedLLM]:
+    system.llm = llm = BlockedLLM()
+    yield llm
+    llm.release.set()
 
 
 def build(system: System) -> FastAPI:
@@ -74,6 +107,13 @@ def post(client: TestClient, question: str = QUESTION, **body: object) -> Any:
 
 def traces() -> tuple[Trace, ...]:
     return EvaluationStore(TRACES).traces()
+
+
+def wait_until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
 
 
 # Contract
@@ -123,10 +163,7 @@ def test_a_cached_answer_has_a_detected_language(system: System) -> None:
 
     answers = [post(client, question).json() for _ in range(2)]
 
-    assert [(item["cached"], item["language"]) for item in answers] == [
-        (False, "es"),
-        (True, "es"),
-    ]
+    assert [(item["cached"], item["language"]) for item in answers] == [(False, "es"), (True, "es")]
     assert (answers[1]["input_tokens"], answers[1]["generation_ms"]) == (None, None)
     assert len(system.llm.calls) == 1
 
@@ -206,16 +243,12 @@ def test_a_question_at_the_limit_is_answered(system: System) -> None:
     assert post(connect(build(system)), "a" * 2000).status_code == 200
 
 
-def test_the_role_of_the_key_reaches_the_search_the_cache_and_the_trace(
-    system: System,
-) -> None:
+def test_the_role_of_the_key_reaches_the_search_the_cache_and_the_trace(system: System) -> None:
     app = build(system)
     viewer, sales = connect(app), connect(app, Role.SALES)
 
     forged = viewer.post(
-        "/v1/query",
-        json={"question": QUESTION},
-        headers={"X-Role": "admin", "Role": "admin"},
+        "/v1/query", json={"question": QUESTION}, headers={"X-Role": "admin", "Role": "admin"}
     )
     other = post(sales)
 
@@ -242,11 +275,7 @@ def test_the_role_of_the_key_reaches_the_search_the_cache_and_the_trace(
     ids=lambda value: type(value).__name__ if isinstance(value, Exception) else str(value),
 )
 def test_each_failure_has_its_code_and_one_trace(
-    system: System,
-    monkeypatch: pytest.MonkeyPatch,
-    error: Exception,
-    status: int,
-    code: str,
+    system: System, monkeypatch: pytest.MonkeyPatch, error: Exception, status: int, code: str
 ) -> None:
     monkeypatch.setenv("RAG_API__MAX_CONCURRENT_QUERIES", "1")
     system.llm = FakeLLMClient(error=error)
@@ -293,3 +322,158 @@ def test_traces_can_be_disabled(system: System, monkeypatch: pytest.MonkeyPatch)
 
     assert post(connect(build(system))).status_code == 200
     assert not TRACES.exists()
+
+
+# Shared resources and slots
+
+
+def test_a_full_service_rejects_at_once_and_still_answers_other_routes(
+    system: System, blocked: BlockedLLM
+) -> None:
+    app = build(system)
+    client = connect(app)
+    statuses: list[int] = []
+
+    def ask(number: int) -> None:
+        statuses.append(post(client, f"Question {number}?").status_code)
+
+    threads = [threading.Thread(target=ask, args=(number,)) for number in range(4)]
+    for thread in threads:
+        thread.start()
+    for _ in threads:
+        assert blocked.started.acquire(timeout=10)
+
+    async def while_blocked() -> tuple[Any, Any]:
+        """Both requests share one event loop with a query that has no slot."""
+        rejected = call(app, "/v1/query", headers=headers, chunks=[b'{"question": "a"}'])
+        return await asyncio.gather(rejected, call(app, "/openapi.json", method="GET"))
+
+    headers = [*JSON, (b"authorization", client.headers["authorization"].encode())]
+    started = time.monotonic()
+    (status, answer, body, _), (other, _, _, _) = asyncio.run(while_blocked())
+
+    assert time.monotonic() - started < 1
+    assert (status, json.loads(body)["code"]) == (503, "overloaded")
+    assert (answer["retry-after"], other) == ("1", 200)
+    assert not TRACES.exists()
+
+    blocked.release.set()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert statuses == [200] * 4
+    assert sorted(system.steps) == ["encoder", "llm", "store"]
+    assert len(traces()) == 4
+    assert post(client, "Another question?").status_code == 200
+
+
+def test_the_event_loop_is_free_while_a_query_is_blocked(
+    system: System, blocked: BlockedLLM
+) -> None:
+    app = build(system)
+    headers = [*JSON, (b"authorization", authorization()["Authorization"].encode())]
+
+    async def main() -> tuple[int, float, int]:
+        query = asyncio.create_task(
+            call(app, "/v1/query", headers=headers, chunks=[b'{"question": "a"}'])
+        )
+        assert await asyncio.to_thread(blocked.started.acquire, timeout=10)
+        started = time.monotonic()
+        status = (await call(app, "/openapi.json", method="GET"))[0]
+        elapsed = time.monotonic() - started
+        blocked.release.set()
+        return status, elapsed, (await query)[0]
+
+    status, elapsed, answered = asyncio.run(main())
+
+    assert (status, answered) == (200, 200)
+    assert elapsed < 1
+
+
+def test_a_disconnected_client_neither_cancels_the_call_nor_frees_its_slot(
+    system: System, blocked: BlockedLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_API__MAX_CONCURRENT_QUERIES", "1")
+    app = build(system)
+    client = connect(app)
+    headers = [*JSON, (b"authorization", client.headers["authorization"].encode())]
+
+    async def disconnect() -> None:
+        """Cancel the request, which is the most that a server does for a lost client."""
+        request = asyncio.create_task(
+            call(app, "/v1/query", headers=headers, chunks=[b'{"question": "a"}'])
+        )
+        assert await asyncio.to_thread(blocked.started.acquire, timeout=10)
+        request.cancel()
+        with suppress(asyncio.CancelledError):
+            await request
+
+    asyncio.run(disconnect())
+    assert post(client).json()["code"] == "overloaded"
+
+    blocked.release.set()
+    wait_until(lambda: TRACES.exists() and len(traces()) == 1)
+    wait_until(lambda: post(client).status_code == 200)
+    assert len(blocked.calls) == 2
+
+
+def test_a_thread_that_cannot_start_frees_its_slot(
+    system: System, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_API__MAX_CONCURRENT_QUERIES", "1")
+    service = QueryService(load_settings(), system.pipeline())
+
+    def fail(_: threading.Thread) -> None:
+        raise RuntimeError("x")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", fail)
+        with pytest.raises(RuntimeError):
+            asyncio.run(service.answer(QUESTION, Role.VIEWER, None))
+
+    assert asyncio.run(service.answer(QUESTION, Role.VIEWER, None)).result.abstained is False
+
+
+def test_the_cost_of_a_lost_client_is_recorded_before_the_slot_is_free(
+    system: System, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the real client of the API, over a transport that never uses the network."""
+    monkeypatch.setenv("RAG_API__MAX_CONCURRENT_QUERIES", "1")
+    started, release = threading.Event(), threading.Event()
+
+    def handle(_: httpx.Request) -> httpx.Response:
+        started.set()
+        assert release.wait(timeout=20)
+        content = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "x"}]}
+        usage = {"input_tokens": 1000, "output_tokens": 10}
+        return httpx.Response(200, json={**content, "usage": usage})
+
+    settings = load_settings()
+    guard = create_cost_guard(settings, load_pricing(settings.budget.pricing_file))
+    llm = create_llm_client(settings=settings, api_key="key", cost_guard=guard)
+    monkeypatch.setattr(llm._messages, "_transport", httpx.MockTransport(handle))  # type: ignore[attr-defined]
+    monkeypatch.setattr(system, "_llm", lambda **_: llm)
+    pipeline = QueryPipeline(
+        settings, api_key="key", cost_guard=guard, factories=system.factories()
+    )
+    app = create_app(settings, pipeline)
+    client = connect(app)
+    headers = [*JSON, (b"authorization", client.headers["authorization"].encode())]
+
+    async def disconnect() -> None:
+        request = asyncio.create_task(
+            call(app, "/v1/query", headers=headers, chunks=[b'{"question": "a"}'])
+        )
+        assert await asyncio.to_thread(started.wait, 10)
+        request.cancel()
+        with suppress(asyncio.CancelledError):
+            await request
+
+    asyncio.run(disconnect())
+    assert post(client).json()["code"] == "overloaded"
+    assert guard.total_spent() == 0
+    release.set()
+
+    wait_until(lambda: post(client).status_code == 200)
+    summary = guard.budget_summary()
+    assert (summary.call_count, summary.reserved_call_count) == (2, 0)
+    assert summary.spent_usd > 0
