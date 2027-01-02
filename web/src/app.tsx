@@ -1,19 +1,23 @@
 import { useRef, useSyncExternalStore } from "react";
+import type { ServiceStatus } from "./api/client";
 import { Chat } from "./components/chat";
 import { KeyForm } from "./components/key-form";
 import { RoleSelector } from "./components/role-selector";
+import { ServiceStatusView } from "./components/service-status";
 import { LanguageProvider, LanguageSelector, useLanguage } from "./i18n/language";
 import { activeEntry, type Session } from "./state/session";
 
-export function App({ session }: { session: Session }) {
+type Props = { session: Session; readStatus: () => Promise<ServiceStatus> };
+
+export function App(props: Props) {
   return (
     <LanguageProvider>
-      <Page session={session} />
+      <Page {...props} />
     </LanguageProvider>
   );
 }
 
-function Page({ session }: { session: Session }) {
+function Page({ session, readStatus }: Props) {
   const { messages } = useLanguage();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const keyField = useRef<HTMLInputElement>(null);
@@ -25,10 +29,13 @@ function Page({ session }: { session: Session }) {
           <h1 className="text-xl font-semibold">{messages.title}</h1>
           <p className="text-sm text-muted">{messages.subtitle}</p>
         </div>
-        <LanguageSelector />
+        <div className="flex flex-wrap items-center gap-4">
+          <ServiceStatusView read={readStatus} />
+          <LanguageSelector />
+        </div>
       </header>
-      <div className="flex flex-col gap-6 md:flex-row">
-        <section className="space-y-4 md:w-64 md:shrink-0">
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <section className="space-y-4 lg:w-64 lg:shrink-0">
           <h2 className="text-lg font-semibold">{messages.keys.title}</h2>
           <RoleSelector
             session={session}

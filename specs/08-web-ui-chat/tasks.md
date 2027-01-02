@@ -98,10 +98,10 @@
 - **Risk Tier:** `high (PII and compensation data, untrusted content)`
 - **Target Modules / Files:** `web/src/i18n/messages.ts`, `web/src/app.tsx`, `web/src/app.test.tsx`, `web/src/index.css`, `web/src/components/evidence-panel.tsx`, `web/src/components/evidence-panel.test.tsx`, `web/src/components/service-status.tsx`, `web/src/components/service-status.test.tsx`, `web/src/components/chat.tsx`, `web/src/components/answer.tsx`, `web/src/components/answer.test.tsx`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the content of the panel, HTML and Markdown in `section` and `cited_text`, the focus, `Escape`, a switched key, the three states, a request without an answer, the interval, and a hidden page.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for the content of the panel, HTML and Markdown in `section` and `cited_text`, the focus, `Escape`, a switched key, the three states, a request without an answer, the interval, and a hidden page.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make build`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T9`: Browser tests
 - **Covers Spec IDs:** `S2.4`, `S3.2`, `S3.3`, `S4.4`, `S6.1`, `S6.2`, `S7.3`, `S7.4`
