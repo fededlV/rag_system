@@ -41,16 +41,24 @@
 
 ---
 
+### Audit
+
+- **Round 1 (Claude, 2027-01-02): `FAIL`.** `S3.3` and `S9.3` were unmet only because the evidence had no output of `make e2e`, `make scan`, and `make test-diff`. The next round gets it with `--evidence`.
+  - Fixed: a request that the shutdown cancels gets a problem document.
+  - Reverted: the YAML loader of `pricing.py`, which is outside the approved Surfaces, and the one of `config.py`.
+  - Open, human decision: `SqliteResponseCache._connect` opens and closes the database file outside SQLite, which drops the locks of the process. Reproduced: after another thread reads the cache, a second process takes the write lock in the middle of a transaction. `src/rag_system/resilience/cache.py` is not in the approved Surfaces.
+  - Open, human decision: the missed target below.
+
 ### Measured targets of section 4 (`T15`, 2027-01-02)
 
 | Target | Sample | Measured | Result |
 | :--- | :--- | :--- | :--- |
 | Cache hits, p95 <= 300 ms | 50 sequential requests | 37.3 ms (p50 22.3 ms) | Pass |
 | `GET /v1/traces` with 10,000 traces, p95 <= 300 ms | 50 requests for each query | 13.5 ms (`limit=100`), 10.1 ms (no match) | Pass |
-| New unit tests add <= 15 s to `make test` | Sum of the test durations in the new files, 1 run | about 33 s in `tests/unit`, plus 7 s in `tests/contract` | **Missed** |
+| New unit tests add <= 15 s to `make test` | Sum of the test durations in the new files, 1 run | about 39 s in `tests/unit`, plus 7 s in `tests/contract` | **Missed** |
 
 - The first two come from `uv run --no-sync pytest -m e2e tests/integration/test_api_e2e.py -rP`.
-- The third one was 67.7 s. The schema is now built once at startup and YAML is parsed in C. The rest is about 700 short tests and four tests with a real process (12.6 s). `pytest -n 4` was tried: 115 s instead of 150 s for the whole suite, so it was not adopted. The human decides whether to accept the miss.
+- The third one was 67.7 s. The schema is now built once at startup. The rest is about 700 short tests and four tests with a real process (12.6 s). `pytest -n 4` was tried: 115 s instead of 150 s for the whole suite, so it was not adopted. The human decides whether to accept the miss.
 
 ## 3. Delegation Sessions
 
@@ -78,6 +86,8 @@
 | T14 | claude | opus | 30db92bb-13d8-4c1e-9020-10dc732fcb7b | api-contract | 2027-01-02 |
 | T15 | claude | opus | 7edd9ff5-f167-43ec-87d3-280def063b9a | api-contract | 2027-01-02 |
 | T16 | claude | opus | b36d14cd-6c6a-4d94-bc46-90a95181d373 | api-contract | 2027-01-02 |
+| audit-r1-security | claude | opus | 38e1a015-214f-494f-b074-691d7e0178a6 | - | 2027-01-02 |
+| audit-r1 | claude | opus | 06b52e35-7949-4255-a84f-923a1c9583be | - | 2027-01-02 |
 
 ---
 
@@ -108,6 +118,8 @@
 | T14 | builder/tdd-slice@v2 | opus | - | - | - |
 | T15 | builder/tdd-slice@v2 | opus | - | - | - |
 | T16 | builder/tdd-slice@v2 | opus | - | - | - |
+| audit-r1-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 
 ---
 
