@@ -29,3 +29,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Web interface
+
+`make build` puts code of these packages and of their dependencies in `web/dist`, which is not in the repository or in the wheel: [React](https://github.com/facebook/react) (`react`, `react-dom`) and [react-markdown](https://github.com/remarkjs/react-markdown). The three have the MIT License, and `web/package-lock.json` has the license of every package.

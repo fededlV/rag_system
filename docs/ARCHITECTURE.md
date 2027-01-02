@@ -60,9 +60,9 @@ Insurellm y todas las personas, salarios y contratos del corpus son **ficticios*
 | **Vector Store** | **Qdrant** en Docker (`docker-compose.yml`) | Excelente soporte de *payload filtering* para RBAC, snapshots, métricas de salud y paridad local/producción. |
 | **Índice léxico** | **Sparse vectors BM25 en Qdrant** (`qdrant/bm25`, calculado por el servidor, con modificador `IDF`) | Captura términos exactos (nombres, productos, montos). Comparte almacenamiento, ciclo de vida y **filtro RBAC** con la búsqueda densa: evita un segundo índice que sincronizar y proteger. |
 | **Fusión y Reranking** | **RRF** en la Query API de Qdrant + reranker multilingüe opcional | Fijar `k` de RRF explícitamente (valor inicial `60`; el valor por defecto de Qdrant es `2`). El reranker queda **desactivado por defecto**: se habilita solo si mejora `nDCG@k`/`MRR` con latencia aceptable en CPU. Si falla o supera su timeout, se degrada a RRF. |
-| **API Backend** | **FastAPI** + Uvicorn | Contratos tipados con Pydantic y contrato OpenAPI 3.1 publicado en [`docs/openapi.json`](openapi.json), sin páginas de documentación interactiva. Un solo proceso en loopback. El streaming (SSE) queda para la Fase 8 ([ADR-0007](adr/0007-rest-api-keys-and-budget-reservations.md)). |
+| **API Backend** | **FastAPI** + Uvicorn | Contratos tipados con Pydantic y contrato OpenAPI 3.1 publicado en [`docs/openapi.json`](openapi.json), sin páginas de documentación interactiva. Un solo proceso en loopback. Sin streaming: las citas se validan después de la generación, así que el texto parcial podría retirarse ([ADR-0007](adr/0007-rest-api-keys-and-budget-reservations.md)). |
 | **CLI** | **Typer** + Rich | Comandos claros para ingesta incremental, `reindex` por modelo de embeddings (Fase 4), consulta interactiva, ejecución de evals y diagnóstico. |
-| **Frontend (UI Chat + Métricas)** | **React + Vite + TypeScript + Tailwind CSS** con gráficos (Recharts/ECharts) | **Confirmado.** Control total sobre UX/UI, estética cuidada, visualización clara de citas, cambio de rol (RBAC), historial de chat y dashboard de métricas. |
+| **Frontend (UI Chat + Métricas)** | **React + Vite + TypeScript + Tailwind CSS** con gráficos (Recharts/ECharts) | **Confirmado.** Control total sobre UX/UI, estética cuidada, visualización clara de citas, cambio de rol (RBAC) y dashboard de métricas (`09-web-ui-metrics`). El mismo servicio entrega el build estático ([ADR-0008](adr/0008-same-origin-web-ui-with-keys-in-memory.md)). |
 | **Evaluación** | **DeepEval** + módulo propio de métricas de IR y telemetría | DeepEval cubre `Faithfulness`, `Answer Relevancy` y `Answer Correctness` con juez Anthropic. Las métricas de retrieval (`Recall@k`, `Precision@k`, `Hit Rate@k`, `MRR`, `nDCG@k`) y `Abstención correcta` se calculan de forma **determinista** (costo \$0). |
 | **Observabilidad** | Logs estructurados JSON (`structlog` / stdlib JSON) + SQLite local para histórico de evals y trazas | Permite calcular `p50`/`p95`, costo por consulta y tasa de errores sin levantar un stack pesado desde el día 1. |
 | **Citas** | Bloques `search_result` de la **Messages API** con `citations.enabled: true` | La API devuelve `source`, `cited_text` e índices del bloque citado, sin parsear citas escritas por el modelo. La unidad mínima citable es el bloque: dividir los chunks en bloques cortos para obtener citas precisas. |
@@ -86,7 +86,7 @@ flowchart TB
     end
 
     subgraph Online["Pipeline de Consulta (Online / Resiliente)"]
-        U["UI Chat (Fase 8) / Cliente HTTP"] --> API["FastAPI: API key con rol + Rate Limit"]
+        U["UI Chat / Cliente HTTP"] --> API["FastAPI: API key con rol + Rate Limit"]
         CLI["CLI (rag ask)"] --> QP
         API --> QP["Query Processor (Detección idioma + Traducción/Expansión para BM25)"]
         QP --> HY["Consulta híbrida Qdrant\n(Dense + BM25, un único filtro RBAC, RRF)"]
@@ -260,13 +260,15 @@ rag_system/
 │       ├── middleware.py           # ID y log de cada request, límite del body
 │       ├── errors.py               # Errores RFC 9457 sin datos enviados por el cliente
 │       ├── openapi.py              # Esquema OpenAPI: errores y credenciales
-│       ├── routes/                 # health, query, ingest y operations (metrics, evals, traces)
+│       ├── routes/                 # health, me, query, ingest, operations (metrics, evals, traces) y web
 │       └── schemas.py              # Contratos REST tipados
-├── web/                            # UI de Chat + Dashboard de Métricas (React + Vite + TS + Tailwind)
+├── web/                            # UI de Chat (React + Vite + TS + Tailwind); el dashboard es `09-web-ui-metrics`
 │   ├── src/
-│   │   ├── components/             # Chat, CitationsPanel, RoleSwitcher, MetricsDashboard
-│   │   ├── pages/                  # ChatPage, EvaluationPage, TracesPage
-│   │   └── api/                    # Cliente tipado hacia FastAPI
+│   │   ├── api/                    # Cliente tipado, comparado con docs/openapi.json
+│   │   ├── components/             # Keys, selector de rol, chat, respuesta, evidencia y estado
+│   │   ├── i18n/                   # Textos en español e inglés
+│   │   └── state/                  # Keys y conversaciones en memoria
+│   ├── e2e/                        # Pruebas en Chromium, que inicia pytest
 │   └── package.json
 ├── evals/
 │   ├── dataset.jsonl               # Golden dataset (30–50+ preguntas ES/EN, roles, abstención)
@@ -330,7 +332,7 @@ rag_system/
 
 > **Único punto de control:** una sola función traduce el rol a un filtro de Qdrant, aplicado a las ramas densa y sparse. El puerto `VectorStore` exige un rol en toda búsqueda; no existe una variante sin filtro.
 
-> **Alcance del selector de rol:** el selector de la UI es una herramienta de demostración, no autenticación. La API obtiene el rol de la API key, que el servidor verifica, y nunca de un rol enviado por el cliente. Por eso, cambiar de rol en la UI implica usar la key de otro rol.
+> **Alcance del selector de rol:** el selector de la UI es una herramienta de demostración, no autenticación. La API obtiene el rol de la API key, que el servidor verifica, y nunca de un rol enviado por el cliente. Por eso, cambiar de rol en la UI es usar la key de otro rol: la persona agrega una key por rol, y cada key tiene su propia conversación.
 
 ### Collections en Qdrant (1 por modelo de embeddings) y comando `reindex` (Fase 4)
 
@@ -385,6 +387,7 @@ Como los 76 documentos están en inglés y las consultas pueden llegar en **espa
 | **Rate limiting y entrada** | En la API, 30 requests por minuto por key y 30 autenticaciones fallidas por minuto por dirección, sin bloquear las keys válidas. Body de hasta 64 KiB, preguntas de hasta 2.000 caracteres y campos desconocidos rechazados. |
 | **Concurrencia en la API** | Hasta 4 consultas a la vez, sin cola: la siguiente recibe `503` con `Retry-After`. Una sola ingesta a la vez; una respuesta que se superpone con ella se marca `degraded: true` y no se guarda en caché. |
 | **Errores de la API** | `application/problem+json` (RFC 9457) con un `code` estable y el `request_id`, sin valores enviados, mensajes de excepción ni rutas de archivos. |
+| **Interfaz web** | Mismo origen que la API y `Content-Security-Policy` estricta, sin `unsafe-inline`. Las keys y las conversaciones viven solo en la memoria de la pestaña. El texto de las respuestas no es confiable: se muestran pocos elementos de Markdown, y nunca HTML, enlaces ni imágenes ([ADR-0008](adr/0008-same-origin-web-ui-with-keys-in-memory.md)). |
 | **Exposición** | Solo loopback, porque las keys viajan sin TLS. Sin CORS. TLS y exposición pública quedan para la Fase 9. |
 
 ---
@@ -469,16 +472,17 @@ Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el c
 
 ## 11. Diseño UX/UI de la interfaz web (`web/`)
 
-La UI prioriza **claridad, confianza y trazabilidad**, evitando ruido visual y respetando principios modernos de UX/UI (jerarquía clara, contraste accesible, tipografía legible, modo oscuro/claro opcional, diseño responsivo y estados vacíos/carga/error cuidados).
+La UI prioriza **claridad, confianza y trazabilidad**, evitando ruido visual y respetando principios modernos de UX/UI (jerarquía clara, contraste accesible, tipografía legible, modo oscuro o claro según el sistema, diseño responsivo y estados vacíos/carga/error cuidados).
 
-> **Límites de la API actual (Fase 7):** `/v1/query` no devuelve scores ni niveles de acceso, y las trazas no guardan preguntas, respuestas ni pasos intermedios. Lo que sigue y dependa de esos datos requiere una decisión en la spec de la Fase 8.
+> **Estado:** el chat está construido (`08-web-ui-chat`). El dashboard y el inspector quedan para `09-web-ui-metrics`. `/v1/query` no devuelve scores, y las trazas no guardan preguntas, respuestas ni pasos intermedios: lo que dependa de esos datos requiere una decisión en esa spec.
 
 ### Secciones principales
 
 1. **Chat Principal (`/`)**
-   - Barra lateral compacta: historial de conversaciones, **selector de rol RBAC** (para probar permisos en vivo: `viewer`, `sales`, `hr`, `admin`), selector de idioma preferido y estado del índice/Qdrant.
+   - Encabezado con el estado del servicio (`/ready`) y el selector de idioma de la interfaz (español o inglés).
+   - Barra lateral con las keys agregadas, que funciona como **selector de rol RBAC**. Cada key tiene una conversación, que se pierde al recargar la página. Cada pregunta se responde por separado.
    - Área de conversación: respuestas limpias con **chips de citas numeradas**, indicador de modelo usado (`Haiku 5.5` / `Sonnet 5.6`), badge de **abstención** o **degradación** cuando aplique, y metadatos compactos por mensaje (`retrieval ms`, `gen ms`, `costo \$`).
-   - Panel lateral desplegable de **Fuentes / Evidencia**: muestra el documento, la sección, el nivel de acceso, el score y el fragmento exacto que respalda cada cita.
+   - Panel lateral desplegable de **Fuentes / Evidencia**: muestra el documento, la sección, el nivel de acceso y el fragmento exacto que respalda cada cita. No muestra scores, que solo ordenan resultados. Hasta 768 píxeles de ancho es un diálogo modal.
 2. **Dashboard de Evaluación y Desempeño (`/metrics`)**
    - **Tarjetas KPI** con resumen ejecutivo y barra de presupuesto consumido (`\$X.XX / \$5.00`).
    - **Bloque Retrieval:** `Recall@k`, `Precision@k`, `Hit Rate@k`, `MRR`, `nDCG@k` (gráficos de barras y evolución entre corridas).
