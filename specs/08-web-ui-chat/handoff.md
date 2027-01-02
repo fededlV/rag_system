@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/08-web-ui-chat/spec.md`
 - **Tasks:** `specs/08-web-ui-chat/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `claude`
 - **Created:** `2027-01-02`
 
