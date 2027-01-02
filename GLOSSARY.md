@@ -22,7 +22,7 @@
 - **Fingerprint:** A hash of everything that determines the indexed points of a document: the texts of its chunks, its metadata with the access level, and the dense and sparse models. A different fingerprint means that the document must be indexed again.
 - **Index version:** A hash of the fingerprints of all documents. Two indexes with the same version have the same content.
 - **Access level:** The sensitivity of a document: `public`, `sales`, or `hr_confidential`.
-- **Role:** What a user may read: `viewer`, `sales`, `hr`, or `admin`. A verified credential determines it, never the client.
+- **Role:** What a user may read: `viewer`, `sales`, `hr`, or `admin`. In the HTTP API, the API key determines it, never the client. In the CLI, `--role` is a demonstration flag.
 - **Role filter:** The Qdrant filter that a single function derives from the role. Every search requires it.
 - **Dense search:** Search by the similarity of embeddings. It connects Spanish questions with English text.
 - **Sparse search (BM25):** Search by exact terms, such as names, products, and amounts.
@@ -43,8 +43,13 @@
 - **Judge metrics:** `faithfulness` (share of claims that the supplied passages support), `answer_relevancy` (share of statements that address the question), and `answer_correctness` (agreement with the expected answer).
 - **Run (evaluation):** One execution of a selection of cases with one system. Its identity holds everything that must be equal to resume it or to compare it.
 - **Scored/eligible:** The cases that a judge scored, out of those that it had to score. Below 90%, the metric is `INCOMPLETE`.
-- **Reservation:** The estimated cost of a call, stored before it is sent and replaced by its real cost.
-- **Trace:** The stored measurements of one `rag ask` request, without any text of it.
+- **API key:** The credential of one client of the HTTP API, tied to one role. It is shown once, and only its digest is stored.
+- **Key ID:** The public part of an API key. It identifies the key in the logs and in the command that revokes it.
+- **Query slot:** The right to run one query in the HTTP API. Without a free slot, a query is rejected and does not wait.
+- **Problem details:** The JSON format of the errors of the HTTP API (RFC 9457). Its `code` identifies the error.
+- **Reservation:** The estimated cost of a call, stored before it is sent. It is removed when the real cost is recorded, or when nothing was billed.
+- **Stale reservation:** A reservation older than one hour, whose call may have been billed. Releasing it records its estimate as spend and does not restore the budget.
+- **Trace:** The stored measurements of one question of `rag ask` or the HTTP API, without any text of it.
 - **Cost guard:** The component that calculates the cost of each call and blocks calls that would exceed the budget.
 - **`as_of_date`:** The reference date of a question whose answer depends on time, such as which contracts are active.
-- **Correlation ID:** The identifier shared by every log line of one operation.
+- **Correlation ID:** The identifier shared by every log line of one operation. In the HTTP API, it is the `request_id` of the answer.
