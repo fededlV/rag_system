@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from rag_system.domain.errors import GuardrailError
+from rag_system.domain.errors import GuardrailError, InvalidQuestionError
 from rag_system.evaluation.dataset import load_dataset
 from rag_system.ingestion.loader import load_corpus
 from rag_system.observability.telemetry import configure_logging
@@ -154,3 +154,23 @@ def test_redact_pii_and_hash_query() -> None:
     assert len(hash_query(nfc)) == 64
     assert hash_query("Carllm") != hash_query("carllm")
     assert hash_query("qué") != hash_query("que")
+
+
+def test_an_oversized_question_is_rejected_before_it_is_normalized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sorting a long run of combining marks takes quadratic time and blocks every thread."""
+
+    def normalize(form: str, text: str) -> str:
+        raise AssertionError("normalized")
+
+    monkeypatch.setattr("rag_system.security.guardrails.unicodedata.normalize", normalize)
+    with pytest.raises(InvalidQuestionError, match="exceeds maximum length"):
+        sanitize_query("a" + "\u0301" * 20 + "\u0323" * 20, max_chars=10)
+
+
+def test_a_decomposed_question_of_the_maximum_length_is_accepted() -> None:
+    composed = "\u1f82" * 10  # No character of NFC has more than four code points in NFD.
+    decomposed = unicodedata.normalize("NFD", composed)
+    assert len(decomposed) == 40
+    assert sanitize_query(f"  {decomposed}\x00 ", max_chars=10) == composed
