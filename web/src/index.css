@@ -1,1 +1,55 @@
 @import "tailwindcss";
+
+/* Each color has its light and dark value, and the system chooses one. */
+@theme {
+  --color-page: light-dark(#f5f6f3, #121715);
+  --color-surface: light-dark(#ffffff, #1b2220);
+  --color-line: light-dark(#d5dad3, #35403c);
+  --color-control: light-dark(#77827b, #7d8b85);
+  --color-ink: light-dark(#18211d, #e9eeea);
+  --color-muted: light-dark(#4e5a54, #a8b4ae);
+  --color-accent: light-dark(#0f6b60, #5fd0bf);
+  --color-on-accent: light-dark(#ffffff, #0b1f1b);
+  --color-accent-soft: light-dark(#e0efeb, #1e3a35);
+  --color-warn: light-dark(#7a4a00, #f2c070);
+  --color-warn-soft: light-dark(#fdf1dc, #3a2d16);
+  --color-danger: light-dark(#a3241c, #ffaaa1);
+  --color-danger-soft: light-dark(#fcebe9, #421f1c);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .field {
+    @apply rounded-md border border-control bg-surface px-3 py-2 text-ink;
+  }
+
+  .button {
+    @apply cursor-pointer rounded-md bg-accent px-4 py-2 font-medium text-on-accent;
+  }
+
+  .button:disabled {
+    @apply cursor-not-allowed bg-line text-muted;
+  }
+
+  .button-quiet {
+    @apply cursor-pointer rounded-md border border-control px-3 py-1.5 text-sm text-ink;
+  }
+
+  .badge {
+    @apply inline-block rounded px-2 py-0.5 text-xs font-medium;
+  }
+}

@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (credentials, RBAC, PII)`
 - **Target Modules / Files:** `web/src/i18n/messages.ts`, `web/src/state/session.ts`, `web/src/state/session.test.ts`, `web/src/components/problem.tsx`, `web/src/components/problem.test.tsx`, `web/src/components/key-form.tsx`, `web/src/components/key-form.test.tsx`, `web/src/components/role-selector.tsx`, `web/src/components/role-selector.test.tsx`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each answer of `/v1/me`, its countdown, a repeated role, a blank or non-ASCII key, a late answer after a switch, after a removal, and after another key of the same role, the draft of each conversation, no active key after a removal, a `401`, and empty browser storage.
-  - [ ] GREEN: they pass, and no component shows a key.
+  - [x] RED: tests fail for each answer of `/v1/me`, its countdown, a repeated role, a blank or non-ASCII key, a late answer after a switch, after a removal, and after another key of the same role, the draft of each conversation, no active key after a removal, a `401`, and empty browser storage.
+  - [x] GREEN: they pass, and no component shows a key.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: Chat and safe answers
 - **Covers Spec IDs:** `S3.3`, `S3.4`, `S4.1`, `S4.2`, `S4.4`, `S5.2`, `S5.3`, `S6.1`

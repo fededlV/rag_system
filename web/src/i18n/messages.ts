@@ -26,7 +26,6 @@ export type Messages = {
     invalid: string;
     repeated: (role: string) => string;
     added: string;
-    use: (role: string, client: string, id: string) => string;
     remove: (role: string) => string;
     rejected: string;
     rejectedNotice: string;
@@ -119,7 +118,6 @@ const en: Messages = {
     invalid: "The key is not valid.",
     repeated: (role) => `There is already a key for ${role}. Remove it first.`,
     added: "Role",
-    use: (role, client, id) => `${role}, client ${client}, key ${id}`,
     remove: (role) => `Remove the key for ${role}`,
     rejected: "Rejected",
     rejectedNotice: "The service rejected this key. Remove it to add another one.",
@@ -219,7 +217,6 @@ const es: Messages = {
     invalid: "La clave no es válida.",
     repeated: (role) => `Ya hay una clave para ${role}. Quítela primero.`,
     added: "Rol",
-    use: (role, client, id) => `${role}, cliente ${client}, clave ${id}`,
     remove: (role) => `Quitar la clave de ${role}`,
     rejected: "Rechazada",
     rejectedNotice: "El servicio rechazó esta clave. Quítela para agregar otra.",
