@@ -170,10 +170,10 @@
 - **Risk Tier:** `high (public API contract)`
 - **Target Modules / Files:** `docs/openapi.json`, `src/rag_system/api/**`, `tests/contract/test_openapi.py`
 - **Acceptance Criteria:**
-  - [ ] RED: the contract test fails without the committed schema.
-  - [ ] GREEN: the schema matches, and Schemathesis finds no failure.
+  - [x] RED: the contract test fails without the committed schema.
+  - [x] GREEN: the schema matches, and Schemathesis finds no failure.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T15`: End-to-end tests and performance
 - **Covers Spec IDs:** `S3.3`, `S4.2`, `S9.3`
@@ -182,10 +182,10 @@
 - **Risk Tier:** `high (RBAC)`
 - **Target Modules / Files:** `tests/integration/test_api_e2e.py`, `tests/serve_launcher.py`, `tests/integration/conftest.py`
 - **Acceptance Criteria:**
-  - [ ] RED: the tests fail before the service fixture exists. The shared fixture sets `RAG_API__KEYS_PATH` to a temporary path.
-  - [ ] GREEN: they pass with the real corpus and `0` unauthorized chunks; `handoff.md` records the measured targets of section 4.
+  - [x] RED: the tests fail before the service fixture exists. The shared fixture sets `RAG_API__KEYS_PATH` to a temporary path.
+  - [x] GREEN: they pass with the real corpus and `0` unauthorized chunks; `handoff.md` records the measured targets of section 4.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make scan && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T16`: Documentation
 - **Covers Spec IDs:** `S9.2`
@@ -194,10 +194,10 @@
 - **Risk Tier:** `low`
 - **Target Modules / Files:** `README.md`, `GLOSSARY.md`, `docs/ARCHITECTURE.md`
 - **Acceptance Criteria:**
-  - [ ] RED: N/A: documentation.
-  - [ ] GREEN: `README.md` covers keys, routes, and limits; `docs/ARCHITECTURE.md` (Spanish) matches the result.
+  - [x] RED: N/A: documentation.
+  - [x] GREEN: `README.md` covers keys, routes, and limits; `docs/ARCHITECTURE.md` (Spanish) matches the result.
 - **Verification Command:** `make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T17`: Live check and closure (human gate)
 - **Covers Spec IDs:** `S9.4`
