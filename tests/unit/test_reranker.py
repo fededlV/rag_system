@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ import numpy as np
 import pytest
 
 from rag_system.domain.errors import RerankerError
+from rag_system.domain.models import Chunk
 from rag_system.retrieval import dense, model_files
 from rag_system.retrieval.reranker import OnnxCrossEncoderReranker
 from tests.fakes import make_chunk
@@ -136,6 +138,38 @@ def test_rerank_overlong_query_raises_reranker_error(
     assert SENTINEL not in str(caught.value)
 
 
+def test_concurrent_calls_wait_for_their_turn_and_never_overlap(
+    reranker_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    active = 0
+    highest = 0
+
+    class CountingSession:
+        def run(self, names: Sequence[str], inputs: Mapping[str, Any]) -> list[Any]:
+            nonlocal active, highest
+            active += 1
+            highest = max(highest, active)
+            time.sleep(0.02)
+            active -= 1
+            return [np.array([[1.0]], dtype=np.float32)]
+
+    monkeypatch.setattr(dense, "create_session", lambda path: CountingSession())
+    reranker = OnnxCrossEncoderReranker(reranker_cache)
+    reranker.load()
+    barrier = threading.Barrier(4)
+
+    def rerank(number: int) -> Chunk:
+        chunk = make_chunk(f"{number}.md")
+        barrier.wait(timeout=10)
+        [ranked] = reranker.rerank("one", [chunk], top_k=1, timeout_seconds=5.0)
+        assert ranked.chunk == chunk
+        return chunk
+
+    with ThreadPoolExecutor(4) as pool:
+        assert len(set(pool.map(rerank, range(4)))) == 4
+    assert highest == 1
+
+
 def test_rerank_timeout_busy_rejection_and_sanitized_errors(
     reranker_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -157,11 +191,15 @@ def test_rerank_timeout_busy_rejection_and_sanitized_errors(
     assert time.perf_counter() - t0 < 0.5
     assert SENTINEL not in str(caught.value)
 
-    # Overlapping call while daemon worker is still busy fails immediately.
+    # An overlapping call waits for its turn at most its timeout.
+    t0 = time.perf_counter()
     with pytest.raises(RerankerError, match="busy"):
-        reranker.rerank("one", [chunk], top_k=1, timeout_seconds=0.5)
+        reranker.rerank("one", [chunk], top_k=1, timeout_seconds=0.1)
+    assert 0.1 <= time.perf_counter() - t0 < 0.5
 
+    # The end of the late call gives the turn back.
     release.set()
+    assert len(reranker.rerank("one", [chunk], top_k=1, timeout_seconds=2.0)) == 1
 
 
 def test_rerank_wraps_runtime_and_shape_errors_without_leaking_text(

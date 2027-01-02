@@ -35,11 +35,11 @@ def _sigmoid(value: float) -> float:
 
 
 class _SingleWorker:
-    """Persistent single daemon thread allowing at most one in-flight call."""
+    """Persistent single daemon thread. Concurrent calls wait for their turn."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._busy = False
+        # Held until a call ends, also if its caller stopped waiting for the result.
+        self._turn = threading.Semaphore(1)
         self._tasks: queue.SimpleQueue[
             tuple[Callable[[], Any], queue.SimpleQueue[tuple[bool, Any]]]
         ] = queue.SimpleQueue()
@@ -58,20 +58,17 @@ class _SingleWorker:
             try:
                 result = fn()
             except Exception as error:  # noqa: BLE001
-                with self._lock:
-                    self._busy = False
+                self._turn.release()
                 reply.put((False, error))
             else:
-                with self._lock:
-                    self._busy = False
+                self._turn.release()
                 reply.put((True, result))
 
     def run(self, fn: Callable[[], Any], *, timeout_seconds: float) -> Any:
-        with self._lock:
-            if self._busy:
-                raise RerankerError("reranker worker busy")
-            self._busy = True
-            self._ensure_thread()
+        """Run `fn`, after waiting for the turn at most `timeout_seconds`."""
+        if not self._turn.acquire(timeout=timeout_seconds):
+            raise RerankerError("reranker worker busy")
+        self._ensure_thread()
 
         reply: queue.SimpleQueue[tuple[bool, Any]] = queue.SimpleQueue()
         self._tasks.put((fn, reply))
