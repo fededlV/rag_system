@@ -1,18 +1,32 @@
 """Contract of the basic `make` targets (S1.1, S1.2, S1.3, S1.5, S1.6)."""
 
 import hashlib
+import json
 import os
+import re
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from tests.contract.conftest import RunGit, RunMake
+from tests.contract.conftest import ROOT, RunGit, RunMake
 
 UNUSED_IMPORT = '"""Defect."""\n\nimport os\n'
 TYPE_ERROR = '"""Defect."""\n\nVALUE: int = "text"\n'
 MISFORMATTED = '"""Defect."""\n\nVALUE   =   [1,2]\n'
 FAILING_TEST = "def test_defect() -> None:\n    assert 1 == 2\n"
+
+# What each target runs in `web/`, in order.
+WEB_STEPS = {
+    "setup": ["ci --ignore-scripts"],
+    "lint": ["run lint"],
+    "fmt": ["run fmt"],
+    "fmt-fix": ["run fmt-fix"],
+    "test": ["run test"],
+    "test-diff": ["run test:coverage"],
+    "build": ["run build", "run check-bundle"],
+    "e2e": ["run build"],
+}
 
 CACHES = {"__pycache__", ".mypy_cache", ".ruff_cache", ".pytest_cache"}
 
@@ -180,3 +194,54 @@ def test_release_is_a_dry_run(project: Path, run_make: RunMake, tmp_path: Path) 
     assert len(list((project / "dist").glob("*.whl"))) == 1
     assert not calls.exists()
     assert "publish" not in result.stdout + result.stderr
+
+
+# The web project (S7.1 of 08-web-ui-chat)
+
+
+@pytest.fixture
+def python_steps_pass(tmp_path: Path) -> str:
+    """Return a PATH where the other tools do nothing, because only npm matters."""
+    stubs = tmp_path / "other-tools"
+    stubs.mkdir()
+    for name in ("uv", "docker"):
+        (stubs / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        (stubs / name).chmod(0o755)
+    return f"{stubs}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize("target", WEB_STEPS)
+def test_target_runs_its_web_steps_and_fails_with_any_of_them(
+    run_git: RunGit, run_make: RunMake, npm_calls: Path, python_steps_pass: str, target: str
+) -> None:
+    steps = [f"--prefix web {step}" for step in WEB_STEPS[target]]
+
+    result = run_make(target, PATH=python_steps_pass)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert npm_calls.read_text(encoding="utf-8").splitlines() == steps
+    for step in steps:
+        assert run_make(target, PATH=python_steps_pass, NPM_FAILS=step).returncode != 0
+
+
+def test_web_packages_are_exact_and_run_no_install_script() -> None:
+    package = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "web/package-lock.json").read_text(encoding="utf-8"))
+    versions = package["dependencies"] | package["devDependencies"]
+
+    assert set(package["dependencies"]) == {"react", "react-dom", "react-markdown"}
+    assert [name for name, value in versions.items() if not re.fullmatch(r"[\d.]+", value)] == []
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    assert lock["packages"][""]["devDependencies"] == package["devDependencies"]
+    assert package["engines"] == {"node": ">=22.23.4 <23"}
+    # npm skips `pre` and `post` scripts with `ignore-scripts`.
+    assert [name for name in package["scripts"] if name.startswith(("pre", "post"))] == []
+    options = (ROOT / "web/.npmrc").read_text(encoding="utf-8").splitlines()
+    assert {"engine-strict=true", "ignore-scripts=true"} <= set(options)
+
+
+def test_the_minimum_coverage_is_for_each_web_file() -> None:
+    config = (ROOT / "web/vite.config.ts").read_text(encoding="utf-8")
+
+    assert "thresholds: { lines: 90, perFile: true }" in config
+    assert 'exclude: ["src/main.tsx", "src/test-setup.ts", "src/**/*.test.{ts,tsx}"]' in config

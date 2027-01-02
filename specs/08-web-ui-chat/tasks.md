@@ -38,10 +38,10 @@
 - **Risk Tier:** `high (build and scan scripts)`
 - **Target Modules / Files:** `web/package.json`, `web/package-lock.json`, `web/.nvmrc`, `web/.npmrc`, `web/scripts/check-bundle.mjs`, `web/src/assets/icon.svg`, `web/tsconfig.json`, `web/vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/app.tsx`, `web/src/app.test.tsx`, `web/src/index.css`, `web/src/test-setup.ts`, `biome.json`, `.gitignore`, `Makefile`, `scripts/scan.sh`, `tests/contract/conftest.py`, `tests/contract/test_make_targets.py`, `tests/contract/test_scan.py`, `tests/contract/test_test_diff.py`
 - **Acceptance Criteria:**
-  - [ ] RED: contract tests with a stub of `npm` fail for each added step and for its failure, and the size check fails for a build over the limit.
-  - [ ] GREEN: they pass, and the real targets pass with a page that only has a title. The versions of `A6`, `react-markdown`, Playwright, and its axe package are in the lock file. A contract test checks the rules of `S7.1` for `package.json` and `.npmrc`; the size check is a command of `make build` and not a `postbuild` script, and `handoff.md` records one rejected run with another Node version.
+  - [x] RED: contract tests with a stub of `npm` fail for each added step and for its failure, and the size check fails for a build over the limit.
+  - [x] GREEN: they pass, and the real targets pass with a page that only has a title. The versions of `A6`, `react-markdown`, Playwright, and its axe package are in the lock file. A contract test checks the rules of `S7.1` for `package.json` and `.npmrc`; the size check is a command of `make build` and not a `postbuild` script, and `handoff.md` records one rejected run with another Node version.
 - **Verification Command:** `make setup && make lint && make fmt && make test && make test-diff && make scan && make build && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T4`: Continuous integration
 - **Covers Spec IDs:** `S7.2`
