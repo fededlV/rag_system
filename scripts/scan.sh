@@ -59,5 +59,6 @@ run "gitleaks (staged changes)" gitleaks --staged
 # --select replaces the configuration, so the exception for `assert` is repeated here.
 run "ruff (security rules)" uv run --no-sync ruff check --select S --ignore S101 src tests
 run "pip-audit" pip_audit
+run "npm audit" npm --prefix web audit
 
 exit "$failed"

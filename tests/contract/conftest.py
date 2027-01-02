@@ -35,6 +35,15 @@ COPIED = (
 # A parent `make` exports these, and they would change how the nested one behaves.
 MAKE_VARIABLES = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES")
 
+# Replaces npm, so that no target needs the packages of `web/` or the network.
+NPM = """\
+#!/bin/sh
+echo "$*" >> "$NPM_CALLS"
+case "$*" in
+  *"$NPM_FAILS") exit 1 ;;
+esac
+"""
+
 RunGit = Callable[..., str]
 RunMake = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -59,19 +68,34 @@ def mypy_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def run_make(project: Path, mypy_cache: Path) -> RunMake:
+def npm_calls(tmp_path: Path) -> Path:
+    """The file with the arguments of each call to npm."""
+    path = tmp_path / "npm-calls"
+    path.touch()
+    return path
+
+
+@pytest.fixture
+def run_make(project: Path, mypy_cache: Path, npm_calls: Path, tmp_path: Path) -> RunMake:
     """Return a runner that reuses the current virtual environment, so it needs no network."""
     make = shutil.which("make")
     assert make is not None, "make is required"
+
+    stub = tmp_path / "npm-stub/npm"
+    stub.parent.mkdir()
+    stub.write_text(NPM, encoding="utf-8")
+    stub.chmod(0o755)
 
     def run(*targets: str, **variables: str) -> subprocess.CompletedProcess[str]:
         env = {key: value for key, value in os.environ.items() if key not in MAKE_VARIABLES}
         env |= {"UV_PROJECT_ENVIRONMENT": sys.prefix, "UV_OFFLINE": "1", "NO_COLOR": "1"}
         env["MYPY_CACHE_DIR"] = str(mypy_cache)
+        env |= {"NPM_CALLS": str(npm_calls), "NPM_FAILS": "nothing"} | variables
+        env["PATH"] = f"{stub.parent}{os.pathsep}{env['PATH']}"
         return subprocess.run(  # noqa: S603
             [make, *targets],
             cwd=project,
-            env=env | variables,
+            env=env,
             capture_output=True,
             text=True,
             timeout=120,

@@ -39,7 +39,7 @@ Scan = Callable[..., tuple[CompletedProcess[str], list[str]]]
 
 
 @pytest.fixture
-def scan(run_git: RunGit, run_make: RunMake, tmp_path: Path) -> Scan:
+def scan(run_git: RunGit, run_make: RunMake, npm_calls: Path, tmp_path: Path) -> Scan:
     stubs, calls = tmp_path / "bin", tmp_path / "calls"
     stubs.mkdir()
     for name, content in (("docker", DOCKER), ("uv", UV)):
@@ -54,8 +54,10 @@ def scan(run_git: RunGit, run_make: RunMake, tmp_path: Path) -> Scan:
             "UV_FAILS": "nothing",
             "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
         }
+        npm_calls.write_text("", encoding="utf-8")
         result = run_make("scan", *arguments, **(defaults | variables))
-        return result, calls.read_text(encoding="utf-8").splitlines()
+        npm = [f"npm {line}" for line in npm_calls.read_text(encoding="utf-8").splitlines()]
+        return result, [*calls.read_text(encoding="utf-8").splitlines(), *npm]
 
     return run
 
@@ -67,6 +69,8 @@ def assert_every_scanner_ran(calls: list[str]) -> None:
     assert all("--redact" in call for call in gitleaks)
     assert any("ruff check" in call and "--select S" in call for call in calls)
     assert any("pip-audit" in call for call in calls)
+    # Any severity, and also the development packages.
+    assert "npm --prefix web audit" in calls
 
 
 def test_clean_tree_runs_every_scanner_and_passes(scan: Scan) -> None:
@@ -90,6 +94,7 @@ def test_clean_tree_runs_every_scanner_and_passes(scan: Scan) -> None:
         ({"UV_FAILS": "ruff check", "UV_CODE": "127"}, "ruff"),
         ({"UV_FAILS": "pip-audit"}, "pip-audit"),
         ({"UV_FAILS": "pip-audit", "UV_CODE": "127"}, "pip-audit"),
+        ({"NPM_FAILS": "audit"}, "npm audit"),
     ],
 )
 def test_failing_scanner_is_named_and_the_others_still_run(
