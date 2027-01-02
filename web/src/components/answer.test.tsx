@@ -11,7 +11,7 @@ const texts = MESSAGES.en.answer;
 function show(change: Partial<Answer> = {}) {
   return render(
     <LanguageProvider>
-      <AnswerView answer={answer(change)} />
+      <AnswerView answer={answer(change)} onOpen={() => {}} />
     </LanguageProvider>,
   ).container;
 }

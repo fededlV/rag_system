@@ -3,13 +3,16 @@ import Markdown from "react-markdown";
 import type { Answer } from "../api/types";
 import { useLanguage } from "../i18n/language";
 import type { Language } from "../i18n/messages";
+import type { Evidence } from "./evidence-panel";
 
 const ALLOWED = ["p", "br", "strong", "em", "ul", "ol", "li", "code"];
 const BLOCKS = ["p", "ul", "ol", "li"];
 const PARAGRAPHS = ["h1", "h2", "h3", "h4", "h5", "h6", "pre"];
 
+type Props = { answer: Answer; onOpen: (evidence: Evidence) => void };
+
 /** An answer of the service. Its text is not trusted. */
-export function AnswerView({ answer }: { answer: Answer }) {
+export function AnswerView({ answer, onOpen }: Props) {
   const { language, messages } = useLanguage();
   const texts = messages.answer;
   const style = answer.abstained ? "border-warn bg-warn-soft" : "border-line bg-surface";
@@ -23,8 +26,17 @@ export function AnswerView({ answer }: { answer: Answer }) {
           <ol className="flex flex-wrap gap-2">
             {answer.citations.map((citation, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: an answer never changes.
-              <li key={index} className="badge max-w-full bg-accent-soft wrap-anywhere">
-                {index + 1} · {citation.doc_id}
+              <li key={index} className="max-w-full">
+                <button
+                  type="button"
+                  className="badge cursor-pointer bg-accent-soft py-1 text-left wrap-anywhere"
+                  aria-label={texts.openSource(index + 1, citation.doc_id)}
+                  onClick={({ currentTarget }) =>
+                    onOpen({ number: index + 1, citation, trigger: currentTarget })
+                  }
+                >
+                  {index + 1} · {citation.doc_id}
+                </button>
               </li>
             ))}
           </ol>

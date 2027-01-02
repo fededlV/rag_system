@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`
-- **Pending Tasks:** `T8`, `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`
+- **Pending Tasks:** `T9`, `T10`, `T11`
 
 ---
 
@@ -53,6 +53,7 @@
 - **`T5`:** lint, format, and 77 web tests, with 100% of the lines. The comparison with the contract finds 8 kinds of planted changes. From here to `T8` only `web/src` changes, so the Python checks run again in `T9`.
 - **`T6`:** lint, format, and 113 web tests, with 100% of the lines.
 - **`T7`:** lint, format, and 160 web tests, with 100% of the lines. Tests and code were written together, so 9 mutations on copies replace the failing run, and the tests caught each one: raw HTML, the breaks between blocks, the `lang`, IME, one conversation for all the keys, a late answer, a pending question, the countdown, and the billing notice.
+- **`T8`:** lint, format, 170 web tests with 100% of the lines, the contract tests, and the build (110.8 kB of JavaScript with gzip). The tests caught 7 mutations on copies: a modal panel in every width, `Escape`, the focus, two requests at the same time, a hidden page, the interval, and another source. jsdom has no `showModal`, so `T9` checks the modal in a browser.
 
 ---
 

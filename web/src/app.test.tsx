@@ -12,7 +12,7 @@ let api: FakeApi;
 
 beforeEach(() => {
   api = new FakeApi();
-  render(<App session={new Session(api)} />);
+  render(<App session={new Session(api)} readStatus={async () => ({ state: "ready" })} />);
 });
 
 async function addKey(role: string) {
@@ -29,9 +29,10 @@ function page(): string {
   return [document.documentElement.outerHTML, ...[...fields].map(({ value }) => value)].join("\n");
 }
 
-test("the page starts without a conversation", () => {
+test("the page starts without a conversation", async () => {
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Insurellm RAG");
   expect(screen.getByRole("main").textContent).toBe(keys.noKeys);
+  expect(await screen.findByText("Service: ready")).toBeTruthy();
 });
 
 test("nothing of a conversation is in the page while another is active", async () => {
@@ -53,6 +54,28 @@ test("nothing of a conversation is in the page while another is active", async (
   await userEvent.type(field(), "salary draft");
   await choose(roles.viewer);
   expect(page()).not.toMatch(/salary|secret/);
+});
+
+test("switching or removing a key closes its source", async () => {
+  await addKey("viewer");
+  await addKey("hr");
+  const open = async () => {
+    await userEvent.type(field(), "Why?{Enter}");
+    await act(() => api.reply(api.questions.length - 1, answer()));
+    await userEvent.click(screen.getAllByRole("button", { name: /Open source 1/ })[0] as Element);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  };
+
+  await open();
+  await choose(roles.viewer);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await choose(roles.hr);
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: keys.remove(roles.hr) }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText(keys.label));
 });
 
 test("another conversation has its own live region", async () => {

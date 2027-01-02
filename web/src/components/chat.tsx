@@ -1,7 +1,8 @@
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
 import { useLanguage } from "../i18n/language";
 import { canSend, type Entry, type Session } from "../state/session";
 import { AnswerView } from "./answer";
+import { type Evidence, EvidencePanel } from "./evidence-panel";
 import { ProblemNotice, useCountdown } from "./problem";
 
 type Props = { session: Session; entry: Entry };
@@ -10,38 +11,43 @@ type Props = { session: Session; entry: Entry };
 export function Chat({ session, entry }: Props) {
   const { messages } = useLanguage();
   const { turns, pending, problem } = entry.conversation;
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const close = useCallback(() => setEvidence(null), []);
   const isEmpty = turns.length === 0 && pending === null;
   return (
-    <section className="flex min-w-0 flex-1 flex-col gap-4">
-      <h2 className="text-lg font-semibold">
-        {messages.chat.conversation(messages.roles[entry.identity.role])}
-      </h2>
-      {/* Each region is announced when it changes, and not when the conversation opens. */}
-      <div role="log" aria-label={messages.chat.answer} className="space-y-4">
-        {isEmpty && <p className="text-muted">{messages.chat.empty}</p>}
-        {turns.map((turn) => (
-          <article key={turn.id} className="space-y-2">
-            <Question text={turn.question} />
-            <AnswerView answer={turn.answer} />
-          </article>
-        ))}
-        {pending !== null && (
-          <div className="space-y-2">
-            <Question text={pending} />
-            <p className="animate-pulse text-muted motion-reduce:animate-none">
-              {messages.chat.pending}
-            </p>
-          </div>
-        )}
-      </div>
-      <div role="status">{problem && <ProblemNotice problem={problem} />}</div>
-      {entry.rejected && <p className="text-sm text-danger">{messages.keys.rejectedNotice}</p>}
-      <QuestionForm session={session} entry={entry} />
-    </section>
+    <div className="flex min-w-0 flex-1 gap-6">
+      <section className="flex min-w-0 flex-1 flex-col gap-4">
+        <h2 className="text-lg font-semibold">
+          {messages.chat.conversation(messages.roles[entry.identity.role])}
+        </h2>
+        {/* Each region is announced when it changes, and not when the conversation opens. */}
+        <div role="log" aria-label={messages.chat.answer} className="space-y-4">
+          {isEmpty && <p className="text-muted">{messages.chat.empty}</p>}
+          {turns.map((turn) => (
+            <article key={turn.id} className="space-y-2">
+              <Question text={turn.question} />
+              <AnswerView answer={turn.answer} onOpen={setEvidence} />
+            </article>
+          ))}
+          {pending !== null && (
+            <div className="space-y-2">
+              <Question text={pending} />
+              <p className="animate-pulse text-muted motion-reduce:animate-none">
+                {messages.chat.pending}
+              </p>
+            </div>
+          )}
+        </div>
+        <div role="status">{problem && <ProblemNotice problem={problem} />}</div>
+        {entry.rejected && <p className="text-sm text-danger">{messages.keys.rejectedNotice}</p>}
+        <QuestionForm session={session} entry={entry} />
+      </section>
+      {evidence && <EvidencePanel evidence={evidence} onClose={close} />}
+    </div>
   );
 }
 
-function Question({ text }: { text: ReactNode }) {
+function Question({ text }: { text: string }) {
   const { messages } = useLanguage();
   return (
     <div className="rounded-lg bg-accent-soft p-3">
