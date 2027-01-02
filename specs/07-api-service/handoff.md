@@ -60,6 +60,10 @@
 | T7 | claude | opus | 8f78391d-0007-478d-a063-8039bfcec353 | api-shell | 2027-01-01 |
 | T8 | claude | opus | d704b1b2-92ed-4887-b51a-a906a3e1c52c | api-shell | 2027-01-01 |
 | T5 | claude | opus | 0b2db9e3-f696-4f0f-a377-c67eae716b85 | api-pipeline | 2027-01-01 |
+| T9 | claude | opus | 14a99777-45c7-47c9-876a-4528450aecdd | api-routes | 2027-01-01 |
+| T10 | claude | opus | 31b3636b-470b-4e85-bf73-94c42cb577e7 | api-routes | 2027-01-01 |
+| T12 | claude | opus | 45d91858-c9e1-4da5-b8c7-859afc8dfb54 | api-routes | 2027-01-01 |
+| T13 | claude | opus | b8dd5dc1-104f-410e-b7b3-784f47d9ca8f | api-routes | 2027-01-01 |
 
 ---
 
@@ -82,6 +86,10 @@
 | T7 | builder/tdd-slice@v2 | opus | - | - | - |
 | T8 | builder/tdd-slice@v2 | opus | - | - | - |
 | T5 | builder/tdd-slice@v2 | opus | - | - | - |
+| T9 | builder/tdd-slice@v2 | opus | - | - | - |
+| T10 | builder/tdd-slice@v2 | opus | - | - | - |
+| T12 | builder/tdd-slice@v2 | opus | - | - | - |
+| T13 | builder/tdd-slice@v2 | opus | - | - | - |
 
 ---
 
