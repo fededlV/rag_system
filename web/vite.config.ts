@@ -22,7 +22,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/main.tsx", "src/test-setup.ts", "src/**/*.test.{ts,tsx}"],
+      exclude: ["src/main.tsx", "src/test-setup.ts", "src/test-data.ts", "src/**/*.test.{ts,tsx}"],
       reporter: ["text"],
       thresholds: { lines: 90, perFile: true },
     },

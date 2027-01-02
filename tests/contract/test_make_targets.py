@@ -244,4 +244,5 @@ def test_the_minimum_coverage_is_for_each_web_file() -> None:
     config = (ROOT / "web/vite.config.ts").read_text(encoding="utf-8")
 
     assert "thresholds: { lines: 90, perFile: true }" in config
-    assert 'exclude: ["src/main.tsx", "src/test-setup.ts", "src/**/*.test.{ts,tsx}"]' in config
+    excluded = ["src/main.tsx", "src/test-setup.ts", "src/test-data.ts", "src/**/*.test.{ts,tsx}"]
+    assert f"exclude: {json.dumps(excluded)}" in config
