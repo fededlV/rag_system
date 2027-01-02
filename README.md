@@ -316,7 +316,7 @@ Open `http://127.0.0.1:8000`, and paste the key. Add one key for each role that 
 | `make lint` | Style and strict type checks |
 | `make fmt` | Format check (`make fmt-fix` applies the format) |
 | `make test` | Tests that need neither Docker nor network access |
-| `make test-diff` | Tests, with 90% coverage of the changed lines in `src/` |
+| `make test-diff` | Tests, with 90% coverage of the changed lines in `src/`, and of each file in `web/src` |
 | `make e2e` | Tests against the local Qdrant, which it starts, and of the web interface in Chromium |
 | `uv run --no-sync pytest -m model` | Tests with the real model, which need its files and the local Qdrant |
 | `make scan` | Secrets, security rules, and vulnerable dependencies |

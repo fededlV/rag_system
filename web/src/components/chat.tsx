@@ -73,7 +73,9 @@ function QuestionForm({ session, entry }: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
+    // Safari ends the composition before this event, and marks it only with the code 229.
+    const isComposing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key === "Enter" && !event.shiftKey && !isComposing) submit(event);
   }
 
   return (

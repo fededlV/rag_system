@@ -56,6 +56,7 @@
 - **`T8`:** lint, format, 170 web tests with 100% of the lines, the contract tests, and the build (110.8 kB of JavaScript with gzip). The tests caught 7 mutations on copies: a modal panel in every width, `Escape`, the focus, two requests at the same time, a hidden page, the interval, and another source. jsdom has no `showModal`, so `T9` checks the modal in a browser.
 - **`T9`:** all targets pass with the locked Chromium (revision 1260, download approved by the human): 2062 unit, 130 contract, 170 web, and 41 end-to-end tests, `make scan`, and `make build`. The last one runs 23 browser tests. In the main flow LCP is 148 ms, CLS is 0.0003, and the longest interaction is 24 ms; the JavaScript is 110.8 kB with gzip. axe finds 0 violations in 4 states, 3 widths, and 2 color schemes. The keyboard test found a missing outline in the calendar button of the date field, now fixed. An injected inline script is reported as a violation, and a 300 ms handler is rejected. Without the browser, the target fails with the install command.
 - **`T10`:** the documentation tests pass. `README.md`, `GLOSSARY.md`, `THIRD_PARTY_NOTICES.md`, and `docs/ARCHITECTURE.md` describe the result.
+- **Audit round 1 (`PASS`):** its four NonBlocking findings are fixed. An ordered list keeps its first number, `Enter` with the key code 229 does not send, `README.md` names the coverage of `web/src`, and the output of `make test-diff`, `make scan`, and `make e2e` goes to the next round as evidence. The three new test cases failed before the fixes.
 
 ---
 
@@ -68,6 +69,8 @@
 | challenge-r3 | claude | sonnet | f935ddbb-36b0-4b50-91f7-bc5df7a76b72 | - | 2027-01-02 |
 | challenge-r4 | claude | sonnet | 6370ef4a-e7fe-45e9-a32a-8f500c13a7ab | - | 2027-01-02 |
 | challenge-r5 | claude | sonnet | a5d1f821-8d9c-4c59-9f4b-1837c9da32e5 | - | 2027-01-02 |
+| audit-r1-devops | claude | opus | e85667c0-ca8b-40c9-8489-714bfd2505ae | - | 2027-01-02 |
+| audit-r1 | claude | opus | 8abfab18-a38e-4312-a22c-51685cf08561 | - | 2027-01-02 |
 
 ---
 
@@ -80,6 +83,8 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| audit-r1-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
