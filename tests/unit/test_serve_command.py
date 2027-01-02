@@ -14,8 +14,9 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
+from queue import SimpleQueue
 from typing import Any
 
 import httpx
@@ -335,14 +336,17 @@ class Service:
             assert time.monotonic() < deadline
             time.sleep(0.02)
 
-    def post_in_background(self, path: str, **options: Any) -> None:
+    def post_in_background(self, path: str, **options: Any) -> SimpleQueue[httpx.Response]:
+        """Return a queue that gets the answer, if there is one."""
+        answers: SimpleQueue[httpx.Response] = SimpleQueue()
+
         def post() -> None:
-            try:
-                self.client.request("POST" if "json" in options else "GET", path, **options)
-            except (httpx.HTTPError, RuntimeError):
-                pass  # The shutdown closes the connection.
+            method = "POST" if "json" in options else "GET"
+            with suppress(httpx.HTTPError, RuntimeError):  # The shutdown closes the connection.
+                answers.put(self.client.request(method, path, **options))
 
         threading.Thread(target=post, daemon=True).start()
+        return answers
 
     def stop(self, number: signal.Signals) -> tuple[int, float]:
         """Return the exit code, and the seconds since the signal."""
@@ -434,7 +438,7 @@ def test_a_signal_ends_the_process_while_its_work_is_blocked(
         monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", address)
         options = ("--fake", "encoder", "--fake", "store", "--block", "ingestion", "--grace", "1")
         service = run(*options)
-        service.post_in_background("/v1/query", json={"question": "What is Carllm?"})
+        answers = service.post_in_background("/v1/query", json={"question": "What is Carllm?"})
         connection, _ = api.accept()
         assert service.client.post("/v1/ingest").status_code == 202
         service.wait_until(BLOCKED_FILE.exists)
@@ -442,6 +446,9 @@ def test_a_signal_ends_the_process_while_its_work_is_blocked(
         with connection:
             code, elapsed = service.stop(number)
 
+    answer = answers.get(timeout=5)
+    assert (answer.status_code, answer.json()["code"]) == (500, "internal_error")
+    assert answer.headers["X-Request-ID"] == answer.json()["request_id"]
     assert code == 0
     assert 1 <= elapsed < 1 + serve.EXIT_MARGIN_SECONDS + 1
     with pytest.raises(httpx.ConnectError):

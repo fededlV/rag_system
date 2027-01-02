@@ -136,7 +136,7 @@ def load_pricing(path: Path | str) -> PricingTable:
         problem = f"cannot be read ({type(error).__name__})"
     else:
         try:
-            content = yaml.load(raw_text, Loader=yaml.CSafeLoader)
+            content = yaml.safe_load(raw_text)
         except yaml.MarkedYAMLError as error:
             mark = error.problem_mark
             problem = "malformed YAML" + (f" at line {mark.line + 1}" if mark else "")
