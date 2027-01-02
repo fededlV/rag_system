@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`
-- **Pending Tasks:** `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`, `T2`
+- **Pending Tasks:** `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
 
 ---
 
@@ -47,6 +47,7 @@
 ### Build log
 
 - **`T1`:** `make lint`, `make fmt`, `make test-diff` (2143 passed, 100% of the changed lines), and `make e2e` (40 passed). `make test-diff` runs the same tests as `make test`. The diff of `docs/openapi.json` only adds fields and the route, and changes the version.
+- **`T2`:** lint, format, 2062 unit tests, 113 contract tests (the two parts of `make test`, run in parallel), and `make e2e` (40 passed). On a copy, the tests failed without the check of linked files, without the one of a linked `assets/`, without the list of extensions, and without the headers.
 
 ---
 

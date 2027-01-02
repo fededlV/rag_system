@@ -30,6 +30,8 @@ MATRIX: dict[Endpoint, Access] = {
     ("GET", "/health"): "public",
     ("GET", "/ready"): "public",
     ("GET", "/openapi.json"): "public",
+    ("GET", "/"): "public",
+    ("GET", "/assets/{name}"): "public",
     ("POST", "/v1/query"): "any_role",
     ("GET", "/v1/me"): "any_role",
     ("POST", "/v1/ingest"): "admin",

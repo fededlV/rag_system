@@ -13,7 +13,7 @@ from rag_system.api.auth import AccessGuard
 from rag_system.api.errors import install_error_handlers
 from rag_system.api.middleware import RequestMiddleware, ServiceRoute
 from rag_system.api.openapi import build_schema
-from rag_system.api.routes import health, ingest, me, operations, query
+from rag_system.api.routes import health, ingest, me, operations, query, web
 from rag_system.api.routes.health import ReadinessProbe
 from rag_system.api.routes.query import QueryService
 from rag_system.application.factories import create_cost_guard
@@ -88,6 +88,8 @@ def create_app(
         app.state.readiness = ReadinessProbe(
             pipeline, app.state.cost_guard, ApiKeyStore(settings.api.keys_path)
         )
+        app.state.site = web.load_site(settings.api.web_dir)
+        app.include_router(web.router)
         app.include_router(health.router)
         app.include_router(query.router)
         app.include_router(me.router)

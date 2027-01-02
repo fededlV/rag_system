@@ -26,10 +26,10 @@
 - **Risk Tier:** `high (api/**, shared configuration schema)`
 - **Target Modules / Files:** `configs/settings.yaml`, `.env.example`, `src/rag_system/config.py`, `src/rag_system/api/app.py`, `src/rag_system/api/middleware.py`, `src/rag_system/api/routes/web.py`, `tests/unit/conftest.py`, `tests/unit/test_config.py`, `tests/unit/api/test_web.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_middleware.py`, `tests/unit/test_serve_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the setting, both routes, a symbolic link, an encoded `../`, another extension, a file added later, a missing build, a missing or linked `assets/`, an unreadable file, each content type, the headers of successes and errors, and the logged route.
-  - [ ] GREEN: they pass with temporary builds, without Node.
+  - [x] RED: tests fail for the setting, both routes, a symbolic link, an encoded `../`, another extension, a file added later, a missing build, a missing or linked `assets/`, an unreadable file, each content type, the headers of successes and errors, and the logged route.
+  - [x] GREEN: they pass with temporary builds, without Node.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T3`: Web project and make targets
 - **Covers Spec IDs:** `S7.1`, `S7.4`
