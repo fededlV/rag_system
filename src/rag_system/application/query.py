@@ -120,6 +120,21 @@ class QueryPipeline:
             lambda: build.llm(settings=settings, api_key=api_key, cost_guard=cost_guard)
         )
 
+    def load(self) -> None:
+        """Load the models before the first query. Without the reranker, the queries degrade."""
+        self._encoder.get()
+        if self._settings.retrieval.reranker.enabled:
+            self._reranker.get()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._encoder.created() is not None
+
+    def has_index(self) -> bool:
+        """Return whether the collection exists and is not empty, or raise `VectorStoreError`."""
+        _, store = self._store.get()
+        return bool(store.point_ids())
+
     def answer(
         self,
         question: str,

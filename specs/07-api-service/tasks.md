@@ -158,10 +158,10 @@
 - **Risk Tier:** `high (api/**)`
 - **Target Modules / Files:** `src/rag_system/api/routes/health.py`, `src/rag_system/cli/serve.py`, `src/rag_system/cli/main.py`, `src/rag_system/resilience/reservations.py`, `src/rag_system/resilience/cost_guard.py`, `tests/unit/test_reservations.py`, `src/rag_system/api/app.py`, `tests/unit/api/test_auth.py`, `tests/serve_launcher.py`, `tests/unit/api/test_health.py`, `tests/unit/test_serve_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each check, each exit code, each damaged key file, an unusable reservation store, a used port, the Uvicorn options, the marker search on the output of a real process, and both signals with a blocked query and a blocked ingestion, where the exit code is `0` within the limit and the reservation stays.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for each check, each exit code, each damaged key file, an unusable reservation store, a used port, the Uvicorn options, the marker search on the output of a real process, and both signals with a blocked query and a blocked ingestion, where the exit code is `0` within the limit and the reservation stays.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T14`: OpenAPI contract
 - **Covers Spec IDs:** `S9.2`

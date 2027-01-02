@@ -221,3 +221,25 @@ def test_parallel_first_reservations_lose_none(tmp_path: Path) -> None:
 
     assert reserved(make_store(tmp_path)) == 2.0
     assert [entry.name for entry in tmp_path.iterdir()] == [STORE_NAME]
+
+
+def test_a_write_check_changes_nothing(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    add(store, 0.25)
+
+    with store.exclusive(create=False) as section:
+        assert section is not None
+        section.check_writable()
+
+    assert reserved(store) == 0.25
+    assert [entry.name for entry in tmp_path.iterdir()] == [STORE_NAME]
+
+
+def test_a_store_that_cannot_hold_a_reservation_fails_the_write_check(tmp_path: Path) -> None:
+    with closing(sqlite3.connect(tmp_path / STORE_NAME)) as connection:
+        connection.execute("CREATE TABLE reservations (estimated_cost_usd REAL)")
+
+    with make_store(tmp_path).exclusive(create=False) as section:
+        assert section is not None
+        with pytest.raises(CostLedgerError, match="reservation store"):
+            section.check_writable()

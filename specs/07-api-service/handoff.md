@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`
-- **Pending Tasks:** `T13`, `T14`, `T15`, `T16`, `T17`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`, `T13`
+- **Pending Tasks:** `T14`, `T15`, `T16`, `T17`
 
 ---
 
@@ -64,6 +64,9 @@
 | T10 | claude | opus | 31b3636b-470b-4e85-bf73-94c42cb577e7 | api-routes | 2027-01-01 |
 | T12 | claude | opus | 45d91858-c9e1-4da5-b8c7-859afc8dfb54 | api-routes | 2027-01-01 |
 | T13 | claude | opus | b8dd5dc1-104f-410e-b7b3-784f47d9ca8f | api-serve | 2027-01-02 |
+| T14 | claude | opus | 30db92bb-13d8-4c1e-9020-10dc732fcb7b | api-contract | 2027-01-02 |
+| T15 | claude | opus | 7edd9ff5-f167-43ec-87d3-280def063b9a | api-contract | 2027-01-02 |
+| T16 | claude | opus | b36d14cd-6c6a-4d94-bc46-90a95181d373 | api-contract | 2027-01-02 |
 
 ---
 
@@ -91,6 +94,9 @@
 | T12 | builder/tdd-slice@v2 | opus | - | - | - |
 | T13 | builder/tdd-slice@v2 | opus | - | - | - |
 | T13 | builder/tdd-slice@v2 | opus | - | - | - |
+| T14 | builder/tdd-slice@v2 | opus | - | - | - |
+| T15 | builder/tdd-slice@v2 | opus | - | - | - |
+| T16 | builder/tdd-slice@v2 | opus | - | - | - |
 
 ---
 

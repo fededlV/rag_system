@@ -43,7 +43,7 @@ class StoredReservation:
 
 
 class ReservationSection:
-    """An exclusive section. `add` and `remove` commit, which ends it: call one, and last."""
+    """An exclusive section. Every method that writes ends it: call one of them, and last."""
 
     def __init__(self, connection: sqlite3.Connection, path: Path) -> None:
         self._connection = connection
@@ -68,6 +68,14 @@ class ReservationSection:
             )
             self._connection.execute("COMMIT")
         return reservation_id
+
+    def check_writable(self) -> None:
+        """Insert a reservation and roll it back, or fail if the store cannot hold one."""
+        with _failing_closed(self._path):
+            self._connection.execute(
+                "INSERT INTO reservations VALUES (?, ?, ?, ?)", (uuid4().hex, "", "", 0.0)
+            )
+            self._connection.execute("ROLLBACK")
 
     def older_than(self, limit: datetime) -> list[StoredReservation]:
         """Return the reservations created before `limit`, or fail if any time is invalid."""

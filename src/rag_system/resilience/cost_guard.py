@@ -183,6 +183,29 @@ class CostGuard:
         if not os.access(parent, os.W_OK | os.X_OK):
             raise CostLedgerError(f"{self._ledger_path}: ledger directory is not writable")
 
+    def check_usable(self) -> None:
+        """Verify that the ledger and an existing reservation store can be read and written.
+
+        Unlike `check_writable`, it creates nothing, not even the directory of the ledger.
+        """
+        with self._reservations.exclusive(create=False) as section:
+            self._read_ledger_stats()
+            target = self._ledger_path
+            try:
+                if target.exists():
+                    usable = os.access(target, os.W_OK)
+                else:
+                    parent = next(path for path in target.parents if path.exists())
+                    usable = parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
+            except OSError as error:
+                raise CostLedgerError(
+                    f"{target}: cannot access ledger ({type(error).__name__})"
+                ) from None
+            if not usable:
+                raise CostLedgerError(f"{target}: ledger is not writable")
+            if section is not None:
+                section.check_writable()
+
     def check_budget(
         self,
         model: str,
