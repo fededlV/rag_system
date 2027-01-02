@@ -86,10 +86,10 @@
 - **Risk Tier:** `high (untrusted content, cost control)`
 - **Target Modules / Files:** `web/package.json`, `web/package-lock.json`, `web/src/i18n/messages.ts`, `web/src/app.tsx`, `web/src/app.test.tsx`, `web/src/components/chat.tsx`, `web/src/components/chat.test.tsx`, `web/src/components/answer.tsx`, `web/src/components/answer.test.tsx`, `web/src/state/session.ts`, `web/src/state/session.test.ts`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the live region, a late answer or a draft of another role in any node, a double submit, IME, the date, each badge, `null` values, HTML, links, images, the forbidden calls in the source, the countdown with the button and with `Enter`, the billing notice of each failure with `ledger_unavailable`, the `lang` of an answer, a change of language that keeps the conversation, and a repeated request after a failure.
-  - [ ] GREEN: they pass, and one action sends at most one question.
+  - [x] RED: tests fail for the live region, a late answer or a draft of another role in any node, a double submit, IME, the date, each badge, `null` values, HTML, links, images, the forbidden calls in the source, the countdown with the button and with `Enter`, the billing notice of each failure with `ledger_unavailable`, the `lang` of an answer, a change of language that keeps the conversation, and a repeated request after a failure.
+  - [x] GREEN: they pass, and one action sends at most one question.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T8`: Evidence panel, service status, and layout
 - **Covers Spec IDs:** `S4.3`, `S4.4`, `S5.1`, `S6.1`, `S6.2`
