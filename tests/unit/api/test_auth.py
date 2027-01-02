@@ -32,6 +32,9 @@ MATRIX: dict[Endpoint, Access] = {
     ("POST", "/v1/ingest"): "admin",
     ("GET", "/v1/ingest"): "admin",
     ("GET", "/v1/metrics"): "admin",
+    ("GET", "/v1/evals"): "admin",
+    ("GET", "/v1/evals/{run_id}"): "admin",
+    ("GET", "/v1/traces"): "admin",
 }
 # Stand-ins for the rules that no registered route uses yet.
 TEST_MATRIX: dict[Endpoint, Access] = {

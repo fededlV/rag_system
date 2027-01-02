@@ -10,6 +10,7 @@ from pydantic_core import PydanticCustomError
 
 from rag_system.application.ingestion import IngestionError, IngestionState
 from rag_system.domain.models import Role
+from rag_system.observability.store import RunStatus
 
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -29,6 +30,19 @@ type OptionalIsoDate = Annotated[
     date | None,
     BeforeValidator(_parse_iso_date),
     WithJsonSchema({"type": "string", "format": "date"}),
+]
+
+
+def _parse_flag(value: object) -> bool:
+    """Accept only `true` and `false`. By default, `1`, `yes`, and `True` are also booleans."""
+    if value not in ("true", "false"):
+        raise PydanticCustomError("bool_format", "expected true or false")
+    return value == "true"
+
+
+# A query parameter that is `None` only if it is absent.
+type Flag = Annotated[
+    bool | None, BeforeValidator(_parse_flag), WithJsonSchema({"type": "boolean"})
 ]
 
 
@@ -136,3 +150,124 @@ class MetricsResponse(BaseModel):
     degraded_rate: float | None
     cache_hit_rate: float | None
     budget: BudgetResponse
+
+
+class RunResponse(BaseModel):
+    """An evaluation run. A judge model is `null` if that judge did not score the run."""
+
+    run_id: str
+    started_at: datetime
+    status: RunStatus
+    system: str
+    split: str
+    case_selection: str
+    generation_model: str
+    routine_judge_model: str | None
+    final_judge_model: str | None
+
+
+class RunPageResponse(BaseModel):
+    items: list[RunResponse]
+    next_cursor: str | None
+
+
+class RatioResponse(BaseModel):
+    count: int
+    total: int
+    value: float | None
+
+
+class JudgeMeanResponse(BaseModel):
+    """`complete` is `false` if the judge failed to score too many of the eligible cases."""
+
+    mean: float | None
+    scored: int
+    eligible: int
+    complete: bool
+
+
+class RetrievalMeansResponse(BaseModel):
+    case_count: int
+    recall: float | None
+    precision: float | None
+    hit_rate: float | None
+    mrr: float | None
+    ndcg: float | None
+    recall_gap: float | None
+
+
+class LatencyResponse(BaseModel):
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class RoleTokensResponse(BaseModel):
+    calls: int
+    estimated_calls: int
+    input_tokens: int
+    output_tokens: int
+    cache_write_tokens: int
+    cache_read_tokens: int
+
+
+class RunMetricsResponse(BaseModel):
+    """The aggregates of a run, as in the report files.
+
+    `judges` maps a model, a metric, and a language or `all`.
+    """
+
+    case_count: int
+    retrieval: RetrievalMeansResponse | None
+    judges: dict[str, dict[str, dict[str, JudgeMeanResponse]]]
+    correctness_when_answered: dict[str, JudgeMeanResponse]
+    correct_abstentions: RatioResponse
+    false_abstentions: RatioResponse
+    unauthorized_count: int
+    valid_citations: RatioResponse
+    rejected_citations: int
+    errors: RatioResponse
+    retrieval_latency: LatencyResponse
+    generation_latency: LatencyResponse
+    total_latency: LatencyResponse
+    mean_generation_cost_usd: float | None
+    mean_generation_cost_without_first_usd: float | None
+    generation_cost_usd: float
+    estimated_generation_cost_usd: float
+    judge_cost_usd: float
+    estimated_judge_cost_usd: float
+    tokens_by_role: dict[str, RoleTokensResponse]
+
+
+class RunDetailResponse(RunResponse):
+    """`metrics` is `null` for a run that did not finish."""
+
+    metrics: RunMetricsResponse | None
+
+
+class TraceResponse(BaseModel):
+    """A stored request, without its text. A value that does not exist is `null`."""
+
+    trace_id: int
+    created_at: datetime
+    role: Role
+    language: Literal["es", "en"]
+    model: str
+    prompt_version: str
+    error_type: str | None
+    abstained: bool | None
+    degraded: bool | None
+    cached: bool | None
+    retrieved_count: int | None
+    citation_count: int | None
+    input_tokens: int | None
+    output_tokens: int | None
+    cache_write_tokens: int | None
+    cache_read_tokens: int | None
+    cost_usd: float | None
+    retrieval_ms: float | None
+    generation_ms: float | None
+
+
+class TracePageResponse(BaseModel):
+    items: list[TraceResponse]
+    next_cursor: str | None
