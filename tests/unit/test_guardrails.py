@@ -6,6 +6,7 @@ import logging
 import unicodedata
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -164,7 +165,9 @@ def test_an_oversized_question_is_rejected_before_it_is_normalized(
     def normalize(form: str, text: str) -> str:
         raise AssertionError("normalized")
 
-    monkeypatch.setattr("rag_system.security.guardrails.unicodedata.normalize", normalize)
+    # Only the name in that module: pytest also uses the function.
+    fake = SimpleNamespace(normalize=normalize)
+    monkeypatch.setattr("rag_system.security.guardrails.unicodedata", fake)
     with pytest.raises(InvalidQuestionError, match="exceeds maximum length"):
         sanitize_query("a" + "\u0301" * 20 + "\u0323" * 20, max_chars=10)
 
