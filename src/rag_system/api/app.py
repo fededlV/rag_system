@@ -37,15 +37,18 @@ def create_app(
 
     Without a pipeline, the service has only `/openapi.json`. With one, an invalid pricing table
     raises `PricingError`. The shutdown waits at most `shutdown_grace_seconds` for the running
-    queries and ingestion.
+    queries and ingestion, from `app.state.shutdown_started` if the server sets that time.
     """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
         if pipeline is not None:
+            # The server already waited for its connections, and both waits share one limit.
+            started = app.state.shutdown_started
+            deadline = (time.monotonic() if started is None else started) + shutdown_grace_seconds
             await asyncio.to_thread(
-                _wait_for_work, app.state.queries, app.state.ingestion, shutdown_grace_seconds
+                _wait_for_work, app.state.queries, app.state.ingestion, deadline
             )
 
     app = FastAPI(
@@ -65,6 +68,7 @@ def create_app(
         },
     )
     app.router.route_class = ServiceRoute
+    app.state.shutdown_started = None
     # Authentication, rate limit, and authorization: it runs after routing and before the body.
     app.state.guard = AccessGuard(settings)
     install_error_handlers(app)
@@ -92,8 +96,7 @@ def create_app(
     return app
 
 
-def _wait_for_work(queries: QueryService, ingestion: IngestionRunner, grace_seconds: float) -> None:
+def _wait_for_work(queries: QueryService, ingestion: IngestionRunner, deadline: float) -> None:
     """Wait for the work whose client may be gone, with one limit for all of it."""
-    deadline = time.monotonic() + grace_seconds
-    queries.wait(grace_seconds)
+    queries.wait(max(0.0, deadline - time.monotonic()))
     ingestion.wait(max(0.0, deadline - time.monotonic()))

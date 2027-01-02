@@ -29,11 +29,12 @@ from rag_system.application.factories import create_encoder as _create_encoder
 from rag_system.application.factories import create_llm_client as _create_llm_client
 from rag_system.application.factories import create_reranker as _create_reranker
 from rag_system.application.query import QUERY_ERRORS, QueryFactories, QueryPipeline
-from rag_system.cli import api_key, stats
+from rag_system.cli import api_key, serve, stats
 from rag_system.cli import eval as eval_command
 from rag_system.cli.eval_systems import Clients
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
+    ApiKeyStoreError,
     BudgetExceededError,
     CorpusError,
     CostLedgerError,
@@ -870,6 +871,33 @@ def ask_question(
             typer.echo(_format_answer(result, settings.budget.warn_threshold_ratio))
     finally:
         pipeline.save_trace(outcome.trace)
+
+
+@app.command(name="serve")
+def serve_api() -> None:
+    """Serve the HTTP API on the configured loopback address, until SIGINT or SIGTERM."""
+    run_service()
+
+
+def run_service(
+    factories: QueryFactories | None = None, *, shutdown_grace_seconds: float | None = None
+) -> None:
+    """Run `rag serve`, whose tests replace the factories and shorten the shutdown."""
+    settings = _load_settings()
+    _configure_output(settings.log_level)
+    try:
+        serve.run(settings, factories, shutdown_grace_seconds=shutdown_grace_seconds)
+    except PricingError as error:
+        _fail_invalid(f"Pricing: {error}")
+    except ApiKeyStoreError as error:
+        _fail(f"API keys: {error}")
+    except (serve.ServeError, ModelFilesError, CostLedgerError) as error:
+        _fail(str(error))
+    except KeyboardInterrupt:
+        _fail("interrupted")
+    except Exception as error:
+        _LOGGER.exception("serve.failed")
+        _fail(type(error).__name__)
 
 
 def _parse_as_of(value: str | None) -> date | None:
