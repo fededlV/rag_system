@@ -50,10 +50,10 @@
 - **Risk Tier:** `high (.github/workflows/**)`
 - **Target Modules / Files:** `.github/workflows/ci.yml`, `tests/contract/test_ci_workflow.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the pinned action, the Node version, the order of the steps, and the browser only in `e2e`.
-  - [ ] GREEN: they pass, and the browser comes from the locked package of `T3`. `T3` and `T4` go in the same pull request. The commit of the action is checked against its tag. The workflow runs on GitHub only after the human authorizes a push.
+  - [x] RED: tests fail for the pinned action, the Node version, the order of the steps, and the browser only in `e2e`.
+  - [x] GREEN: they pass, and the browser comes from the locked package of `T3`. `T3` and `T4` go in the same pull request. The commit of the action is checked against its tag. The workflow runs on GitHub only after the human authorizes a push.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: API client, contract test, and text catalogs
 - **Covers Spec IDs:** `S5.2`, `S5.3`, `S5.4`

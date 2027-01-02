@@ -88,6 +88,31 @@ def test_uv_is_pinned_and_installed_before_setup(name: str) -> None:
 
 
 @each_job
+def test_node_is_the_version_of_the_web_project_and_comes_before_setup(name: str) -> None:
+    steps = JOBS[name]["steps"]
+    [install] = steps_using(name, "actions/setup-node")
+    setup = next(index for index, step in enumerate(steps) if step.get("run") == "make setup")
+
+    version = (ROOT / "web/.nvmrc").read_text(encoding="utf-8").strip()
+    assert install["with"] == {"node-version": version}
+    assert steps.index(install) < setup
+
+
+def test_only_the_e2e_job_installs_the_locked_browser() -> None:
+    command = "npx --no-install playwright install --with-deps chromium"
+    found = {
+        name: [step.get("run") for step in job["steps"] if "playwright" in step.get("run", "")]
+        for name, job in JOBS.items()
+    }
+    assert {name: commands for name, commands in found.items() if commands} == {"e2e": [command]}
+
+    runs = [step.get("run") for step in JOBS["e2e"]["steps"]]
+    assert runs.index("make setup") < runs.index(command) < runs.index("make e2e")
+    [step] = [step for step in JOBS["e2e"]["steps"] if step.get("run") == command]
+    assert step["working-directory"] == "web"
+
+
+@each_job
 def test_actions_are_pinned_to_a_commit(name: str) -> None:
     actions = [step["uses"] for step in JOBS[name]["steps"] if "uses" in step]
 
