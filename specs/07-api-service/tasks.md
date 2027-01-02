@@ -50,10 +50,10 @@
 - **Risk Tier:** `high (cost control)`
 - **Target Modules / Files:** `src/rag_system/resilience/reservations.py`, `src/rag_system/resilience/cost_guard.py`, `src/rag_system/cli/main.py`, `src/rag_system/cli/stats.py`, `tests/unit/test_budget_command.py`, `tests/unit/test_stats_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the totals, the one-hour limit, and the ledger entries of a release.
-  - [ ] GREEN: they pass, and a release never lowers the possible spend.
+  - [x] RED: tests fail for the totals, the one-hour limit, and the ledger entries of a release.
+  - [x] GREEN: they pass, and a release never lowers the possible spend.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T5`: Extract the query pipeline without behavior changes
 - **Covers Spec IDs:** `S4.2`
@@ -62,10 +62,10 @@
 - **Risk Tier:** `high (RBAC, cost control)`
 - **Target Modules / Files:** `src/rag_system/application/__init__.py`, `src/rag_system/application/query.py`, `src/rag_system/application/factories.py`, `src/rag_system/domain/errors.py`, `src/rag_system/security/guardrails.py`, `src/rag_system/cli/main.py`, `tests/unit/test_query_pipeline.py`
 - **Acceptance Criteria:**
-  - [ ] RED: pipeline tests fail for the order of the checks, a lazy model, shared resources, the trace, both question limits, and a lone surrogate.
-  - [ ] GREEN: they pass, and the tests of `rag ask` pass with unchanged assertions. `cli/main.py` injects its factories and `answer_question`, so that the patches of those tests still work.
+  - [x] RED: pipeline tests fail for the order of the checks, a lazy model, shared resources, the trace, both question limits, and a lone surrogate.
+  - [x] GREEN: they pass, and the tests of `rag ask` pass with unchanged assertions. `cli/main.py` injects its factories and `answer_question`, so that the patches of those tests still work.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: API key store and commands
 - **Covers Spec IDs:** `S2.1`, `S2.2`, `S2.4`

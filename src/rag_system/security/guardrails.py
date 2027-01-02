@@ -11,7 +11,7 @@ import unicodedata
 from collections import deque
 from collections.abc import Callable, Sequence
 
-from rag_system.domain.errors import GuardrailError, RateLimitError
+from rag_system.domain.errors import GuardrailError, InvalidQuestionError, RateLimitError
 from rag_system.domain.models import Chunk
 from rag_system.observability.telemetry import get_logger
 
@@ -19,6 +19,8 @@ _LOGGER = get_logger("rag_system.security.guardrails")
 
 # Non-printable C0/C1 control characters excluding tab (\x09), LF (\x0a), and CR (\x0d).
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+# Code points that UTF-8 cannot encode.
+_SURROGATES = re.compile(r"[\ud800-\udfff]")
 
 # Static ES/EN prompt-injection rule families (matched against accent-stripped lowercase text).
 _INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -88,12 +90,14 @@ def _fold_for_matching(text: str) -> str:
 
 
 def sanitize_query(question: str, *, max_chars: int = 2000) -> str:
-    """Strip non-printable controls, normalize NFC, trim, and enforce `max_chars`."""
+    """Strip non-printable controls, normalize NFC, trim, and reject an invalid question."""
     cleaned = unicodedata.normalize("NFC", _CONTROL_CHARS.sub("", question).strip())
     if not cleaned:
-        raise GuardrailError("question must not be blank")
+        raise InvalidQuestionError("question must not be blank")
     if len(cleaned) > max_chars:
-        raise GuardrailError(f"question exceeds maximum length ({max_chars} characters)")
+        raise InvalidQuestionError(f"question exceeds maximum length ({max_chars} characters)")
+    if _SURROGATES.search(cleaned):
+        raise InvalidQuestionError("question has characters that UTF-8 cannot encode")
     return cleaned
 
 

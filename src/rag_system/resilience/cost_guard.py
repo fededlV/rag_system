@@ -6,7 +6,7 @@ import json
 import math
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from rag_system.domain.errors import BudgetExceededError, CostLedgerError
@@ -20,12 +20,16 @@ from rag_system.resilience.reservations import (
 )
 
 _LOGGER = get_logger("rag_system.resilience.cost_guard")
+_STALE_AFTER = timedelta(hours=1)
 _REPAIR_HINT = "inspect and repair the damaged line without deleting prior history"
 
 
 @dataclass(frozen=True)
 class BudgetSummary:
-    """Point-in-time summary of cumulative spend and configured budget limits."""
+    """Point-in-time summary of cumulative spend and configured budget limits.
+
+    `remaining_usd` and `warning` include the reservations. `spent_usd` does not.
+    """
 
     spent_usd: float
     remaining_usd: float
@@ -35,6 +39,8 @@ class BudgetSummary:
     warning: bool
     call_count: int
     estimated_call_count: int
+    reserved_usd: float = 0.0
+    reserved_call_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -43,6 +49,14 @@ class Reservation:
 
     reservation_id: str
     estimated_cost_usd: float
+
+
+@dataclass(frozen=True)
+class ReleasedReservations:
+    """The stale reservations that became estimated spend."""
+
+    call_count: int
+    cost_usd: float
 
 
 class CostGuard:
@@ -136,18 +150,21 @@ class CostGuard:
         return spent >= self._max_budget_usd * self._warn_threshold_ratio
 
     def budget_summary(self) -> BudgetSummary:
-        """Return a structured point-in-time budget summary from the ledger."""
-        with self._reservations.exclusive(create=False):
+        """Return a structured point-in-time budget summary from the ledger and reservations."""
+        with self._reservations.exclusive(create=False) as section:
             spent, calls, estimated_calls = self._read_ledger_stats()
+        reserved = section.reserved_usd if section is not None else 0.0
         return BudgetSummary(
             spent_usd=spent,
-            remaining_usd=max(0.0, self._max_budget_usd - spent),
+            remaining_usd=max(0.0, self._max_budget_usd - spent - reserved),
             max_budget_usd=self._max_budget_usd,
             max_cost_per_query_usd=self._max_cost_per_query_usd,
             warn_threshold_ratio=self._warn_threshold_ratio,
-            warning=self.is_warning(spent),
+            warning=self.is_warning(spent + reserved),
             call_count=calls,
             estimated_call_count=estimated_calls,
+            reserved_usd=reserved,
+            reserved_call_count=section.reserved_call_count if section is not None else 0,
         )
 
     def check_writable(self) -> None:
@@ -223,6 +240,30 @@ class CostGuard:
         except CostLedgerError as error:
             _log_kept_reservation(error)
 
+    def release_stale(self, *, now: datetime | None = None) -> ReleasedReservations:
+        """Turn the reservations older than one hour into estimated spend.
+
+        This does not restore the budget: their calls may have been billed. The entries are
+        written before the removal, so a failure in between counts a cost twice, never zero times.
+        """
+        limit = (now or datetime.now(UTC)) - _STALE_AFTER
+        with self._reservations.exclusive(create=False) as section:
+            self._read_ledger_stats()
+            stale = section.older_than(limit) if section is not None else []
+            if section is None or not stale:
+                return ReleasedReservations(0, 0.0)
+            no_usage = TokenUsage(input_tokens=0, output_tokens=0)
+            created = self._append(
+                *(
+                    _ledger_entry(item.model, no_usage, item.estimated_cost_usd, estimated=True)
+                    for item in stale
+                )
+            )
+            section.remove(*(item.reservation_id for item in stale))
+        if created:
+            _LOGGER.info("cost_ledger.created")
+        return ReleasedReservations(len(stale), sum(item.estimated_cost_usd for item in stale))
+
     def _authorize(
         self,
         section: ReservationSection | None,
@@ -279,17 +320,7 @@ class CostGuard:
         with self._reservations.exclusive(create=reservation_id is not None) as section:
             spent_before, _, _ = self._read_ledger_stats()
             cost = self._pricing.calculate_cost(model, usage)
-            entry = {
-                "timestamp": datetime.now(UTC).isoformat(),
-                "model": model,
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-                "cache_creation_input_tokens": usage.cache_creation_input_tokens,
-                "cache_read_input_tokens": usage.cache_read_input_tokens,
-                "cost_usd": cost,
-                "estimated": estimated,
-            }
-            created = self._append(entry)
+            created = self._append(_ledger_entry(model, usage, cost, estimated=estimated))
             if section is not None and reservation_id is not None:
                 try:
                     section.remove(reservation_id)
@@ -303,9 +334,10 @@ class CostGuard:
             _LOGGER.warning("budget.warning", cost_usd=new_total, status="warning")
         return cost, new_total
 
-    def _append(self, entry: dict[str, object]) -> bool:
-        """Append one entry and return whether this created the ledger."""
-        payload = (json.dumps(entry, allow_nan=False) + "\n").encode("utf-8")
+    def _append(self, *entries: dict[str, object]) -> bool:
+        """Append the entries in one write and return whether this created the ledger."""
+        lines = [json.dumps(entry, allow_nan=False) + "\n" for entry in entries]
+        payload = "".join(lines).encode("utf-8")
         try:
             self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
             created = not self._ledger_path.exists()
@@ -354,6 +386,21 @@ class CostGuard:
                 f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
             )
         return numeric, bool(obj.get("estimated", False))
+
+
+def _ledger_entry(
+    model: str, usage: TokenUsage, cost_usd: float, *, estimated: bool
+) -> dict[str, object]:
+    return {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "model": model,
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+        "cache_read_input_tokens": usage.cache_read_input_tokens,
+        "cost_usd": cost_usd,
+        "estimated": estimated,
+    }
 
 
 def _log_kept_reservation(error: CostLedgerError) -> None:
