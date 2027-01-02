@@ -27,6 +27,8 @@ type Endpoint = tuple[str, str]
 
 # The table of S3.1. Each task that registers a route adds its entry here.
 MATRIX: dict[Endpoint, Access] = {
+    ("GET", "/health"): "public",
+    ("GET", "/ready"): "public",
     ("GET", "/openapi.json"): "public",
     ("POST", "/v1/query"): "any_role",
     ("POST", "/v1/ingest"): "admin",

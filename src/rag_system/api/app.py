@@ -11,7 +11,8 @@ from fastapi.responses import JSONResponse
 from rag_system.api.auth import AccessGuard
 from rag_system.api.errors import install_error_handlers
 from rag_system.api.middleware import RequestMiddleware, ServiceRoute
-from rag_system.api.routes import ingest, operations, query
+from rag_system.api.routes import health, ingest, operations, query
+from rag_system.api.routes.health import ReadinessProbe
 from rag_system.api.routes.query import QueryService
 from rag_system.application.factories import create_cost_guard
 from rag_system.application.ingestion import IngestionRunner
@@ -19,6 +20,7 @@ from rag_system.application.query import QueryPipeline
 from rag_system.config import Settings
 from rag_system.observability.store import EvaluationStore
 from rag_system.resilience.pricing import load_pricing
+from rag_system.security.api_keys import ApiKeyStore
 
 API_VERSION = "1.0.0"
 # It leaves time to exit within the 10 seconds that a shutdown can take.
@@ -33,9 +35,9 @@ def create_app(
 ) -> FastAPI:
     """Return the service. The caller owns `pipeline`, and closes it after the last request.
 
-    Without a pipeline, the service has no `/v1` route. With one, an invalid pricing table raises
-    `PricingError`. The shutdown waits at most `shutdown_grace_seconds` for the running queries
-    and ingestion.
+    Without a pipeline, the service has only `/openapi.json`. With one, an invalid pricing table
+    raises `PricingError`. The shutdown waits at most `shutdown_grace_seconds` for the running
+    queries and ingestion.
     """
 
     @asynccontextmanager
@@ -75,6 +77,10 @@ def create_app(
             settings, load_pricing(settings.budget.pricing_file)
         )
         app.state.evaluation_store = EvaluationStore(settings.evaluation.store_path)
+        app.state.readiness = ReadinessProbe(
+            pipeline, app.state.cost_guard, ApiKeyStore(settings.api.keys_path)
+        )
+        app.include_router(health.router)
         app.include_router(query.router)
         app.include_router(ingest.router)
         app.include_router(operations.router)
