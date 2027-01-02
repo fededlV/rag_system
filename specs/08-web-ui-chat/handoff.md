@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`
-- **Pending Tasks:** `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`
+- **Pending Tasks:** `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
 
 ---
 
@@ -50,6 +50,7 @@
 - **`T2`:** lint, format, 2062 unit tests, 113 contract tests (the two parts of `make test`, run in parallel), and `make e2e` (40 passed). On a copy, the tests failed without the check of linked files, without the one of a linked `assets/`, without the list of extensions, and without the headers.
 - **`T3`:** all targets pass with the page that only has a title: 2062 unit, 124 contract, and 4 web tests, `make scan`, `make build` (67.6 kB of JavaScript with gzip), and `make e2e` (40 passed). `npm ci` with Node 24.15.0 fails with `EBADENGINE`. Biome reports a planted `any`. Its configuration moved to `web/biome.json`, because it only covers that project.
 - **`T4`:** the 6 new checks failed before the change, and the 31 tests of the workflow pass after it. The commit of `actions/setup-node` is the one of its tag `v7.2.0` (GitHub API). The workflow has not run on GitHub, because a push is not authorized.
+- **`T5`:** lint, format, and 77 web tests, with 100% of the lines. The comparison with the contract finds 8 kinds of planted changes. From here to `T8` only `web/src` changes, so the Python checks run again in `T9`.
 
 ---
 

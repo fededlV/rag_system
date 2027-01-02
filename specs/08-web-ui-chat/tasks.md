@@ -62,10 +62,10 @@
 - **Risk Tier:** `high (credentials)`
 - **Target Modules / Files:** `web/src/api/client.ts`, `web/src/api/types.ts`, `web/src/api/client.test.ts`, `web/src/api/contract.test.ts`, `web/src/i18n/messages.ts`, `web/src/i18n/language.tsx`, `web/src/i18n/language.test.tsx`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each code, an unknown code, a body that is not JSON, a body with a missing field, a `503` of `/ready`, a network failure, `Retry-After`, and changed copies of the contract, one of them in a nested schema.
-  - [ ] GREEN: they pass, and the client sends nothing but the contract.
+  - [x] RED: tests fail for each code, an unknown code, a body that is not JSON, a body with a missing field, a `503` of `/ready`, a network failure, `Retry-After`, and changed copies of the contract, one of them in a nested schema.
+  - [x] GREEN: they pass, and the client sends nothing but the contract.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T6`: Key store, role selector, and conversations
 - **Covers Spec IDs:** `S3.1`, `S3.2`, `S3.3`, `S3.4`, `S5.2`
