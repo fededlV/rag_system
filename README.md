@@ -261,7 +261,7 @@ A question makes a paid call unless its answer is in the cache or the evidence g
 | Question | 2,000 characters, and the token limit of the embedding model | `422` |
 | Cost of a query, and of the project | `$0.05` and `$5.00` | `503` `budget_exhausted` |
 
-- **Errors:** they are `application/problem+json` (RFC 9457) with a stable `code` and the `request_id`, which is also in the `X-Request-ID` header and in the log lines. They never repeat the submitted values. The `503` of `/ready` is the exception: it has the same body as its `200`.
+- **Errors:** they are `application/problem+json` (RFC 9457) with a stable `code` and the `request_id`, which is also in the `X-Request-ID` header and in the log lines. They never repeat the submitted values. There are two exceptions: the `503` of `/ready` has the same body as its `200`, and bytes that are not valid HTTP get a plain-text `400` from Uvicorn, before the application.
 - **Lost clients:** closing the connection does not cancel a paid call, and a repeated request can be paid again if its answer was not cached.
 - **Ingestion:** an answer that overlaps with an ingestion of the service has `degraded: true` and is not cached. The service does not detect a `rag ingest` of another process.
 - **Shutdown:** after `SIGINT` or `SIGTERM`, the service waits at most 8 s for the running work, and exits `0` within 10 s.
