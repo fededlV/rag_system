@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import Future
 from contextvars import copy_context
@@ -36,10 +37,22 @@ class QueryService:
     def __init__(self, settings: Settings, pipeline: QueryPipeline) -> None:
         self._settings = settings
         self._pipeline = pipeline
-        self._slots = threading.Semaphore(settings.api.max_concurrent_queries)
+        self._slot_count = settings.api.max_concurrent_queries
+        self._slots = threading.Semaphore(self._slot_count)
 
     async def answer(self, question: str, role: Role, as_of_date: date | None) -> QueryOutcome:
         return await self._run(lambda: self._answer(question, role, as_of_date))
+
+    def wait(self, timeout_seconds: float) -> None:
+        """Wait until no query runs, or until the timeout. New queries can be rejected."""
+        deadline = time.monotonic() + timeout_seconds
+        taken = 0
+        while taken < self._slot_count and self._slots.acquire(
+            timeout=max(0.0, deadline - time.monotonic())
+        ):
+            taken += 1
+        if taken:
+            self._slots.release(taken)
 
     async def _run[T](self, work: Callable[[], T]) -> T:
         """Run `work` in a thread that owns its slot, also if nobody waits for the result.

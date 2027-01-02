@@ -1,27 +1,55 @@
 """Composition of the HTTP service."""
 
+import asyncio
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from rag_system.api.auth import AccessGuard
 from rag_system.api.errors import install_error_handlers
 from rag_system.api.middleware import RequestMiddleware, ServiceRoute
-from rag_system.api.routes import query
+from rag_system.api.routes import ingest, operations, query
 from rag_system.api.routes.query import QueryService
+from rag_system.application.factories import create_cost_guard
+from rag_system.application.ingestion import IngestionRunner
 from rag_system.application.query import QueryPipeline
 from rag_system.config import Settings
+from rag_system.observability.store import EvaluationStore
+from rag_system.resilience.pricing import load_pricing
 
 API_VERSION = "1.0.0"
+# It leaves time to exit within the 10 seconds that a shutdown can take.
+SHUTDOWN_GRACE_SECONDS = 8.0
 
 
-def create_app(settings: Settings, pipeline: QueryPipeline | None = None) -> FastAPI:
+def create_app(
+    settings: Settings,
+    pipeline: QueryPipeline | None = None,
+    *,
+    shutdown_grace_seconds: float = SHUTDOWN_GRACE_SECONDS,
+) -> FastAPI:
     """Return the service. The caller owns `pipeline`, and closes it after the last request.
 
-    Without a pipeline, the service has only the routes that do not need one.
+    Without a pipeline, the service has no `/v1` route. With one, an invalid pricing table raises
+    `PricingError`. The shutdown waits at most `shutdown_grace_seconds` for the running queries
+    and ingestion.
     """
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        yield
+        if pipeline is not None:
+            await asyncio.to_thread(
+                _wait_for_work, app.state.queries, app.state.ingestion, shutdown_grace_seconds
+            )
+
     app = FastAPI(
         title="RAG System API",
         version=API_VERSION,
+        lifespan=lifespan,
         # Without the routes of the framework, which also turns off the documentation pages.
         openapi_url=None,
         redirect_slashes=False,
@@ -42,10 +70,24 @@ def create_app(settings: Settings, pipeline: QueryPipeline | None = None) -> Fas
 
     if pipeline is not None:
         app.state.queries = QueryService(settings, pipeline)
+        app.state.ingestion = IngestionRunner(pipeline.ingest, pipeline.index_activity)
+        app.state.cost_guard = create_cost_guard(
+            settings, load_pricing(settings.budget.pricing_file)
+        )
+        app.state.evaluation_store = EvaluationStore(settings.evaluation.store_path)
         app.include_router(query.router)
+        app.include_router(ingest.router)
+        app.include_router(operations.router)
 
     @app.get("/openapi.json", include_in_schema=False)
     async def openapi() -> JSONResponse:
         return JSONResponse(app.openapi())
 
     return app
+
+
+def _wait_for_work(queries: QueryService, ingestion: IngestionRunner, grace_seconds: float) -> None:
+    """Wait for the work whose client may be gone, with one limit for all of it."""
+    deadline = time.monotonic() + grace_seconds
+    queries.wait(grace_seconds)
+    ingestion.wait(max(0.0, deadline - time.monotonic()))

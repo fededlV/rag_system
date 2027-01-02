@@ -57,16 +57,16 @@ def build_report(runs: ReportRuns, pricing: PricingTable) -> Report:
     return Report(
         content={
             "runs": {name: _describe(data) for name, data in present.items()},
-            "metrics": {name: _plain(value) for name, value in metrics.items()},
-            "comparison": _plain(
+            "metrics": {name: to_json_types(value) for name, value in metrics.items()},
+            "comparison": to_json_types(
                 compare(metrics["rag"], metrics["baseline"], judge=identity.routine_judge_model)
             ),
-            "thresholds": _plain(thresholds),
+            "thresholds": to_json_types(thresholds),
             "judge_agreement": _judge_agreement(present),
             "projection": {
                 "label": "projection, not measured",
                 "context_limit_tokens": CONTEXT_LIMIT_TOKENS,
-                "rows": _plain(
+                "rows": to_json_types(
                     project_growth(
                         prefix_tokens,
                         model=runs.baseline.run.identity.generation_model,
@@ -211,7 +211,7 @@ def _judge_agreement(runs: dict[str, RunData]) -> list[dict[str, Any]]:
                     {
                         "run": name,
                         "metric": metric,
-                        "mean_absolute_difference": _plain(difference),
+                        "mean_absolute_difference": to_json_types(difference),
                         "count": count,
                     }
                 )
@@ -234,23 +234,23 @@ def _limits(rag: RunMetrics, deepeval_version: str | None) -> list[str]:
     ]
 
 
-def _plain(value: Any) -> Any:
+def to_json_types(value: Any) -> Any:
     """Convert to JSON types, with the ratio and the completeness that the classes calculate."""
     if isinstance(value, Ratio):
-        return {"count": value.count, "total": value.total, "value": _plain(value.value)}
+        return {"count": value.count, "total": value.total, "value": to_json_types(value.value)}
     if isinstance(value, JudgeMean):
         return {
-            "mean": _plain(value.mean),
+            "mean": to_json_types(value.mean),
             "scored": value.scored,
             "eligible": value.eligible,
             "complete": value.complete,
         }
     if is_dataclass(value):
-        return {item.name: _plain(getattr(value, item.name)) for item in fields(value)}
+        return {item.name: to_json_types(getattr(value, item.name)) for item in fields(value)}
     if isinstance(value, dict):
-        return {key: _plain(item) for key, item in value.items()}
+        return {key: to_json_types(item) for key, item in value.items()}
     if isinstance(value, tuple | list):
-        return [_plain(item) for item in value]
+        return [to_json_types(item) for item in value]
     return round(value, 6) if isinstance(value, float) else value
 
 

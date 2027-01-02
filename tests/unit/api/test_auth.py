@@ -29,6 +29,12 @@ type Endpoint = tuple[str, str]
 MATRIX: dict[Endpoint, Access] = {
     ("GET", "/openapi.json"): "public",
     ("POST", "/v1/query"): "any_role",
+    ("POST", "/v1/ingest"): "admin",
+    ("GET", "/v1/ingest"): "admin",
+    ("GET", "/v1/metrics"): "admin",
+    ("GET", "/v1/evals"): "admin",
+    ("GET", "/v1/evals/{run_id}"): "admin",
+    ("GET", "/v1/traces"): "admin",
 }
 # Stand-ins for the rules that no registered route uses yet.
 TEST_MATRIX: dict[Endpoint, Access] = {
@@ -258,7 +264,7 @@ def test_the_route_matrix(
     path = re.sub(r"\{\w+\}", "a", template)
     headers = bearer(keys.create("web", role)) if role else {}
     # An unknown parameter stops a permitted request after the access check, before any work.
-    parameters = {} if access == "public" else {"role": "admin"}
+    parameters = {} if access == "public" else {"unknown": "admin"}
 
     response = TestClient(app).request(method, path, params=parameters, headers=headers)
 
