@@ -1,6 +1,11 @@
-"""The project metadata declares and locks the dependencies."""
+"""The project metadata declares and locks the dependencies.
 
+Covers S1.2 of 07-api-service, except for the import of `rag_system.api.app`.
+"""
+
+import ast
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -22,6 +27,8 @@ RUNTIME = {
     "onnxruntime",
     "tokenizers",
     "numpy",
+    "fastapi",
+    "uvicorn",
 }
 DEVELOPMENT = {
     "pytest",
@@ -31,6 +38,7 @@ DEVELOPMENT = {
     "mypy",
     "types-pyyaml",
     "pip-audit",
+    "schemathesis",
 }
 EVALUATION = {"deepeval"}
 
@@ -86,3 +94,39 @@ def test_markers_are_registered(pytestconfig: pytest.Config) -> None:
 def test_tests_import_the_package_from_this_checkout() -> None:
     assert rag_system.__file__ is not None
     assert Path(rag_system.__file__).is_relative_to(ROOT / "src")
+
+
+def imported_packages(path: Path) -> set[str]:
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            found |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module.split(".")[0])
+    return found
+
+
+def test_web_packages_are_imported_only_where_they_belong() -> None:
+    package = ROOT / "src/rag_system"
+    modules = {
+        path.relative_to(package).as_posix(): imported_packages(path)
+        for path in package.rglob("*.py")
+    }
+
+    assert "cli/main.py" in modules
+    framework = {name for name, found in modules.items() if found & {"fastapi", "starlette"}}
+    assert {name for name in framework if not name.startswith("api/")} == set()
+    assert {name for name, found in modules.items() if "uvicorn" in found} <= {"cli/serve.py"}
+
+
+def test_command_line_does_not_load_the_web_packages() -> None:
+    code = (
+        "import sys, rag_system.cli.main; "
+        "print(sorted({name.split('.')[0] for name in sys.modules}"
+        " & {'deepeval', 'fastapi', 'schemathesis', 'starlette', 'uvicorn'}))"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=ROOT
+    )
+
+    assert result.stdout.strip() == "[]"

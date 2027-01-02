@@ -1,6 +1,7 @@
 """Settings precedence, validation, and secret masking.
 
-Covers S2.1, S2.3, and S2.4 of 00-foundation, and S8.5 of 02-ingestion-pipeline.
+Covers S2.1, S2.3, and S2.4 of 00-foundation, S8.5 of 02-ingestion-pipeline, and S1.1 of
+07-api-service.
 """
 
 import os
@@ -497,6 +498,13 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
     assert settings.security.rate_limit.enabled is True
     assert settings.security.rate_limit.max_requests == 30
     assert settings.security.rate_limit.window_seconds == 60.0
+    assert settings.api.model_dump() == {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "keys_path": Path(".rag/api_keys.json"),
+        "max_concurrent_queries": 4,
+        "max_body_bytes": 65536,
+    }
 
 
 @pytest.mark.parametrize(
@@ -766,3 +774,96 @@ def test_evaluation_cap_above_total_budget_names_both_keys(
         f"evaluation.{key} ({variable} in the environment): "
         "Input should be at most budget.max_budget_usd (configs/settings.yaml)" in rejection()
     )
+
+
+API_LINES = YAML.split("api:\n")[1].split("evaluation:\n")[0].splitlines()
+
+
+def write_api_line(workdir: Path, line: str, replacement: str) -> None:
+    assert YAML.count(f"{line}\n") == 1
+    write_yaml(workdir, YAML.replace(f"{line}\n", replacement))
+
+
+@pytest.mark.parametrize("line", API_LINES)
+def test_missing_api_setting_is_named(workdir: Path, line: str) -> None:
+    write_api_line(workdir, line, "")
+
+    key = line.split(":")[0].strip()
+    assert f"api.{key} (configs/settings.yaml): Field required" in rejection()
+
+
+def test_missing_api_section_is_named(workdir: Path) -> None:
+    write_yaml(workdir, YAML.replace("api:\n" + "\n".join(API_LINES) + "\n", ""))
+
+    assert "api (configs/settings.yaml): Field required" in rejection()
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        ("host", "127.0.0.1", "127.0.0.1"),
+        ("host", "::1", "::1"),
+        ("host", "localhost", "localhost"),
+        ("port", "1", 1),
+        ("port", "65535", 65535),
+        ("keys_path", "other/keys.json", Path("other/keys.json")),
+        ("max_concurrent_queries", "1", 1),
+        ("max_concurrent_queries", "32", 32),
+        ("max_body_bytes", "1024", 1024),
+        ("max_body_bytes", "1048576", 1048576),
+    ],
+)
+def test_api_setting_is_overridden_up_to_its_limits(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str, expected: object
+) -> None:
+    monkeypatch.setenv(f"RAG_API__{key.upper()}", value)
+
+    assert load_settings().api.model_dump()[key] == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("host", "0.0.0.0"),  # noqa: S104
+        ("host", "::"),
+        ("host", "127.0.0.2"),
+        ("host", "192.168.1.10"),
+        ("host", f"{SENTINEL}.example.com"),
+        ("host", ""),
+        ("port", "0"),
+        ("port", "65536"),
+        ("port", "80.5"),
+        ("port", SENTINEL),
+        ("keys_path", ""),
+        ("keys_path", "  "),
+        ("max_concurrent_queries", "0"),
+        ("max_concurrent_queries", "33"),
+        ("max_concurrent_queries", SENTINEL),
+        ("max_body_bytes", "1023"),
+        ("max_body_bytes", "1048577"),
+        ("max_body_bytes", SENTINEL),
+    ],
+)
+def test_invalid_api_setting_names_its_variable_without_the_value(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    variable = f"RAG_API__{key.upper()}"
+    monkeypatch.setenv(variable, value)
+
+    message = rejection()
+
+    assert f"api.{key} ({variable} in the environment)" in message
+    assert "unknown variable" not in message
+    if key == "host" and value.strip(":"):
+        assert value not in message
+
+
+@pytest.mark.parametrize("line", API_LINES)
+@pytest.mark.parametrize("value", ["true", "false", f"[{SENTINEL}]"])
+def test_wrong_type_of_an_api_setting_in_yaml_is_named(
+    workdir: Path, line: str, value: str
+) -> None:
+    key = line.split(":")[0].strip()
+    write_api_line(workdir, line, f"  {key}: {value}\n")
+
+    assert f"api.{key} (configs/settings.yaml)" in rejection()

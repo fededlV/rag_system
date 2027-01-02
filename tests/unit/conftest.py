@@ -68,6 +68,12 @@ security:
     enabled: true
     max_requests: 30
     window_seconds: 60.0
+api:
+  host: 127.0.0.1
+  port: 8000
+  keys_path: .rag/api_keys.json
+  max_concurrent_queries: 4
+  max_body_bytes: 65536
 evaluation:
   store_path: .rag/eval.sqlite3
   trace_enabled: true
