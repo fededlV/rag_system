@@ -61,6 +61,15 @@ def readable(role: Role, doc_id: str) -> bool:
     return doc_id.split("/")[0] in MATRIX[role.value][0]
 
 
+def without_levels(answer: dict[str, Any]) -> dict[str, Any]:
+    """Drop the access level of the citations, which only the API adds."""
+    citations = [
+        {name: value for name, value in citation.items() if name != "access_level"}
+        for citation in answer["citations"]
+    ]
+    return {**answer, "citations": citations}
+
+
 def squeeze(text: str) -> str:
     return "".join(text.split())
 
@@ -93,6 +102,7 @@ def test_a_client_asks_and_an_operator_sees_it_until_the_key_is_revoked(
     for citation in answer["citations"]:
         document = (ROOT / "knowledge-base" / citation["doc_id"]).read_text(encoding="utf-8")
         assert squeeze(citation["cited_text"]) in squeeze(document)
+        assert citation["access_level"] == "public"
     metrics = admin.get("/v1/metrics").json()
     for stage in ("retrieval", "generation"):
         assert 0 < metrics[f"{stage}_p50_ms"] <= metrics[f"{stage}_p95_ms"]
@@ -193,7 +203,9 @@ def test_the_command_line_and_the_api_share_answers_and_traces(
     assert len(generations) == 2
     for origin, hit in zip((from_api, from_command), hits, strict=True):
         assert (origin["cached"], hit["cached"]) == (False, True)
-        assert [hit[name] for name in shared] == [origin[name] for name in shared]
+        assert [without_levels(hit)[name] for name in shared] == [
+            without_levels(origin)[name] for name in shared
+        ]
     # Only the passages and the question of the two requests are different.
     first, second = ({**body, "messages": None} for body in generations)
     assert first == second

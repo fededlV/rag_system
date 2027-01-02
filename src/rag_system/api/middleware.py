@@ -36,11 +36,12 @@ type Guard = Callable[[Request], Awaitable[None]]
 
 @dataclass
 class RequestContext:
-    """Data of one request. The guard sets the identity, and the log event reports it."""
+    """Data of one request. The guard sets the identity; the log event has the role and key ID."""
 
     request_id: str
     role: Role | None = None
     key_id: str | None = None
+    client: str | None = None
 
 
 def request_context(request: Request) -> RequestContext:

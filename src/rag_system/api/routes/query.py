@@ -25,6 +25,7 @@ from rag_system.config import Settings
 from rag_system.domain.errors import GuardrailError
 from rag_system.domain.models import Role
 from rag_system.generation.prompts import Language
+from rag_system.ingestion.metadata import access_level_of
 from rag_system.security.guardrails import sanitize_query
 
 OVERLOADED_RETRY_SECONDS = 1.0
@@ -133,6 +134,8 @@ async def query(body: QueryRequest, request: Request) -> QueryResponse:
                 doc_id=citation.doc_id,
                 section=citation.section,
                 cited_text=citation.cited_text,
+                # Cached answers do not have it, and it depends only on the path.
+                access_level=access_level_of(citation.doc_id),
             )
             for citation in result.citations
         ],

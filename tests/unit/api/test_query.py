@@ -34,7 +34,7 @@ from rag_system.observability.store import EvaluationStore, Trace
 from rag_system.resilience.pricing import load_pricing
 from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.security.api_keys import ApiKeyStore
-from tests.fakes import FakeLLMClient
+from tests.fakes import FakeEmbedder, FakeLLMClient, make_chunk
 from tests.unit.api import JSON, call, captured_logs, events
 from tests.unit.test_query_pipeline import ROOT, System
 
@@ -105,6 +105,12 @@ def post(client: TestClient, question: str = QUESTION, **body: object) -> Any:
     return client.post("/v1/query", json={"question": question, **body})
 
 
+def replace_document(system: System, doc_id: str) -> None:
+    chunk = make_chunk(doc_id, text="Basic Tier: $1,000/month")
+    system.index.points.clear()
+    system.index.add([chunk], [FakeEmbedder().embed_query("x")])
+
+
 def traces() -> tuple[Trace, ...]:
     return EvaluationStore(TRACES).traces()
 
@@ -136,6 +142,7 @@ def test_an_answer_has_the_documented_fields(system: System) -> None:
             "doc_id": chunk.doc_id,
             "section": chunk.section,
             "cited_text": chunk.text,
+            "access_level": "public",
         }
     ]
     expected = {
@@ -166,6 +173,32 @@ def test_a_cached_answer_has_a_detected_language(system: System) -> None:
     assert [(item["cached"], item["language"]) for item in answers] == [(False, "es"), (True, "es")]
     assert (answers[1]["input_tokens"], answers[1]["generation_ms"]) == (None, None)
     assert len(system.llm.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("folder", "level"),
+    [("contracts", "sales"), ("employees", "hr_confidential"), ("company", "public")],
+)
+def test_each_citation_has_its_access_level_also_from_the_cache(
+    system: System, folder: str, level: str
+) -> None:
+    replace_document(system, f"{folder}/a.md")
+    client = connect(build(system), Role.ADMIN)
+
+    answers = [post(client).json() for _ in range(2)]
+
+    assert [answer["cached"] for answer in answers] == [False, True]
+    assert [answer["citations"][0]["access_level"] for answer in answers] == [level, level]
+
+
+def test_a_citation_of_an_unknown_folder_gets_no_level(system: System) -> None:
+    replace_document(system, "secret-marker/a.md")
+    client = TestClient(build(system), headers=authorization(), raise_server_exceptions=False)
+
+    response = post(client)
+
+    assert (response.status_code, response.json()["code"]) == (500, "internal_error")
+    assert "secret-marker" not in response.text
 
 
 def test_an_abstention_is_a_success(system: System) -> None:

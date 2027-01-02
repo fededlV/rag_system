@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`
+- **Pending Tasks:** `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
 
 ---
 
@@ -43,6 +43,10 @@
   - `T6`: the key form cannot be submitted while its request is pending, with a test for a double submit.
 - **Human approval (2027-01-02):** the spec is approved and local commits are authorized; a push is not.
 - **Human instruction (2027-01-02):** Claude does the challenge, the build, and the audit. The author is also Claude, so the Tier 3 audit needs `ai-workflow review confirm` by the human.
+
+### Build log
+
+- **`T1`:** `make lint`, `make fmt`, `make test-diff` (2143 passed, 100% of the changed lines), and `make e2e` (40 passed). `make test-diff` runs the same tests as `make test`. The diff of `docs/openapi.json` only adds fields and the route, and changes the version.
 
 ---
 

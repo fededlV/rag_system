@@ -14,10 +14,10 @@
 - **Risk Tier:** `high (api/**, ingestion/metadata.py, public API contract)`
 - **Target Modules / Files:** `src/rag_system/ingestion/metadata.py`, `src/rag_system/api/auth.py`, `src/rag_system/api/middleware.py`, `src/rag_system/api/app.py`, `src/rag_system/api/schemas.py`, `src/rag_system/api/routes/me.py`, `src/rag_system/api/routes/query.py`, `docs/openapi.json`, `tests/unit/test_metadata.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_me.py`, `tests/unit/api/test_query.py`, `tests/contract/test_openapi.py`, `tests/integration/test_api_e2e.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for each role, a missing key, a query parameter, the rate limit, each folder, an unknown folder in the ingestion and in an answer, and an answer cached without a level.
-  - [ ] GREEN: they pass, and the diff of `docs/openapi.json` has only additions and the version.
+  - [x] RED: tests fail for each role, a missing key, a query parameter, the rate limit, each folder, an unknown folder in the ingestion and in an answer, and an answer cached without a level.
+  - [x] GREEN: they pass, and the diff of `docs/openapi.json` has only additions and the version.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T2`: Security headers and static files
 - **Covers Spec IDs:** `S2.1`, `S2.2`, `S2.3`, `S2.4`, `S2.5`

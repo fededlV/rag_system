@@ -51,13 +51,14 @@ _DATE = re.compile(
 )
 
 
+def access_level_of(doc_id: str) -> AccessLevel:
+    """Return the level that the ingestion assigns to this path, or raise `CorpusError`."""
+    return _classify(doc_id)[1]
+
+
 def extract_metadata(document: Document) -> DocumentMetadata:
     """Return the metadata. A descriptive field that cannot be extracted is `None`."""
-    folder, separator, _ = document.doc_id.partition("/")
-    if not separator or folder not in _FOLDERS:
-        known = ", ".join(_FOLDERS)
-        raise CorpusError(f"{document.doc_id}: no access level; the known folders are {known}")
-    doc_type, access_level = _FOLDERS[folder]
+    doc_type, access_level = _classify(document.doc_id)
 
     entity = product = contract_date = None
     match doc_type:
@@ -78,6 +79,14 @@ def extract_metadata(document: Document) -> DocumentMetadata:
         product=product,
         contract_date=contract_date,
     )
+
+
+def _classify(doc_id: str) -> tuple[DocType, AccessLevel]:
+    folder, separator, _ = doc_id.partition("/")
+    if not separator or folder not in _FOLDERS:
+        known = ", ".join(_FOLDERS)
+        raise CorpusError(f"{doc_id}: no access level; the known folders are {known}")
+    return _FOLDERS[folder]
 
 
 def _titles(text: str) -> list[str]:

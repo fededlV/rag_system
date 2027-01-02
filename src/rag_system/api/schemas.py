@@ -9,7 +9,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSche
 from pydantic_core import PydanticCustomError
 
 from rag_system.application.ingestion import IngestionError, IngestionState
-from rag_system.domain.models import Role
+from rag_system.domain.models import AccessLevel, Role
 from rag_system.observability.store import RunStatus
 
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -57,11 +57,20 @@ class QueryRequest(BaseModel):
     as_of_date: OptionalIsoDate = Field(default=None, json_schema_extra=_drop_default)
 
 
+class IdentityResponse(BaseModel):
+    """What a key may know about itself."""
+
+    key_id: str
+    client: str
+    role: Role
+
+
 class CitationResponse(BaseModel):
     chunk_id: UUID
     doc_id: str
     section: str
     cited_text: str = Field(repr=False)
+    access_level: AccessLevel
 
 
 class QueryResponse(BaseModel):

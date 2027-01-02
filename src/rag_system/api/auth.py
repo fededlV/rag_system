@@ -23,7 +23,7 @@ from rag_system.security.guardrails import SlidingWindowRateLimiter
 
 PROTECTED_PREFIX = "/v1/"
 # Every other protected route is only for `admin`, also a new one that nobody listed.
-ROUTES_FOR_ANY_ROLE = frozenset({"/v1/query"})
+ROUTES_FOR_ANY_ROLE = frozenset({"/v1/query", "/v1/me"})
 
 MAX_HEADER_BYTES = 256
 MAX_TRACKED_ADDRESSES = 1024
@@ -61,7 +61,7 @@ class AccessGuard:
                 self._failures.check(request.client.host if request.client else "")
             raise ApiError("unauthorized")
         context = request_context(request)
-        context.role, context.key_id = key.role, key.key_id
+        context.role, context.key_id, context.client = key.role, key.key_id, key.client
         if self._limited:
             self._requests.check(key.key_id)
         route: APIRoute = request.scope["route"]
