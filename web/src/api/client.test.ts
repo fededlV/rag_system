@@ -181,6 +181,8 @@ test("the readiness has the names of the failed checks", async () => {
 
   expect(await readReadiness()).toEqual({ state: "ready" });
   expect(await readReadiness()).toEqual({ state: "not_ready", failed: ["qdrant", "index"] });
+  reply(503, { ready: true, checks: CHECKS });
+  expect(await readReadiness()).toEqual({ state: "not_ready", failed: [] });
   expect(fetchMock.mock.calls[0]?.[0]).toBe("/ready");
   expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({});
 });

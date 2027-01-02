@@ -57,6 +57,7 @@
 - **`T9`:** all targets pass with the locked Chromium (revision 1260, download approved by the human): 2062 unit, 130 contract, 170 web, and 41 end-to-end tests, `make scan`, and `make build`. The last one runs 23 browser tests. In the main flow LCP is 148 ms, CLS is 0.0003, and the longest interaction is 24 ms; the JavaScript is 110.8 kB with gzip. axe finds 0 violations in 4 states, 3 widths, and 2 color schemes. The keyboard test found a missing outline in the calendar button of the date field, now fixed. An injected inline script is reported as a violation, and a 300 ms handler is rejected. Without the browser, the target fails with the install command.
 - **`T10`:** the documentation tests pass. `README.md`, `GLOSSARY.md`, `THIRD_PARTY_NOTICES.md`, and `docs/ARCHITECTURE.md` describe the result.
 - **Audit round 1 (`PASS`):** its four NonBlocking findings are fixed. An ordered list keeps its first number, `Enter` with the key code 229 does not send, `README.md` names the coverage of `web/src`, and the output of `make test-diff`, `make scan`, and `make e2e` goes to the next round as evidence. The three new test cases failed before the fixes.
+- **Audit round 2 (`PASS`):** its two NonBlocking findings are fixed. `Enter` uses the validation of the form, so an incomplete date stops the question instead of being left out of a paid call, and a `503` of `/ready` is never ready. Both new tests failed before the fixes, the first one in the browser.
 
 ---
 
@@ -71,6 +72,8 @@
 | challenge-r5 | claude | sonnet | a5d1f821-8d9c-4c59-9f4b-1837c9da32e5 | - | 2027-01-02 |
 | audit-r1-devops | claude | opus | e85667c0-ca8b-40c9-8489-714bfd2505ae | - | 2027-01-02 |
 | audit-r1 | claude | opus | 8abfab18-a38e-4312-a22c-51685cf08561 | - | 2027-01-02 |
+| audit-r2-devops | claude | opus | 11086c13-1a8c-4343-8aaa-0467693b8491 | - | 2027-01-02 |
+| audit-r2 | claude | opus | 8893c34d-2a3d-431f-9e88-2d15567deaf4 | - | 2027-01-02 |
 
 ---
 
@@ -85,6 +88,8 @@
 | challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | audit-r1-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
 | audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r2-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 

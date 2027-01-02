@@ -52,7 +52,7 @@ export async function readReadiness(): Promise<ServiceStatus> {
       return { state: "unreachable" };
     }
     const names = Object.keys(body.checks) as CheckName[];
-    return body.ready
+    return response.status === 200 && body.ready
       ? { state: "ready" }
       : { state: "not_ready", failed: names.filter((name) => !body.checks[name]) };
   } catch {
