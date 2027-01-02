@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`
-- **Pending Tasks:** `T11`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+- **Pending Tasks:** none
 
 ---
 
@@ -59,6 +59,24 @@
 - **Audit round 1 (`PASS`):** its four NonBlocking findings are fixed. An ordered list keeps its first number, `Enter` with the key code 229 does not send, `README.md` names the coverage of `web/src`, and the output of `make test-diff`, `make scan`, and `make e2e` goes to the next round as evidence. The three new test cases failed before the fixes.
 - **Audit round 2 (`PASS`):** its two NonBlocking findings are fixed. `Enter` uses the validation of the form, so an incomplete date stops the question instead of being left out of a paid call, and a `503` of `/ready` is never ready. Both new tests failed before the fixes, the first one in the browser.
 - **Audit round 3 (`PASS`):** its NonBlocking finding is fixed. The countdown reads the clock once, so its timer cannot stop before the end. The new test failed before the fix.
+- **`T11`:** the live check below, and the approval of the visual design by the human (2027-01-02).
+- **Audit round 4 (`PASS`, confirmed by the human):** its NonBlocking finding is fixed. A test checks the security headers of a `500`.
+
+### Live check (`S7.5`, 2027-01-02)
+
+The human approved at most `$0.05`. `rag serve` ran with the real key, the real index, the real build, and `RAG_BUDGET__MAX_BUDGET_USD=2.284825` (the spend plus `0.05`). The human asked in the browser with a temporary `viewer` key. That key and a `sales` key were revoked at the end.
+
+| Question | Language | Result | Retrieval | Generation | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Price of the basic Carllm plan | Spanish | 3 citations | 248 ms | 3,329 ms | `$0.0005786` |
+| Products of Insurellm | English | Abstained: the model cited nothing | 269 ms | 3,752 ms | `$0.0005490` |
+| Salary of an employee, which the role cannot read | Spanish | Abstained, without a paid call | 196 ms | - | `$0` |
+| Products of Insurellm, repeated by the human | English | 5 citations | 163 ms | 5,215 ms | `$0.0007420` |
+
+- **Cost:** `$0.0018696` in 3 calls. Spend after it: `$2.236695` of `$5.00`, without reservations. The process exited `0` after `SIGTERM`.
+- **Markdown:** the human saw no loose symbols in the answers, so nothing outside the list of `S4.4` was visible.
+- **Visual design:** approved by the human.
+- **For a later change:** the same question, with the same number of input tokens, was a false abstention once. The interface shows it like any other abstention, so a person does not know that a retry can help. A hint must not reveal that restricted content exists.
 
 ---
 
@@ -77,6 +95,8 @@
 | audit-r2 | claude | opus | 8893c34d-2a3d-431f-9e88-2d15567deaf4 | - | 2027-01-02 |
 | audit-r3-devops | claude | opus | 67d667d4-97e5-4e3f-abb4-647827c0269c | - | 2027-01-02 |
 | audit-r3 | claude | opus | 38ff6861-f69d-4dcd-af45-77843f477a11 | - | 2027-01-02 |
+| audit-r4-devops | claude | opus | ed88445a-b839-41ea-af2a-3ea4638ea260 | - | 2027-01-02 |
+| audit-r4 | claude | opus | 817916ce-1798-4a17-9daf-65f072e62f4d | - | 2027-01-02 |
 
 ---
 
@@ -95,6 +115,8 @@
 | audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r3-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
 | audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r4-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 

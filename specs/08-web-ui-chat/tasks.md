@@ -134,7 +134,7 @@
 - **Risk Tier:** `high (paid calls)`
 - **Target Modules / Files:** `specs/08-web-ui-chat/handoff.md`, `docs/adr/0008-same-origin-web-ui-with-keys-in-memory.md`
 - **Acceptance Criteria:**
-  - [ ] RED: N/A: manual check after human approval of `$0.05`.
-  - [ ] GREEN: the evidence is in `handoff.md`, and `ADR-0008` is `Accepted`.
+  - [x] RED: N/A: manual check after human approval of `$0.05`.
+  - [x] GREEN: the evidence is in `handoff.md`, and `ADR-0008` is `Accepted`.
 - **Verification Command:** `uv run --no-sync rag budget`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
