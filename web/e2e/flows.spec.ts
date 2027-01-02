@@ -107,6 +107,30 @@ test("a revoked key is rejected and keeps its conversation", async ({ page, prob
   problems.length = 0;
 });
 
+test("an incomplete date stops the question, with Enter and with the button", async ({ page }) => {
+  const questions: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/v1/query")) questions.push(request.postData() ?? "");
+  });
+  await page.goto("/");
+  await addKey(page, "viewer");
+  await page.getByLabel(en.chat.date).focus();
+  await page.keyboard.type("02");
+  await page.getByLabel(en.chat.question).fill("Which contracts are active?");
+
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: en.chat.send }).click();
+  await expect(page.getByLabel(en.chat.date)).toBeFocused();
+  expect(questions).toEqual([]);
+
+  await page.getByLabel(en.chat.date).fill("2026-06-01");
+  await page.getByLabel(en.chat.question).press("Enter");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  expect(questions).toEqual([
+    JSON.stringify({ question: "Which contracts are active?", as_of_date: "2026-06-01" }),
+  ]);
+});
+
 test("nothing is stored, and a reload forgets everything", async ({ page, context }) => {
   await page.goto("/");
   await addKey(page, "viewer");

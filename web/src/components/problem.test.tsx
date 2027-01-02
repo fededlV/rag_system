@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { PROBLEM_CODES } from "../api/types";
 import { LanguageProvider } from "../i18n/language";
@@ -30,4 +30,23 @@ test("a question that may be billed has a notice", () => {
   );
 
   expect(container.textContent).toContain(MESSAGES.en.failure.mayBeBilled);
+});
+
+test("the countdown ends also if the clock advances between two reads", () => {
+  vi.useFakeTimers();
+  const until = Date.now() + 250;
+  const { container } = render(
+    <LanguageProvider>
+      <ProblemNotice problem={{ failure: failure("overloaded"), blockedUntil: until }} />
+    </LanguageProvider>,
+  );
+  const clock = vi.spyOn(Date, "now").mockReturnValue(until);
+  clock.mockReturnValueOnce(until - 1);
+
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+
+  expect(container.textContent).toBe(MESSAGES.en.failures.overloaded);
+  vi.useRealTimers();
 });

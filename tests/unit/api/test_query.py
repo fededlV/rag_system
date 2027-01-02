@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from rag_system.api.app import create_app
+from rag_system.api.middleware import SECURITY_HEADERS
 from rag_system.api.routes.query import QueryService
 from rag_system.api.schemas import QueryRequest
 from rag_system.application.factories import create_cost_guard, create_llm_client
@@ -198,6 +199,8 @@ def test_a_citation_of_an_unknown_folder_gets_no_level(system: System) -> None:
     response = post(client)
 
     assert (response.status_code, response.json()["code"]) == (500, "internal_error")
+    for name, value in SECURITY_HEADERS.items():
+        assert response.headers[name] == value
     assert "secret-marker" not in response.text
 
 

@@ -31,6 +31,12 @@ test.each([
   ["emphasis in two lines", "**a**\n**b**", "<p><strong>a</strong>\n<strong>b</strong></p>"],
   ["a tight list", "- a\n- b", "<ul><li>a</li><li>b</li></ul>"],
   ["a loose list", "1. a\n\n2. b", "<ol><li><p>a</p></li><li><p>b</p></li></ol>"],
+  ["a list that starts at 2024", "2024. a\n2025. b", '<ol start="2024"><li>a</li><li>b</li></ol>'],
+  [
+    "an interrupted list",
+    "1. a\n\nb\n\n2. c",
+    '<ol><li>a</li></ol><p>b</p><ol start="2"><li>c</li></ol>',
+  ],
   ["a nested list", "- a\n  - b", "<ul><li>a<ul><li>b</li></ul></li></ul>"],
   ["a link", "[text](https://evil.test)", "<p>text</p>"],
   ["a script link", "[text](javascript:alert(1))", "<p>text</p>"],

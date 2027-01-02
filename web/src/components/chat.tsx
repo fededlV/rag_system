@@ -65,15 +65,21 @@ function QuestionForm({ session, entry }: Props) {
   // It renders the form again when the wait ends.
   useCountdown(conversation.problem?.blockedUntil ?? null);
 
-  function submit(event: FormEvent | KeyboardEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
     // The button is disabled while the question is pending, and would lose the focus.
     field.current?.focus();
     void session.send(id);
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Safari ends the composition before this event, and marks it only with the code 229.
+    const isComposing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key === "Enter" && !event.shiftKey && !isComposing) {
+      event.preventDefault();
+      // As the button does, it stops at an incomplete date, which would be left out.
+      event.currentTarget.form?.requestSubmit();
+    }
   }
 
   return (

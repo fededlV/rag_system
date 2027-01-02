@@ -121,7 +121,10 @@ function simplifyNode(node: RootContent): ElementContent[] {
   const children = dropLayout(node.children.flatMap(simplifyNode));
   if (PARAGRAPHS.includes(node.tagName)) return [paragraph(children)];
   if (!ALLOWED.includes(node.tagName)) return children;
-  return [{ ...node, properties: {}, children }];
+  // Without its first number, the list would show other numbers than the answer.
+  const { start } = node.properties;
+  const properties = node.tagName === "ol" && typeof start === "number" ? { start } : {};
+  return [{ ...node, properties, children }];
 }
 
 /** Drop the line breaks of the source between blocks, which `pre-line` would show. */

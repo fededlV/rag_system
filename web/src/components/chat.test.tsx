@@ -64,10 +64,13 @@ test("a blank question cannot be sent", async () => {
   expect(requests()).toEqual([]);
 });
 
-test("Enter in an IME composition does not send", async () => {
+test.each([
+  ["inside an IME composition", { isComposing: true }],
+  ["that ends an IME composition in Safari", { keyCode: 229 }],
+])("Enter %s does not send", async (_, event) => {
   await userEvent.type(field(), "にほ");
 
-  const composing = createEvent.keyDown(field(), { key: "Enter", isComposing: true });
+  const composing = createEvent.keyDown(field(), { key: "Enter", ...event });
   fireEvent(field(), composing);
 
   expect(composing.defaultPrevented).toBe(false);

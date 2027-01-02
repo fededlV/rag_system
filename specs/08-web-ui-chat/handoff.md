@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/08-web-ui-chat/spec.md`
 - **Tasks:** `specs/08-web-ui-chat/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Complete`
 - **Author Agent:** `claude`
 - **Created:** `2027-01-02`
 
@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`
-- **Pending Tasks:** `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+- **Pending Tasks:** none
 
 ---
 
@@ -54,6 +54,29 @@
 - **`T6`:** lint, format, and 113 web tests, with 100% of the lines.
 - **`T7`:** lint, format, and 160 web tests, with 100% of the lines. Tests and code were written together, so 9 mutations on copies replace the failing run, and the tests caught each one: raw HTML, the breaks between blocks, the `lang`, IME, one conversation for all the keys, a late answer, a pending question, the countdown, and the billing notice.
 - **`T8`:** lint, format, 170 web tests with 100% of the lines, the contract tests, and the build (110.8 kB of JavaScript with gzip). The tests caught 7 mutations on copies: a modal panel in every width, `Escape`, the focus, two requests at the same time, a hidden page, the interval, and another source. jsdom has no `showModal`, so `T9` checks the modal in a browser.
+- **`T9`:** all targets pass with the locked Chromium (revision 1260, download approved by the human): 2062 unit, 130 contract, 170 web, and 41 end-to-end tests, `make scan`, and `make build`. The last one runs 23 browser tests. In the main flow LCP is 148 ms, CLS is 0.0003, and the longest interaction is 24 ms; the JavaScript is 110.8 kB with gzip. axe finds 0 violations in 4 states, 3 widths, and 2 color schemes. The keyboard test found a missing outline in the calendar button of the date field, now fixed. An injected inline script is reported as a violation, and a 300 ms handler is rejected. Without the browser, the target fails with the install command.
+- **`T10`:** the documentation tests pass. `README.md`, `GLOSSARY.md`, `THIRD_PARTY_NOTICES.md`, and `docs/ARCHITECTURE.md` describe the result.
+- **Audit round 1 (`PASS`):** its four NonBlocking findings are fixed. An ordered list keeps its first number, `Enter` with the key code 229 does not send, `README.md` names the coverage of `web/src`, and the output of `make test-diff`, `make scan`, and `make e2e` goes to the next round as evidence. The three new test cases failed before the fixes.
+- **Audit round 2 (`PASS`):** its two NonBlocking findings are fixed. `Enter` uses the validation of the form, so an incomplete date stops the question instead of being left out of a paid call, and a `503` of `/ready` is never ready. Both new tests failed before the fixes, the first one in the browser.
+- **Audit round 3 (`PASS`):** its NonBlocking finding is fixed. The countdown reads the clock once, so its timer cannot stop before the end. The new test failed before the fix.
+- **`T11`:** the live check below, and the approval of the visual design by the human (2027-01-02).
+- **Audit round 4 (`PASS`, confirmed by the human):** its NonBlocking finding is fixed. A test checks the security headers of a `500`.
+
+### Live check (`S7.5`, 2027-01-02)
+
+The human approved at most `$0.05`. `rag serve` ran with the real key, the real index, the real build, and `RAG_BUDGET__MAX_BUDGET_USD=2.284825` (the spend plus `0.05`). The human asked in the browser with a temporary `viewer` key. That key and a `sales` key were revoked at the end.
+
+| Question | Language | Result | Retrieval | Generation | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Price of the basic Carllm plan | Spanish | 3 citations | 248 ms | 3,329 ms | `$0.0005786` |
+| Products of Insurellm | English | Abstained: the model cited nothing | 269 ms | 3,752 ms | `$0.0005490` |
+| Salary of an employee, which the role cannot read | Spanish | Abstained, without a paid call | 196 ms | - | `$0` |
+| Products of Insurellm, repeated by the human | English | 5 citations | 163 ms | 5,215 ms | `$0.0007420` |
+
+- **Cost:** `$0.0018696` in 3 calls. Spend after it: `$2.236695` of `$5.00`, without reservations. The process exited `0` after `SIGTERM`.
+- **Markdown:** the human saw no loose symbols in the answers, so nothing outside the list of `S4.4` was visible.
+- **Visual design:** approved by the human.
+- **For a later change:** the same question, with the same number of input tokens, was a false abstention once. The interface shows it like any other abstention, so a person does not know that a retry can help. A hint must not reveal that restricted content exists.
 
 ---
 
@@ -66,6 +89,16 @@
 | challenge-r3 | claude | sonnet | f935ddbb-36b0-4b50-91f7-bc5df7a76b72 | - | 2027-01-02 |
 | challenge-r4 | claude | sonnet | 6370ef4a-e7fe-45e9-a32a-8f500c13a7ab | - | 2027-01-02 |
 | challenge-r5 | claude | sonnet | a5d1f821-8d9c-4c59-9f4b-1837c9da32e5 | - | 2027-01-02 |
+| audit-r1-devops | claude | opus | e85667c0-ca8b-40c9-8489-714bfd2505ae | - | 2027-01-02 |
+| audit-r1 | claude | opus | 8abfab18-a38e-4312-a22c-51685cf08561 | - | 2027-01-02 |
+| audit-r2-devops | claude | opus | 11086c13-1a8c-4343-8aaa-0467693b8491 | - | 2027-01-02 |
+| audit-r2 | claude | opus | 8893c34d-2a3d-431f-9e88-2d15567deaf4 | - | 2027-01-02 |
+| audit-r3-devops | claude | opus | 67d667d4-97e5-4e3f-abb4-647827c0269c | - | 2027-01-02 |
+| audit-r3 | claude | opus | 38ff6861-f69d-4dcd-af45-77843f477a11 | - | 2027-01-02 |
+| audit-r4-devops | claude | opus | ed88445a-b839-41ea-af2a-3ea4638ea260 | - | 2027-01-02 |
+| audit-r4 | claude | opus | 817916ce-1798-4a17-9daf-65f072e62f4d | - | 2027-01-02 |
+| audit-r5-devops | claude | opus | 19996206-7d1a-4c3d-a4bf-95067f222305 | - | 2027-01-02 |
+| audit-r5 | claude | opus | e027014d-219f-4410-bf70-e3d8b1d1c903 | - | 2027-01-02 |
 
 ---
 
@@ -78,6 +111,16 @@
 | challenge-r3 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
 | challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| audit-r1-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r2-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r3-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r4-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r5-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r5 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 

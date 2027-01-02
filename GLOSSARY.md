@@ -45,6 +45,9 @@
 - **Scored/eligible:** The cases that a judge scored, out of those that it had to score. Below 90%, the metric is `INCOMPLETE`.
 - **API key:** The credential of one client of the HTTP API, tied to one role. It is shown once, and only its digest is stored.
 - **Key ID:** The public part of an API key. It identifies the key in the logs and in the command that revokes it.
+- **Citation chip:** The numbered button under an answer of the web interface that opens one citation.
+- **Evidence panel:** The part of the web interface that shows the document, section, access level, and exact passage of one citation.
+- **Rejected key:** A key that the service stopped accepting while the web interface held it. Its conversation stays, but it cannot ask.
 - **Query slot:** The right to run one query in the HTTP API. Without a free slot, a query is rejected and does not wait.
 - **Problem details:** The JSON format of the errors of the HTTP API (RFC 9457). Its `code` identifies the error.
 - **Reservation:** The estimated cost of a call, stored before it is sent. It is removed when the real cost is recorded, or when nothing was billed.

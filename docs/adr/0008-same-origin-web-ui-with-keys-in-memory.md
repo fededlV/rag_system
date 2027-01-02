@@ -1,6 +1,6 @@
 # ADR-0008: Same-Origin Web Interface with API Keys in Tab Memory
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-02
 - **Related Spec:** `specs/08-web-ui-chat/spec.md`
 

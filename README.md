@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 7 (a local [HTTP API](#http-api) with role-bound keys). The [evaluation results](#results-rag-against-the-whole-corpus-in-the-prompt) of Phase 6 are published. `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
+> **Status:** Phase 8 in progress (a [web chat](#web-interface) over the local [HTTP API](#http-api); its metrics dashboard is pending). The [evaluation results](#results-rag-against-the-whole-corpus-in-the-prompt) of Phase 6 are published. `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -13,7 +13,7 @@ A bilingual (Spanish/English) retrieval-augmented generation system with role-ba
 
 ## Quickstart
 
-You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`, `rag serve`, or `rag eval --confirm-paid`; the other commands do not need it. From the root of a clone:
+You need Linux, [`uv`](https://docs.astral.sh/uv/), Node 22 (`22.23.4` or later), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`, `rag serve`, or `rag eval --confirm-paid`; the other commands do not need it. From the root of a clone:
 
 ```bash
 make setup
@@ -240,6 +240,8 @@ A question makes a paid call unless its answer is in the cache or the evidence g
 | `GET /health` | Public | The process answers. It checks no dependency. |
 | `GET /ready` | Public | `200`, or `503` if a check fails: `qdrant`, `index`, `model`, `ledger`, or `keys`. |
 | `GET /openapi.json` | Public | The contract. |
+| `GET /`, `GET /assets/{name}` | Public | The [web interface](#web-interface), or `404` without its build. |
+| `GET /v1/me` | Any key | The key ID, client, and role of the key. It is free. |
 | `POST /v1/query` | Any key | Answers `question`, with an optional `as_of_date` (`YYYY-MM-DD`). An abstention is also `200`. |
 | `POST /v1/ingest` | `admin` | Starts the ingestion of `rag ingest` in the background and answers `202`. It takes no body. |
 | `GET /v1/ingest` | `admin` | State of the last ingestion since the service started. |
@@ -274,6 +276,7 @@ A question makes a paid call unless its answer is in the cache or the evidence g
 | `api.keys_path` | `.rag/api_keys.json` | `RAG_API__KEYS_PATH` |
 | `api.max_concurrent_queries` | `4` | `RAG_API__MAX_CONCURRENT_QUERIES` (`1` to `32`) |
 | `api.max_body_bytes` | `65536` | `RAG_API__MAX_BODY_BYTES` (`1024` to `1048576`) |
+| `api.web_dir` | `web/dist` | `RAG_API__WEB_DIR` |
 
 ### Budget reservations
 
@@ -287,6 +290,25 @@ uv run rag budget --release-stale
 
 **`--release-stale` records the estimates as spend in the ledger. It does not restore the budget.**
 
+## Web interface
+
+`rag serve` also serves a chat in Spanish and English, which shows the cited passage next to each answer:
+
+```bash
+make build
+uv run rag api-key create --client demo --role viewer   # Shown only once
+uv run rag serve
+```
+
+Open `http://127.0.0.1:8000`, and paste the key. Add one key for each role that you want to compare, and switch between them.
+
+- **Roles:** the service decides the role from the key. Each key has its own conversation, and nothing of it stays on the page while another is active.
+- **Keys:** they live only in the memory of the tab, so a reload forgets the keys and the conversations. The browser can still offer to save a key as a password: decline it on a shared computer.
+- **Cost:** a question costs the same as with the API. The interface never repeats one by itself, and says when a failed question may have been billed.
+- **Independent questions:** the model does not see the previous ones.
+- **New build:** the service reads the files when it starts, so restart it after `make build`. Without a build, it logs `api.web_missing` and the API still works.
+- **Browsers:** the two latest versions of Chrome, Edge, Firefox, and Safari. Only Chromium is tested.
+
 ## Development
 
 | Command | Purpose |
@@ -294,11 +316,13 @@ uv run rag budget --release-stale
 | `make lint` | Style and strict type checks |
 | `make fmt` | Format check (`make fmt-fix` applies the format) |
 | `make test` | Tests that need neither Docker nor network access |
-| `make test-diff` | Tests, with 90% coverage of the changed lines in `src/` |
-| `make e2e` | Tests against the local Qdrant, which it starts |
+| `make test-diff` | Tests, with 90% coverage of the changed lines in `src/`, and of each file in `web/src` |
+| `make e2e` | Tests against the local Qdrant, which it starts, and of the web interface in Chromium |
 | `uv run --no-sync pytest -m model` | Tests with the real model, which need its files and the local Qdrant |
 | `make scan` | Secrets, security rules, and vulnerable dependencies |
-| `make build` | Build the wheel |
+| `make build` | Build the wheel and the web interface, which is not in the wheel |
+
+`make e2e` needs the Chromium of the locked Playwright version: run `npx playwright install chromium` once in `web/`. For changes to the interface, `npm --prefix web run dev` reloads the page and sends the API requests to port `8000`.
 
 CI runs the same targets.
 
