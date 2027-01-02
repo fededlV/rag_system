@@ -13,7 +13,7 @@ from rag_system.api.auth import AccessGuard
 from rag_system.api.errors import install_error_handlers
 from rag_system.api.middleware import RequestMiddleware, ServiceRoute
 from rag_system.api.openapi import build_schema
-from rag_system.api.routes import health, ingest, operations, query
+from rag_system.api.routes import health, ingest, me, operations, query
 from rag_system.api.routes.health import ReadinessProbe
 from rag_system.api.routes.query import QueryService
 from rag_system.application.factories import create_cost_guard
@@ -24,7 +24,7 @@ from rag_system.observability.store import EvaluationStore
 from rag_system.resilience.pricing import load_pricing
 from rag_system.security.api_keys import ApiKeyStore
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"
 # It leaves time to exit within the 10 seconds that a shutdown can take.
 SHUTDOWN_GRACE_SECONDS = 8.0
 
@@ -90,6 +90,7 @@ def create_app(
         )
         app.include_router(health.router)
         app.include_router(query.router)
+        app.include_router(me.router)
         app.include_router(ingest.router)
         app.include_router(operations.router)
 

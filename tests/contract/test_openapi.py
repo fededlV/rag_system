@@ -37,6 +37,7 @@ ERRORS = {
     "GET /health": PUBLIC,
     "GET /ready": PUBLIC | {"503"},
     "POST /v1/query": ANY_ROLE | {"400", "415", "502"},
+    "GET /v1/me": ANY_ROLE,
     "POST /v1/ingest": ADMIN | {"409"},
     "GET /v1/ingest": ADMIN,
     "GET /v1/metrics": ADMIN,
@@ -86,6 +87,7 @@ def test_the_committed_schema_is_the_one_of_the_service(app: FastAPI, tmp_path: 
     assert served.status_code == 200
     assert served.json() == app.openapi()
     assert served.json()["openapi"].startswith("3.1.")
+    assert served.json()["info"]["version"] == "1.1.0"
     committed = COMMITTED.read_text(encoding="utf-8") if COMMITTED.exists() else ""
     assert committed == text, f"review the change, and then run: cp {actual} docs/openapi.json"
 

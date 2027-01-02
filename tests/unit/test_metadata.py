@@ -6,7 +6,7 @@ import pytest
 
 from rag_system.domain.errors import CorpusError
 from rag_system.domain.models import Document, DocumentMetadata
-from rag_system.ingestion.metadata import extract_metadata
+from rag_system.ingestion.metadata import access_level_of, extract_metadata
 
 SENTINEL = "sentinel-3f9a1c"
 TITLE = "# Contract with Acme Insurance for Carllm"
@@ -32,9 +32,27 @@ def extract(doc_id: str, text: str) -> DocumentMetadata:
 def test_unknown_folder_has_no_access_level(doc_id: str) -> None:
     with pytest.raises(CorpusError) as caught:
         extract(doc_id, f"# Title\n{SENTINEL}\n")
+    with pytest.raises(CorpusError):
+        access_level_of(doc_id)
 
     assert doc_id in str(caught.value)
     assert SENTINEL not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("folder", "level"),
+    [
+        ("company", "public"),
+        ("products", "public"),
+        ("contracts", "sales"),
+        ("employees", "hr_confidential"),
+    ],
+)
+def test_the_level_of_a_path_is_the_one_of_the_ingestion(folder: str, level: str) -> None:
+    doc_id = f"{folder}/a.md"
+
+    assert access_level_of(doc_id).value == level
+    assert extract(doc_id, "# Title\nText").access_level.value == level
 
 
 def test_nested_document_takes_the_level_of_its_top_folder() -> None:

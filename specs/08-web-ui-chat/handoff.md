@@ -1,0 +1,81 @@
+# Handoff Log: `08-web-ui-chat`
+
+- **Spec:** `specs/08-web-ui-chat/spec.md`
+- **Tasks:** `specs/08-web-ui-chat/tasks.md`
+- **Current Phase:** `Build`
+- **Author Agent:** `claude`
+- **Created:** `2027-01-02`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Approved`
+- **Completed Tasks:** `T1`
+- **Pending Tasks:** `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`
+
+---
+
+## 2. Spec-Challenge & Review Notes
+
+- **Author evidence (2027-01-02, `$0` spent), from a prototype outside the repository:**
+  - `npm i --ignore-scripts` of the toolchain of `A6`, `tsc --noEmit && vite build`, and a component test with Vitest passed. `npm audit`: 0 vulnerabilities.
+  - The build has an external script and an external stylesheet, without inline code. JavaScript: 218 kB, 68 kB with gzip.
+  - `openapi-typescript` 7.13.0 printed a deprecation warning and failed with `TypeError` under TypeScript 7.1.2.
+  - Vitest exits with an error below the configured line coverage.
+  - Playwright 1.66.1 needs Chromium revision 1260. This machine has revision 1255, so the browser must be downloaded before `T9`.
+  - `actions/setup-node` `v7.2.0` is the commit `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`.
+- **Round 1 (Claude, 2027-01-02): `READY`** (0 Blocking, 4 Important, 6 Minor). All findings accepted and fixed in the spec and the tasks:
+  - Important: one conversation owns its draft, date, pending state, error, and countdown, and only the active one is announced; every way to send is blocked during a countdown, and the billing notice is only for a question; the types come from constants that exist at run time; the performance limits have a criterion and a command that fails.
+  - Minor: the main flow and the markers of the browser tests, edge cases of Markdown, missing targets in `T1`, criteria without an oracle, the Node version, and `make e2e` in `T2` and `T3`.
+  - The reviewer could not run commands, so the author evidence above covers the versions; `T3` and `T4` confirm them again.
+- **Round 2 (Claude, 2027-01-02): `READY`** (0 Blocking, 3 Important, 5 Minor). All findings accepted and fixed in the spec and the tasks:
+  - Important: the billing notice also covers `ledger_unavailable` (confirmed in `anthropic_transport.py`: the cost is recorded after the answer); `T3` locks Playwright for `T4`; `T7` and `T8` test the hostile citations and the language of an answer.
+  - Minor: the `503` of `/ready`, a fixed table of content types, the Node version, the approval of the browser download, and the countdown of the key form.
+  - New evidence: with `engine-strict=true`, `npm ci` exits `0` with an accepted Node version and `1` (`EBADENGINE`) with a rejected one. The prototype with `react-markdown` 10.1.0 has 103 kB of JavaScript with gzip.
+- **Round 3 (Claude, 2027-01-02): `READY`** (0 Blocking, 2 Important, 6 Minor). All findings accepted and fixed in the spec and the tasks:
+  - Important: the DOM tests of role isolation and the live region move to `T7`, and `T6` to `T8` list every file that they change.
+  - Minor: no conversation appears by itself after a removal, late answers are matched by key and not by role, invalid keys, unreadable assets, visible line breaks, nested schemas, and performance checks that cannot pass without data.
+- **Round 4 (Claude, 2027-01-02): `READY`** (0 Blocking, 1 Important, 4 Minor). Fixed after the round, so the receipt does not cover these edits: `ignore-scripts` in `web/.npmrc` and a contract test for the npm rules, a limit of 10 seconds for `/ready`, and the targets and risk of `T6` to `T8`. The last finding asks for no change.
+- **Round 5 (Claude, 2027-01-02): `READY`** (0 Blocking, 0 Important, 3 Minor), on the current text. The spec did not change after it. Notes that the builders must follow:
+  - `T3`: the minimum of 90% of the lines applies to each file (`coverage.thresholds.perFile`), with a contract test for it.
+  - `T3`: the size check fails if `web/dist` is missing or has no `.js` file, with a test for both.
+  - `T6`: the key form cannot be submitted while its request is pending, with a test for a double submit.
+- **Human approval (2027-01-02):** the spec is approved and local commits are authorized; a push is not.
+- **Human instruction (2027-01-02):** Claude does the challenge, the build, and the audit. The author is also Claude, so the Tier 3 audit needs `ai-workflow review confirm` by the human.
+
+### Build log
+
+- **`T1`:** `make lint`, `make fmt`, `make test-diff` (2143 passed, 100% of the changed lines), and `make e2e` (40 passed). `make test-diff` runs the same tests as `make test`. The diff of `docs/openapi.json` only adds fields and the route, and changes the version.
+
+---
+
+## 3. Delegation Sessions
+
+| Task | Agent | Model | Session ID | Worktree | Updated |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | claude | sonnet | 66802164-da69-4dc8-9584-b64e9d75c49a | - | 2027-01-02 |
+| challenge-r2 | claude | sonnet | 565543e3-7afb-4ff4-a133-dbef7a7dfb90 | - | 2027-01-02 |
+| challenge-r3 | claude | sonnet | f935ddbb-36b0-4b50-91f7-bc5df7a76b72 | - | 2027-01-02 |
+| challenge-r4 | claude | sonnet | 6370ef4a-e7fe-45e9-a32a-8f500c13a7ab | - | 2027-01-02 |
+| challenge-r5 | claude | sonnet | a5d1f821-8d9c-4c59-9f4b-1837c9da32e5 | - | 2027-01-02 |
+
+---
+
+## 4. Prompt Versions
+
+| Task | Prompt ID@Version | Builder Model | Verifier Model | RDD Receipt | Findings |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| challenge-r1 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r2 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r3 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r4 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+| challenge-r5 | architect/spec-challenge@v4 | - | sonnet | - | READY |
+
+---
+
+## 5. Durable Decisions & Rationale
+
+| Date | Actor | Decision | Rationale / Tradeoff | Ref |
+| :--- | :--- | :--- | :--- | :--- |
+| `2027-01-02` | `-` | `-` | `-` | `-` |
