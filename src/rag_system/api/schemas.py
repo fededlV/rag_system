@@ -104,3 +104,35 @@ class IngestionResponse(BaseModel):
     finished_at: datetime | None
     report: IngestionReportResponse | None
     error: IngestionError | None
+
+
+class BudgetResponse(BaseModel):
+    """`remaining_usd` and `warning` include the reservations, and `spent_usd` does not."""
+
+    spent_usd: float
+    remaining_usd: float
+    max_budget_usd: float
+    max_cost_per_query_usd: float
+    warn_threshold_ratio: float
+    warning: bool
+    call_count: int
+    estimated_call_count: int
+    reserved_usd: float
+    reserved_call_count: int
+
+
+class MetricsResponse(BaseModel):
+    """The values of `rag stats --json`. A value without data is `null`."""
+
+    requests: int
+    retrieval_p50_ms: float | None
+    retrieval_p95_ms: float | None
+    generation_p50_ms: float | None
+    generation_p95_ms: float | None
+    mean_cost_usd: float | None
+    total_cost_usd: float | None
+    error_rate: float | None
+    abstention_rate: float | None
+    degraded_rate: float | None
+    cache_hit_rate: float | None
+    budget: BudgetResponse

@@ -2,19 +2,12 @@
 
 import json
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
 
-from rag_system.evaluation.operations import OperationalStats, summarize_traces
-from rag_system.observability.store import EvaluationStore
+from rag_system.application.stats import load_stats
+from rag_system.evaluation.operations import OperationalStats
 from rag_system.resilience.cost_guard import BudgetSummary
 
-
-def load_stats(store: EvaluationStore, days: int | None) -> OperationalStats:
-    """Summarize the traces of the last `days`, without creating a missing store."""
-    if not store.exists():
-        return summarize_traces(())
-    since = None if days is None else datetime.now(UTC) - timedelta(days=days)
-    return summarize_traces(store.traces(since=since))
+__all__ = ["format_json", "format_text", "load_stats"]
 
 
 def format_json(stats: OperationalStats, budget: BudgetSummary) -> str:
