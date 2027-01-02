@@ -1,6 +1,6 @@
 # ADR-0007: Role-Bound API Keys, a Single-Process REST Service & Durable Budget Reservations
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-01
 - **Related Spec:** `specs/07-api-service/spec.md`
 

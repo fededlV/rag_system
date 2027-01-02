@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`, `T13`, `T14`, `T15`, `T16`
-- **Pending Tasks:** `T17`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`, `T13`, `T14`, `T15`, `T16`, `T17`
+- **Pending Tasks:** none
 
 ---
 
@@ -52,6 +52,21 @@
   - Fixed: the locks of the response cache.
   - Documented in `S8.1` and `README.md`: the plain-text `400` of Uvicorn.
   - Target of section 4: 45 s instead of 15 s.
+
+- **Round 3 (Claude, 2027-01-02): `PASS`**, with two NonBlocking findings that are left for a later change: `S6.3` does not say that a query ends, for its rule, when its answer is stored; and `CostGuard.check_budget` has no caller in `src/`.
+
+### Live check (`S9.4`, 2027-01-02)
+
+The human approved at most `$0.05`. `rag serve` ran with the real key, the real index, `RAG_BUDGET__MAX_BUDGET_USD=2.283841` (the spend plus `0.05`), and a temporary `viewer` key that was revoked. The key, cache, and trace files were temporary; the ledger was the real one.
+
+| Question | Status | Result | Total | Retrieval | Generation | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `cal-markellm-pricing-en` | 200 | 2 citations of the expected document | 4,523 ms | 78 ms | 4,416 ms | `$0.0005205` |
+| `cal-markellm-pricing-es` | 200 | 1 citation of the expected document | 3,223 ms | 101 ms | 3,045 ms | `$0.0004638` |
+| `cal-rbac-viewer-contract-es` | 200 | Abstained, without citations or a paid call | 181 ms | 149 ms | - | `$0` |
+| `cal-markellm-pricing-en`, repeated | 200 | `cached: true` | 20 ms | - | - | `$0` |
+
+Total cost: `$0.000984` in 2 calls. Spend after it: `$2.234825` of `$5.00`, without reservations. The process exited `0` after `SIGTERM`, and its log did not contain the key.
 
 ### Measured targets of section 4 (`T15`, 2027-01-02)
 
@@ -94,6 +109,8 @@
 | audit-r1 | claude | opus | 06b52e35-7949-4255-a84f-923a1c9583be | - | 2027-01-02 |
 | audit-r2-security | claude | opus | b4f1f828-0a41-47bc-ac7a-cb33939a42f6 | - | 2027-01-02 |
 | audit-r2 | claude | opus | 6a7d65f0-4295-4c62-a300-da1e31d851c1 | - | 2027-01-02 |
+| audit-r3-security | claude | opus | 0040f4c6-c617-4f52-999b-7f5c16eb94a5 | - | 2027-01-02 |
+| audit-r3 | claude | opus | 953c61ea-2e74-4e43-8284-3d70c0da14a4 | - | 2027-01-02 |
 
 ---
 
@@ -128,6 +145,8 @@
 | audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
 | audit-r2-security | reviewer/security-audit@v2 | - | opus | - | PASS |
 | audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r3-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
