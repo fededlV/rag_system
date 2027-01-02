@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/07-api-service/spec.md`
 - **Tasks:** `specs/07-api-service/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Verify`
 - **Author Agent:** `claude`
 - **Created:** `2027-01-01`
 
@@ -40,6 +40,17 @@
 - **Human instruction (2027-01-01):** Claude does the challenges, the audits, and the build. The author is also Claude, so the Tier 3 audit needs `ai-workflow review confirm` by the human.
 
 ---
+
+### Measured targets of section 4 (`T15`, 2027-01-02)
+
+| Target | Sample | Measured | Result |
+| :--- | :--- | :--- | :--- |
+| Cache hits, p95 <= 300 ms | 50 sequential requests | 37.3 ms (p50 22.3 ms) | Pass |
+| `GET /v1/traces` with 10,000 traces, p95 <= 300 ms | 50 requests for each query | 13.5 ms (`limit=100`), 10.1 ms (no match) | Pass |
+| New unit tests add <= 15 s to `make test` | Sum of the test durations in the new files, 1 run | about 33 s in `tests/unit`, plus 7 s in `tests/contract` | **Missed** |
+
+- The first two come from `uv run --no-sync pytest -m e2e tests/integration/test_api_e2e.py -rP`.
+- The third one was 67.7 s. The schema is now built once at startup and YAML is parsed in C. The rest is about 700 short tests and four tests with a real process (12.6 s). `pytest -n 4` was tried: 115 s instead of 150 s for the whole suite, so it was not adopted. The human decides whether to accept the miss.
 
 ## 3. Delegation Sessions
 
