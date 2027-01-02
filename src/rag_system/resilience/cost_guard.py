@@ -13,6 +13,11 @@ from rag_system.domain.errors import BudgetExceededError, CostLedgerError
 from rag_system.domain.models import TokenUsage
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.pricing import PricingTable
+from rag_system.resilience.reservations import (
+    LOCK_TIMEOUT_SECONDS,
+    ReservationSection,
+    ReservationStore,
+)
 
 _LOGGER = get_logger("rag_system.resilience.cost_guard")
 _REPAIR_HINT = "inspect and repair the damaged line without deleting prior history"
@@ -32,6 +37,14 @@ class BudgetSummary:
     estimated_call_count: int
 
 
+@dataclass(frozen=True)
+class Reservation:
+    """The estimate of one call, which counts against the budget until the call is settled."""
+
+    reservation_id: str
+    estimated_cost_usd: float
+
+
 class CostGuard:
     """Enforces per-query and cumulative USD caps backed by a local JSONL ledger."""
 
@@ -43,12 +56,16 @@ class CostGuard:
         max_cost_per_query_usd: float,
         *,
         warn_threshold_ratio: float = 0.80,
+        lock_timeout_seconds: float = LOCK_TIMEOUT_SECONDS,
     ) -> None:
         self._pricing = pricing
         self._ledger_path = Path(ledger_path)
         self._max_budget_usd = max_budget_usd
         self._max_cost_per_query_usd = max_cost_per_query_usd
         self._warn_threshold_ratio = warn_threshold_ratio
+        self._reservations = ReservationStore(
+            self._ledger_path, lock_timeout_seconds=lock_timeout_seconds
+        )
 
     @property
     def ledger_path(self) -> Path:
@@ -79,6 +96,7 @@ class CostGuard:
             ) from None
 
     def _read_ledger_stats(self) -> tuple[float, int, int]:
+        """Read the ledger. The caller holds the lock of the reservation store, if it exists."""
         if not self._ledger_exists():
             return 0.0, 0, 0
         if not self._ledger_is_file():
@@ -108,7 +126,8 @@ class CostGuard:
 
     def total_spent(self) -> float:
         """Return cumulative USD spent in the ledger, failing closed on any corruption."""
-        total, _, _ = self._read_ledger_stats()
+        with self._reservations.exclusive(create=False):
+            total, _, _ = self._read_ledger_stats()
         return total
 
     def is_warning(self, spent_usd: float | None = None) -> bool:
@@ -118,7 +137,8 @@ class CostGuard:
 
     def budget_summary(self) -> BudgetSummary:
         """Return a structured point-in-time budget summary from the ledger."""
-        spent, calls, estimated_calls = self._read_ledger_stats()
+        with self._reservations.exclusive(create=False):
+            spent, calls, estimated_calls = self._read_ledger_stats()
         return BudgetSummary(
             spent_usd=spent,
             remaining_usd=max(0.0, self._max_budget_usd - spent),
@@ -158,8 +178,63 @@ class CostGuard:
         """Verify budget headroom and ledger writability before any paid API call.
 
         `max_cost_per_call_usd` replaces the per-query cap for calls that are not `rag ask`.
+        It reserves nothing: only `reserve` holds the cap when calls run at the same time.
         """
-        spent = self.total_spent()
+        with self._reservations.exclusive(create=False) as section:
+            return self._authorize(
+                section,
+                model,
+                estimated_input_tokens,
+                max_output_tokens,
+                estimated_cache_write_tokens=estimated_cache_write_tokens,
+                max_cost_per_call_usd=max_cost_per_call_usd,
+            )
+
+    def reserve(
+        self,
+        model: str,
+        estimated_input_tokens: int,
+        max_output_tokens: int,
+        *,
+        estimated_cache_write_tokens: int = 0,
+        max_cost_per_call_usd: float | None = None,
+    ) -> Reservation:
+        """Apply `check_budget` and commit the estimate, in one exclusive transaction."""
+        self.check_writable()
+        with self._reservations.exclusive(create=True) as section:
+            assert section is not None  # noqa: S101 - `create` always yields a section
+            estimated = self._authorize(
+                section,
+                model,
+                estimated_input_tokens,
+                max_output_tokens,
+                estimated_cache_write_tokens=estimated_cache_write_tokens,
+                max_cost_per_call_usd=max_cost_per_call_usd,
+            )
+            reservation_id = section.add(model=model, estimated_cost_usd=estimated)
+        return Reservation(reservation_id, estimated)
+
+    def release(self, reservation_id: str) -> None:
+        """Remove the reservation of a call that was not billed. A failure is only logged."""
+        try:
+            with self._reservations.exclusive(create=False) as section:
+                if section is not None:
+                    section.remove(reservation_id)
+        except CostLedgerError as error:
+            _log_kept_reservation(error)
+
+    def _authorize(
+        self,
+        section: ReservationSection | None,
+        model: str,
+        estimated_input_tokens: int,
+        max_output_tokens: int,
+        *,
+        estimated_cache_write_tokens: int,
+        max_cost_per_call_usd: float | None,
+    ) -> float:
+        spent, _, _ = self._read_ledger_stats()
+        reserved = section.reserved_usd if section is not None else 0.0
         self.check_writable()
         estimated = self._pricing.calculate_cost(
             model,
@@ -178,30 +253,58 @@ class CostGuard:
             raise BudgetExceededError(
                 f"estimated call cost (${estimated:.6f}) exceeds {cap_name} cap (${cap:.2f})"
             )
-        if spent >= self._max_budget_usd or spent + estimated > self._max_budget_usd:
-            _LOGGER.warning("budget.exceeded", cost_usd=spent + estimated, status="exceeded")
+        committed = spent + reserved
+        if committed >= self._max_budget_usd or committed + estimated > self._max_budget_usd:
+            _LOGGER.warning("budget.exceeded", cost_usd=committed + estimated, status="exceeded")
             raise BudgetExceededError(
-                f"spent (${spent:.6f}) plus estimated call (${estimated:.6f}) exceeds "
+                f"spent (${spent:.6f}) plus reserved (${reserved:.6f}) plus "
+                f"estimated call (${estimated:.6f}) exceeds "
                 f"total budget cap (${self._max_budget_usd:.2f})"
             )
         return estimated
 
     def record_usage(
-        self, model: str, usage: TokenUsage, *, estimated: bool = False
+        self,
+        model: str,
+        usage: TokenUsage,
+        *,
+        estimated: bool = False,
+        reservation_id: str | None = None,
     ) -> tuple[float, float]:
-        """Append one metadata-only cost record and return `(cost_usd, new_total_spent)`."""
-        spent_before = self.total_spent()
-        cost = self._pricing.calculate_cost(model, usage)
-        entry = {
-            "timestamp": datetime.now(UTC).isoformat(),
-            "model": model,
-            "input_tokens": usage.input_tokens,
-            "output_tokens": usage.output_tokens,
-            "cache_creation_input_tokens": usage.cache_creation_input_tokens,
-            "cache_read_input_tokens": usage.cache_read_input_tokens,
-            "cost_usd": cost,
-            "estimated": estimated,
-        }
+        """Append one metadata-only cost record and return `(cost_usd, new_total_spent)`.
+
+        The reservation is removed after the append, in the same exclusive section. If the
+        append fails, it stays, so the cost still counts.
+        """
+        with self._reservations.exclusive(create=reservation_id is not None) as section:
+            spent_before, _, _ = self._read_ledger_stats()
+            cost = self._pricing.calculate_cost(model, usage)
+            entry = {
+                "timestamp": datetime.now(UTC).isoformat(),
+                "model": model,
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+                "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+                "cache_read_input_tokens": usage.cache_read_input_tokens,
+                "cost_usd": cost,
+                "estimated": estimated,
+            }
+            created = self._append(entry)
+            if section is not None and reservation_id is not None:
+                try:
+                    section.remove(reservation_id)
+                except CostLedgerError as error:
+                    _log_kept_reservation(error)
+
+        if created:
+            _LOGGER.info("cost_ledger.created")
+        new_total = spent_before + cost
+        if self.is_warning(new_total):
+            _LOGGER.warning("budget.warning", cost_usd=new_total, status="warning")
+        return cost, new_total
+
+    def _append(self, entry: dict[str, object]) -> bool:
+        """Append one entry and return whether this created the ledger."""
         payload = (json.dumps(entry, allow_nan=False) + "\n").encode("utf-8")
         try:
             self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
@@ -222,13 +325,7 @@ class CostGuard:
             raise CostLedgerError(
                 f"{self._ledger_path}: failed to append cost record ({type(error).__name__})"
             ) from None
-
-        if created:
-            _LOGGER.info("cost_ledger.created")
-        new_total = spent_before + cost
-        if self.is_warning(new_total):
-            _LOGGER.warning("budget.warning", cost_usd=new_total, status="warning")
-        return cost, new_total
+        return created
 
     def _parse_line(self, line: str, line_no: int) -> tuple[float, bool]:
         try:
@@ -257,3 +354,7 @@ class CostGuard:
                 f"{self._ledger_path}: line {line_no}: invalid cost_usd; {_REPAIR_HINT}"
             )
         return numeric, bool(obj.get("estimated", False))
+
+
+def _log_kept_reservation(error: CostLedgerError) -> None:
+    _LOGGER.warning("budget.reservation_kept", error_type=type(error).__name__)
