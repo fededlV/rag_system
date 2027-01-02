@@ -408,7 +408,9 @@ def test_the_marker_is_in_no_output_trace_or_answer(
     out, err = service.output()
     assert out == f"Listening on http://127.0.0.1:{service.port}\n"
     assert MARKER not in err
-    lines = [json.loads(line) for line in err.splitlines()]
+    # On some machines, the native code of ONNX Runtime warns about the hardware by itself.
+    own = [line for line in err.splitlines() if "[W:onnxruntime:" not in line]
+    lines = [json.loads(line) for line in own]
     assert "uvicorn.error" in {line["logger"] for line in lines}
     requests = [line["fields"] for line in lines if line["event"] == "api.request"]
     # The last one reads the traces.
