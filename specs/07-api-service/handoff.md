@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/07-api-service/spec.md`
 - **Tasks:** `specs/07-api-service/tasks.md`
-- **Current Phase:** `Build`
+- **Current Phase:** `Complete`
 - **Author Agent:** `claude`
 - **Created:** `2027-01-01`
 
@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`, `T13`
-- **Pending Tasks:** `T14`, `T15`, `T16`, `T17`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`, `T11`, `T12`, `T13`, `T14`, `T15`, `T16`, `T17`
+- **Pending Tasks:** none
 
 ---
 
@@ -41,6 +41,44 @@
 
 ---
 
+### Audit
+
+- **Round 1 (Claude, 2027-01-02): `FAIL`.** `S3.3` and `S9.3` were unmet only because the evidence had no output of `make e2e`, `make scan`, and `make test-diff`. The next round gets it with `--evidence`.
+  - Fixed: a request that the shutdown cancels gets a problem document.
+  - Reverted: the YAML loader of `pricing.py`, which is outside the approved Surfaces, and the one of `config.py`.
+  - Fixed after the approval of 2027-01-02: `SqliteResponseCache._connect` opens and closes the database file outside SQLite, which drops the locks of the process. Reproduced: after another thread reads the cache, a second process takes the write lock in the middle of a transaction. The file is now in the Surfaces.
+- **Round 2 (Claude, 2027-01-02): `PASS`**, with four NonBlocking findings. All of them are handled, with the approval of the human for the changes in the spec:
+  - Fixed: a question is limited to 4 times its maximum length before the NFC normalization. Measured before: a body of 64 KiB with combining marks blocked the process for 1.7 s.
+  - Fixed: the locks of the response cache.
+  - Documented in `S8.1` and `README.md`: the plain-text `400` of Uvicorn.
+  - Target of section 4: 45 s instead of 15 s.
+
+- **Round 3 (Claude, 2027-01-02): `PASS`**, with two NonBlocking findings that are left for a later change: `S6.3` does not say that a query ends, for its rule, when its answer is stored; and `CostGuard.check_budget` has no caller in `src/`.
+
+### Live check (`S9.4`, 2027-01-02)
+
+The human approved at most `$0.05`. `rag serve` ran with the real key, the real index, `RAG_BUDGET__MAX_BUDGET_USD=2.283841` (the spend plus `0.05`), and a temporary `viewer` key that was revoked. The key, cache, and trace files were temporary; the ledger was the real one.
+
+| Question | Status | Result | Total | Retrieval | Generation | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `cal-markellm-pricing-en` | 200 | 2 citations of the expected document | 4,523 ms | 78 ms | 4,416 ms | `$0.0005205` |
+| `cal-markellm-pricing-es` | 200 | 1 citation of the expected document | 3,223 ms | 101 ms | 3,045 ms | `$0.0004638` |
+| `cal-rbac-viewer-contract-es` | 200 | Abstained, without citations or a paid call | 181 ms | 149 ms | - | `$0` |
+| `cal-markellm-pricing-en`, repeated | 200 | `cached: true` | 20 ms | - | - | `$0` |
+
+Total cost: `$0.000984` in 2 calls. Spend after it: `$2.234825` of `$5.00`, without reservations. The process exited `0` after `SIGTERM`, and its log did not contain the key.
+
+### Measured targets of section 4 (`T15`, 2027-01-02)
+
+| Target | Sample | Measured | Result |
+| :--- | :--- | :--- | :--- |
+| Cache hits, p95 <= 300 ms | 50 sequential requests | 37.3 ms (p50 22.3 ms) | Pass |
+| `GET /v1/traces` with 10,000 traces, p95 <= 300 ms | 50 requests for each query | 13.5 ms (`limit=100`), 10.1 ms (no match) | Pass |
+| New unit tests add <= 45 s to `make test` (15 s until 2027-01-02) | Sum of the test durations in the new files, 1 run | about 39 s in `tests/unit`, plus 7 s in `tests/contract` | Pass, after the human raised the target |
+
+- The first two come from `uv run --no-sync pytest -m e2e tests/integration/test_api_e2e.py -rP`.
+- The third one was 67.7 s. The schema is now built once at startup. The rest is about 700 short tests and four tests with a real process (12.6 s). `pytest -n 4` was tried: 115 s instead of 150 s for the whole suite, so it was not adopted.
+
 ## 3. Delegation Sessions
 
 | Task | Agent | Model | Session ID | Worktree | Updated |
@@ -67,6 +105,14 @@
 | T14 | claude | opus | 30db92bb-13d8-4c1e-9020-10dc732fcb7b | api-contract | 2027-01-02 |
 | T15 | claude | opus | 7edd9ff5-f167-43ec-87d3-280def063b9a | api-contract | 2027-01-02 |
 | T16 | claude | opus | b36d14cd-6c6a-4d94-bc46-90a95181d373 | api-contract | 2027-01-02 |
+| audit-r1-security | claude | opus | 38e1a015-214f-494f-b074-691d7e0178a6 | - | 2027-01-02 |
+| audit-r1 | claude | opus | 06b52e35-7949-4255-a84f-923a1c9583be | - | 2027-01-02 |
+| audit-r2-security | claude | opus | b4f1f828-0a41-47bc-ac7a-cb33939a42f6 | - | 2027-01-02 |
+| audit-r2 | claude | opus | 6a7d65f0-4295-4c62-a300-da1e31d851c1 | - | 2027-01-02 |
+| audit-r3-security | claude | opus | 0040f4c6-c617-4f52-999b-7f5c16eb94a5 | - | 2027-01-02 |
+| audit-r3 | claude | opus | 953c61ea-2e74-4e43-8284-3d70c0da14a4 | - | 2027-01-02 |
+| audit-r4-security | claude | opus | 38e149d8-5845-49c4-9a5a-92eb729c819f | - | 2027-01-02 |
+| audit-r4 | claude | opus | 7f03d37c-3bb1-4458-8544-06da1fad0b3f | - | 2027-01-02 |
 
 ---
 
@@ -97,6 +143,14 @@
 | T14 | builder/tdd-slice@v2 | opus | - | - | - |
 | T15 | builder/tdd-slice@v2 | opus | - | - | - |
 | T16 | builder/tdd-slice@v2 | opus | - | - | - |
+| audit-r1-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | FAIL |
+| audit-r2-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r3-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r4-security | reviewer/security-audit@v2 | - | opus | - | PASS |
+| audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
@@ -106,4 +160,5 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `2027-01-01` | `human` | API keys tied to a role, instead of users with JWT | Server-side RBAC without an identity system for users that do not exist | `ADR-0007` |
 | `2027-01-01` | `human` | Claude as reviewer and builder | Instruction of the human for this phase | - |
+| `2027-01-02` | `human` | `cache.py` in the Surfaces, the `400` of Uvicorn in `S8.1`, and 45 s for new unit tests | Findings of the audit; a lower time would need fewer authentication or shutdown tests | Audit round 2 |
 | `2027-01-01` | `claude` | Durable reservations next to the ledger | The cap must hold across threads and processes | `ADR-0007` |

@@ -2,7 +2,7 @@
 
 - **Change ID:** `07-api-service`
 - **Tier:** `Tier 3` (High-Risk Surfaces: `src/rag_system/api/**`, `src/rag_system/security/**`, `src/rag_system/observability/**`; domains: authentication and authorization, `RBAC`, `PII and compensation data`, `Cost control`, public API contracts, shared configuration schemas)
-- **Surfaces:** `pyproject.toml`, `uv.lock`, `configs/settings.yaml`, `.env.example`, `src/rag_system/config.py`, `src/rag_system/domain/errors.py`, `src/rag_system/security/**`, `src/rag_system/resilience/cost_guard.py`, `src/rag_system/resilience/reservations.py`, `src/rag_system/resilience/policies.py`, `src/rag_system/generation/anthropic_transport.py`, `src/rag_system/retrieval/reranker.py`, `src/rag_system/observability/store.py`, `src/rag_system/observability/telemetry.py`, `src/rag_system/evaluation/**`, `src/rag_system/application/**`, `src/rag_system/cli/**`, `src/rag_system/api/**`, `tests/**`, `docs/openapi.json`, `docs/ARCHITECTURE.md`, `docs/adr/0007-rest-api-keys-and-budget-reservations.md`, `README.md`, `GLOSSARY.md`
+- **Surfaces:** `pyproject.toml`, `uv.lock`, `configs/settings.yaml`, `.env.example`, `src/rag_system/config.py`, `src/rag_system/domain/errors.py`, `src/rag_system/security/**`, `src/rag_system/resilience/cost_guard.py`, `src/rag_system/resilience/reservations.py`, `src/rag_system/resilience/cache.py`, `src/rag_system/resilience/policies.py`, `src/rag_system/generation/anthropic_transport.py`, `src/rag_system/retrieval/reranker.py`, `src/rag_system/observability/store.py`, `src/rag_system/observability/telemetry.py`, `src/rag_system/evaluation/**`, `src/rag_system/application/**`, `src/rag_system/cli/**`, `src/rag_system/api/**`, `tests/**`, `docs/openapi.json`, `docs/ARCHITECTURE.md`, `docs/adr/0007-rest-api-keys-and-budget-reservations.md`, `README.md`, `GLOSSARY.md`
 - **Product Brief:** `docs/product-brief.md`, `docs/ARCHITECTURE.md` (sections 4, 7, 9, and 12, Phase 7)
 - **Status:** `Approved`
 - **Approved By:** `Federico de la Vega`
@@ -192,7 +192,7 @@ Checked on 2027-01-01 against `main` (`e059d80`):
     | `502` | `generation_failed` |
     | `503` | `overloaded`, `auth_unavailable`, `circuit_open`, `budget_exhausted`, `ledger_unavailable`, `index_unavailable`, `store_unavailable`, `model_unavailable` |
 
-    The only exception is the `503` of `GET /ready` (`S9.1`). The checks of a request run in this order: request ID, route and method, authentication, rate limit, authorization, and validation of the body and parameters. `circuit_open` has a `Retry-After` with the remaining recovery time of the breaker, rounded up, and at least `1`. `model_unavailable` is the answer to a `ModelFilesError` during a query. In `errors`, a field or parameter name that the contract does not define is replaced with `<unknown>`. No answer includes the submitted values, an exception message, a path, or a stack trace.
+    The only exceptions are the `503` of `GET /ready` (`S9.1`) and the plain-text `400` of Uvicorn to bytes that are not valid HTTP, which never reach the application. The checks of a request run in this order: request ID, route and method, authentication, rate limit, authorization, and validation of the body and parameters. `circuit_open` has a `Retry-After` with the remaining recovery time of the breaker, rounded up, and at least `1`. `model_unavailable` is the answer to a `ModelFilesError` during a query. In `errors`, a field or parameter name that the contract does not define is replaced with `<unknown>`. No answer includes the submitted values, an exception message, a path, or a stack trace.
 - **`S8.2` (rate limits):**
   - **Given:** `security.rate_limit`.
   - **When:** a key exceeds the limit over all its `/v1` requests, or an address exceeds it with failed authentications.
@@ -234,7 +234,7 @@ Checked on 2027-01-01 against `main` (`e059d80`):
 
 | Axis | Target / Justification |
 | :--- | :--- |
-| **Performance** | With a fake LLM and the indexed corpus, 50 sequential cache hits have a `p95 <= 300 ms`, with the rate limit disabled for the measurement. `GET /v1/traces` with 10,000 traces has a `p95 <= 300 ms`. New unit tests add `<= 15 s` to `make test`. |
+| **Performance** | With a fake LLM and the indexed corpus, 50 sequential cache hits have a `p95 <= 300 ms`, with the rate limit disabled for the measurement. `GET /v1/traces` with 10,000 traces has a `p95 <= 300 ms`. New unit tests add `<= 45 s` to `make test`. |
 | **Security** | Secure by default: every `/v1` route needs a key. 256-bit secrets, stored as SHA-256 digests. Loopback only, because keys would travel without TLS. No CORS headers. |
 | **Accessibility** | N/A: no user interface. |
 | **Privacy/PII** | No question, answer, key, or corpus text in logs, traces, or errors (`S8.4`). Answers are `no-store`. |

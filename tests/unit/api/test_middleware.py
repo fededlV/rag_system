@@ -4,9 +4,9 @@ import asyncio
 import json
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, MutableMapping
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import pytest
@@ -335,3 +335,49 @@ def test_an_error_after_the_start_of_the_response_is_contained(app: FastAPI) -> 
     assert (status, body) == (200, b"a")
     assert len(events(stream, "api.error")) == 1
     assert MARKER not in stream.getvalue()
+
+
+def test_a_request_cancelled_by_the_shutdown_gets_a_problem(app: FastAPI) -> None:
+    """Uvicorn cancels the requests that are still running when the grace ends."""
+    sent: list[dict[str, Any]] = []
+
+    async def scenario() -> None:
+        started = asyncio.Event()
+
+        @app.get("/test/blocked")
+        async def blocked() -> None:
+            started.set()
+            await asyncio.Event().wait()
+
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: MutableMapping[str, Any]) -> None:
+            sent.append(dict(message))
+
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/test/blocked",
+            "query_string": b"",
+            "headers": [],
+        }
+        task = asyncio.create_task(app(scope, receive, send))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    with captured_logs() as stream:
+        asyncio.run(scenario())
+
+    start, body = sent
+    headers = dict(start["headers"])
+    problem = json.loads(body["body"])
+    assert start["status"] == problem["status"] == 500
+    assert headers[b"content-type"] == b"application/problem+json"
+    assert headers[b"cache-control"] == b"no-store"
+    assert headers[b"x-request-id"].decode() == problem["request_id"]
+    assert problem["code"] == "internal_error"
+    [event] = events(stream, "api.request")
+    assert event["fields"]["status_code"] == 500

@@ -19,6 +19,8 @@ _LOGGER = get_logger("rag_system.security.guardrails")
 
 # Non-printable C0/C1 control characters excluding tab (\x09), LF (\x0a), and CR (\x0d).
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+# The most code points that one character of NFC has when it is decomposed.
+_MAX_DECOMPOSITION = 4
 # Code points that UTF-8 cannot encode.
 _SURROGATES = re.compile(r"[\ud800-\udfff]")
 
@@ -91,11 +93,16 @@ def _fold_for_matching(text: str) -> str:
 
 def sanitize_query(question: str, *, max_chars: int = 2000) -> str:
     """Strip non-printable controls, normalize NFC, trim, and reject an invalid question."""
-    cleaned = unicodedata.normalize("NFC", _CONTROL_CHARS.sub("", question).strip())
+    too_long = f"question exceeds maximum length ({max_chars} characters)"
+    stripped = _CONTROL_CHARS.sub("", question).strip()
+    # Before the normalization, whose time is quadratic in a run of combining marks.
+    if len(stripped) > max_chars * _MAX_DECOMPOSITION:
+        raise InvalidQuestionError(too_long)
+    cleaned = unicodedata.normalize("NFC", stripped)
     if not cleaned:
         raise InvalidQuestionError("question must not be blank")
     if len(cleaned) > max_chars:
-        raise InvalidQuestionError(f"question exceeds maximum length ({max_chars} characters)")
+        raise InvalidQuestionError(too_long)
     if _SURROGATES.search(cleaned):
         raise InvalidQuestionError("question has characters that UTF-8 cannot encode")
     return cleaned

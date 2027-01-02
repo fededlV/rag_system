@@ -382,6 +382,14 @@ def test_the_shutdown_does_not_wait_longer_than_its_limit(
     assert 0.2 <= time.monotonic() - started < 2
     assert status(admin)["state"] == "running"
 
+    # The threads must end here: later, their relative paths are the ones of the repository.
+    blocked.release.set()
+    embedder.release.set()
+    app.state.queries.wait(10)
+    app.state.ingestion.wait(10)
+    assert len(traces()) == 1
+    assert status(admin)["state"] == "succeeded"
+
 
 def lose_client(app: FastAPI, llm: BlockedLLM) -> None:
     """Leave a query running whose client is gone."""

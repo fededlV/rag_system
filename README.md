@@ -2,7 +2,7 @@
 
 A bilingual (Spanish/English) retrieval-augmented generation system with role-based access control, verifiable citations, honest abstention, and measured quality and cost.
 
-> **Status:** Phase 6 (evaluation of generated answers and a baseline without retrieval; [results published](#results-rag-against-the-whole-corpus-in-the-prompt)). `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
+> **Status:** Phase 7 (a local [HTTP API](#http-api) with role-bound keys). The [evaluation results](#results-rag-against-the-whole-corpus-in-the-prompt) of Phase 6 are published. `rag ask` answers Spanish and English questions using query/chunk guardrails, role-partitioned SQLite response caching (`hr_confidential` excluded), bilingual ES→EN BM25 query expansion, single-RPC Qdrant hybrid search (Dense + BM25 + RRF `k=60`, `bge-m3` INT8 by default) with single-point RBAC pre-filtering, calibrated `0.66` evidence gate, optional decoupled reranker (`mmarco-minilm`, disabled by default), versioned prompts (`v1`), unbilled-only retries + circuit breaker, native Anthropic citations, and a hard USD budget cap with `80%` warnings. `rag reindex`, `rag eval-retrieval`, `rag eval-abstention`, `rag eval-report`, `rag stats`, and `rag budget` run offline at `$0` LLM cost.
 
 ## Goals
 
@@ -13,7 +13,7 @@ A bilingual (Spanish/English) retrieval-augmented generation system with role-ba
 
 ## Quickstart
 
-You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask` or `rag eval --confirm-paid`; the other commands do not need an API key. From the root of a clone:
+You need Linux, [`uv`](https://docs.astral.sh/uv/), Docker with Compose, `git`, and `make`. `uv` installs Python 3.12 if it is missing. Set `ANTHROPIC_API_KEY` in `.env` when you want to run `rag ask`, `rag serve`, or `rag eval --confirm-paid`; the other commands do not need it. From the root of a clone:
 
 ```bash
 make setup
@@ -50,8 +50,8 @@ uv run rag ask "¿Cuánto cuesta el plan básico de Carllm?"
 uv run rag ask "What is the renewal term for TechDrive?" --role sales --as-of 2026-06-01
 ```
 
-- **Role flag:** `--role` (`viewer`, `sales`, `hr`, `admin`) is a local operator demonstration flag, not authentication. The Phase 7 REST API will derive roles from verified server-side credentials.
-- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`4096`).
+- **Role flag:** `--role` (`viewer`, `sales`, `hr`, `admin`) is a local operator demonstration flag, not authentication. The [HTTP API](#http-api) takes the role from the API key of the client.
+- **Hard budget cap (`configs/pricing.yaml`):** `rag ask` checks cumulative spend in `.rag/cost_ledger.jsonl` (excluded by `.gitignore`) plus the [reservations](#budget-reservations) before every Anthropic call and blocks calls that exceed `budget.max_cost_per_query_usd` (`$0.05`) or `budget.max_budget_usd` (`$5.00`). Because the default ledger path is relative to the working directory, set `RAG_BUDGET__LEDGER_PATH` in `.env` to share one cap across multiple worktrees. `generation.timeout_seconds` is a per-operation `httpx` timeout, and `claude-haiku-5-5` emits default `thinking` blocks that count toward `generation.max_output_tokens` (`4096`).
 - **Retrieval evaluation (`$0` LLM cost):**
 
 ```bash
@@ -103,7 +103,7 @@ Phase 5 hardens generation and operations ([ADR-0005](docs/adr/0005-resilience-c
 
 - **Commands:**
   - `uv run rag eval-abstention [--split all|calibration|report] [--threshold FLOAT] [--json]` — offline (`$0`) evidence-gate abstention accuracy, false-abstention rate, score ranges, and RBAC leak verification.
-  - `uv run rag budget [--json]` — inspect cumulative spend, remaining budget, warning threshold (`80%` default), and call counts without requiring `ANTHROPIC_API_KEY`.
+  - `uv run rag budget [--json] [--release-stale]` — inspect cumulative spend, [reservations](#budget-reservations), remaining budget, warning threshold (`80%` default), and call counts without requiring `ANTHROPIC_API_KEY`.
   - `uv run rag ask "<question>" [--no-cache]` — runs query sanitization (`security.max_query_chars=2000` default) and ES/EN prompt-injection blocking before Qdrant/LLM calls, looks up the SQLite cache before loading ONNX weights on hits, and shows `cached=true` / `WARNING budget>=80%` when applicable.
 - **Retry & Circuit Breaker Policy:** retries with exponential backoff + jitter (respecting `Retry-After`) only on `429`, `500`, `503`, `529`, `ConnectError`, and `ConnectTimeout`. Ambiguous gateway/post-send faults (`502`, `504`, any other unlisted `5xx`, `ReadTimeout`, `WriteTimeout`, `ReadError`, `RemoteProtocolError`) are never retried and record `estimated: true` in the cost ledger. An in-process thread-safe `CircuitBreaker` fails fast when open and releases half-open slots on neutral/local errors.
 - **Role-Partitioned SQLite Cache (`.rag/response_cache.sqlite3`, `0o600`):** keyed by SHA-256 across 17 dimensions (`role`, NFC `query_hash`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, retrieval/reranker settings, `as_of_date`). Raw queries are never stored. **Responses backed by `hr_confidential` chunks, `degraded=true` results, and post-LLM abstentions are never persisted to disk.** Cache I/O errors fail open with `degraded=true`.
@@ -135,9 +135,9 @@ All 3 literal off-topic `admin` queries are also rejected by the `0.66` gate (`m
 | `resilience.cache.ttl_seconds` | `86400` | `RAG_RESILIENCE__CACHE__TTL_SECONDS` |
 | `resilience.cache.max_entries` | `1000` | `RAG_RESILIENCE__CACHE__MAX_ENTRIES` |
 | `security.max_query_chars` | `2000` | `RAG_SECURITY__MAX_QUERY_CHARS` |
-| `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` *(enforced by Phase 7 API)* |
-| `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` *(Phase 7 API)* |
-| `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` *(Phase 7 API)* |
+| `security.rate_limit.enabled` | `true` | `RAG_SECURITY__RATE_LIMIT__ENABLED` *(HTTP API only)* |
+| `security.rate_limit.max_requests` | `30` | `RAG_SECURITY__RATE_LIMIT__MAX_REQUESTS` *(HTTP API only)* |
+| `security.rate_limit.window_seconds` | `60.0` | `RAG_SECURITY__RATE_LIMIT__WINDOW_SECONDS` *(HTTP API only)* |
 
 ### Phase 6 Evaluation of Generated Answers
 
@@ -148,12 +148,12 @@ uv run rag eval --system rag --cases pilot --judge final            # Plan only:
 uv run rag eval --system rag --cases pilot --judge final --confirm-paid
 uv run rag eval --resume <run_id> --confirm-paid                    # Continue an unfinished run
 uv run rag eval-report --rag <run_id> --baseline <run_id>           # Writes evals/reports/: $0
-uv run rag stats --days 7                                           # Latency, cost, and rates of `rag ask`: $0
+uv run rag stats --days 7                                           # Latency, cost, and rates of the questions: $0
 ```
 
 - **Cost control:** each call has a cap (`budget.max_cost_per_query_usd` for the answers of `rag`, and `evaluation.max_cost_per_call_usd` for the baseline and the judge), each run has another one (`evaluation.max_run_cost_usd`), and the project cap of `rag ask` also applies. The cost of a call is reserved before it is sent, so an interrupted run cannot spend its cap twice. No cap can be higher than `budget.max_budget_usd`: if you lower that budget, lower the caps too, or every command rejects the configuration.
 - **Judge:** DeepEval metrics over Claude, `claude-haiku-5-5` for routine runs and `claude-sonnet-5-6` for the final ones. DeepEval is in the `eval` dependency group, which `uv sync` installs, with its telemetry disabled. A failure of the judge is reported as `scored/eligible` and never counts as a score.
-- **Store:** `.rag/eval.sqlite3` keeps runs and one trace for each `rag ask` with IDs, numbers, and static codes. It never holds questions, answers, passages, or document names. Set `evaluation.trace_enabled` to `false` to store no traces.
+- **Store:** `.rag/eval.sqlite3` keeps runs and one trace for each valid question of `rag ask` or the HTTP API that was not rejected as `overloaded`, with IDs, numbers, and static codes. It never holds questions, answers, passages, or document names. Set `evaluation.trace_enabled` to `false` to store no traces.
 - **Exit codes of `rag eval-report`:** `1` if a blocking threshold fails (an unauthorized chunk, or a citation outside the context), and `2` if the runs cannot be compared.
 
 | Key | Default | Environment Override |
@@ -205,6 +205,87 @@ Limits of these numbers:
 - The latency and cost of RAG include the questions that the evidence gate stops without a generation call. For generated answers only, the p50 of generation is 3.7 s for RAG and 3.5 s for the baseline.
 - Answers change between runs: 3 of the 15 cases in both RAG runs were answered in one and abstained in the other.
 - Retrieval is not fully deterministic: when two chunks tie in the last position of RRF, either one can enter the context. This happens in 1 of the 22 questions, and lowers `Recall@5` to 0.967 in the run of the final judge.
+
+## HTTP API
+
+`rag serve` exposes the same query pipeline over HTTP, for one process on a loopback address. It needs the [indexed corpus](#index-the-corpus), `ANTHROPIC_API_KEY`, and an API key for each client. The full contract is [`docs/openapi.json`](docs/openapi.json), which the service also publishes at `/openapi.json`; it has no interactive documentation page.
+
+```bash
+API_KEY="$(uv run rag api-key create --client demo --role viewer)"   # Shown only once
+uv run rag serve                                                     # In another terminal
+curl -s http://127.0.0.1:8000/v1/query \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How much does the basic Carllm plan cost?"}'
+```
+
+A question makes a paid call unless its answer is in the cache or the evidence gate stops it. The budget is the same as for `rag ask`.
+
+### API keys
+
+| Command | Effect |
+| :--- | :--- |
+| `uv run rag api-key create --client <name> --role <role>` | Prints the key once. The name has 1 to 40 characters of `a-z`, `0-9`, and `-`, and does not start with `-`. |
+| `uv run rag api-key list` | Shows the ID, client, role, creation time, and state of each key. |
+| `uv run rag api-key revoke <key_id>` | Revokes the key for good. |
+
+- **Role:** each key has one role (`viewer`, `sales`, `hr`, or `admin`), and the service takes the role only from the key. A `role` field in the body or the URL gets `422`, and a header such as `X-Role` has no effect.
+- **Storage:** `.rag/api_keys.json` holds SHA-256 digests, never the keys, with the mode `0600`. If the file is damaged, or its group or others have any permission, every `/v1` request gets `503`.
+- **No restart:** a running service accepts a new key and rejects a revoked one on its next request. Keys do not expire.
+
+### Routes
+
+| Route | Access | Purpose |
+| :--- | :--- | :--- |
+| `GET /health` | Public | The process answers. It checks no dependency. |
+| `GET /ready` | Public | `200`, or `503` if a check fails: `qdrant`, `index`, `model`, `ledger`, or `keys`. |
+| `GET /openapi.json` | Public | The contract. |
+| `POST /v1/query` | Any key | Answers `question`, with an optional `as_of_date` (`YYYY-MM-DD`). An abstention is also `200`. |
+| `POST /v1/ingest` | `admin` | Starts the ingestion of `rag ingest` in the background and answers `202`. It takes no body. |
+| `GET /v1/ingest` | `admin` | State of the last ingestion since the service started. |
+| `GET /v1/metrics` | `admin` | The values of `rag stats --json`, with an optional `days`. |
+| `GET /v1/evals`, `GET /v1/evals/{run_id}` | `admin` | Evaluation runs, and the aggregates of one. No route starts a run. |
+| `GET /v1/traces` | `admin` | Traces, filtered by `role`, `language`, `model`, `abstained`, or `failed`. |
+
+`/v1/evals` and `/v1/traces` return pages from newest to oldest: `limit` is `1` to `100` (default `50`), and `next_cursor` is the `cursor` of the next page, or `null` on the last one.
+
+### Limits and errors
+
+| Limit | Default | Answer when it is exceeded |
+| :--- | :--- | :--- |
+| Requests of each key, over all `/v1` routes | 30 in 60 s | `429` with `Retry-After` |
+| Failed authentications of each address | 30 in 60 s | `429` with `Retry-After`. A valid key from that address still works. |
+| Queries at the same time | 4 | `503` `overloaded` with `Retry-After`. There is no queue. |
+| Ingestions at the same time | 1 | `409` `ingestion_running` |
+| Request body | 65,536 bytes | `413` |
+| Question | 2,000 characters, and the token limit of the embedding model | `422` |
+| Cost of a query, and of the project | `$0.05` and `$5.00` | `503` `budget_exhausted` |
+
+- **Errors:** they are `application/problem+json` (RFC 9457) with a stable `code` and the `request_id`, which is also in the `X-Request-ID` header and in the log lines. They never repeat the submitted values. There are two exceptions: the `503` of `/ready` has the same body as its `200`, and bytes that are not valid HTTP get a plain-text `400` from Uvicorn, before the application.
+- **Lost clients:** closing the connection does not cancel a paid call, and a repeated request can be paid again if its answer was not cached.
+- **Ingestion:** an answer that overlaps with an ingestion of the service has `degraded: true` and is not cached. The service does not detect a `rag ingest` of another process.
+- **Shutdown:** after `SIGINT` or `SIGTERM`, the service waits at most 8 s for the running work, and exits `0` within 10 s.
+- **Loopback only:** `api.host` accepts no other address, because the keys travel without TLS. The service sends no CORS headers. The rate limits and the ingestion state live in memory, so they start again with the process.
+
+| Key | Default | Environment Override |
+| :--- | :--- | :--- |
+| `api.host` | `127.0.0.1` | `RAG_API__HOST` (`127.0.0.1` \| `::1` \| `localhost`) |
+| `api.port` | `8000` | `RAG_API__PORT` |
+| `api.keys_path` | `.rag/api_keys.json` | `RAG_API__KEYS_PATH` |
+| `api.max_concurrent_queries` | `4` | `RAG_API__MAX_CONCURRENT_QUERIES` (`1` to `32`) |
+| `api.max_body_bytes` | `65536` | `RAG_API__MAX_BODY_BYTES` (`1024` to `1048576`) |
+
+### Budget reservations
+
+Every paid call of the service, `rag ask`, and `rag eval` first reserves its estimated cost in `<ledger_path>.reservations.sqlite3`, next to the ledger. The reservation is removed when the real cost is recorded, or when nothing was billed. So calls that run at the same time, also in several processes, cannot all pass the same check of the cap.
+
+A reservation stays if the process dies during a call, or if its cost cannot be recorded. It keeps reducing `remaining_usd`, because the call may have been billed. `rag budget` shows these reservations as `reserved`, and this command closes the ones older than one hour:
+
+```bash
+uv run rag budget --release-stale
+```
+
+**`--release-stale` records the estimates as spend in the ledger. It does not restore the budget.**
 
 ## Development
 

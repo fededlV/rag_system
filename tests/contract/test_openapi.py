@@ -90,6 +90,23 @@ def test_the_committed_schema_is_the_one_of_the_service(app: FastAPI, tmp_path: 
     assert committed == text, f"review the change, and then run: cp {actual} docs/openapi.json"
 
 
+def test_the_schema_is_built_once_when_the_service_starts(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: list[FastAPI] = []
+
+    def build(target: FastAPI) -> dict[str, Any]:
+        built.append(target)
+        return {}
+
+    monkeypatch.setattr("rag_system.api.app.build_schema", build)
+    with TestClient(app) as client:
+        assert built == [app]
+        client.get("/openapi.json")
+        client.get("/openapi.json")
+    assert built == [app]
+
+
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
 def test_there_are_no_documentation_pages(app: FastAPI, path: str) -> None:
     assert TestClient(app).get(path).status_code == 404

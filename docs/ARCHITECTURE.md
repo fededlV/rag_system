@@ -60,7 +60,7 @@ Insurellm y todas las personas, salarios y contratos del corpus son **ficticios*
 | **Vector Store** | **Qdrant** en Docker (`docker-compose.yml`) | Excelente soporte de *payload filtering* para RBAC, snapshots, métricas de salud y paridad local/producción. |
 | **Índice léxico** | **Sparse vectors BM25 en Qdrant** (`qdrant/bm25`, calculado por el servidor, con modificador `IDF`) | Captura términos exactos (nombres, productos, montos). Comparte almacenamiento, ciclo de vida y **filtro RBAC** con la búsqueda densa: evita un segundo índice que sincronizar y proteger. |
 | **Fusión y Reranking** | **RRF** en la Query API de Qdrant + reranker multilingüe opcional | Fijar `k` de RRF explícitamente (valor inicial `60`; el valor por defecto de Qdrant es `2`). El reranker queda **desactivado por defecto**: se habilita solo si mejora `nDCG@k`/`MRR` con latencia aceptable en CPU. Si falla o supera su timeout, se degrada a RRF. |
-| **API Backend** | **FastAPI** + Uvicorn | Contratos tipados con Pydantic, documentación OpenAPI automática, streaming opcional (SSE), `/health` y `/ready`. |
+| **API Backend** | **FastAPI** + Uvicorn | Contratos tipados con Pydantic y contrato OpenAPI 3.1 publicado en [`docs/openapi.json`](openapi.json), sin páginas de documentación interactiva. Un solo proceso en loopback. El streaming (SSE) queda para la Fase 8 ([ADR-0007](adr/0007-rest-api-keys-and-budget-reservations.md)). |
 | **CLI** | **Typer** + Rich | Comandos claros para ingesta incremental, `reindex` por modelo de embeddings (Fase 4), consulta interactiva, ejecución de evals y diagnóstico. |
 | **Frontend (UI Chat + Métricas)** | **React + Vite + TypeScript + Tailwind CSS** con gráficos (Recharts/ECharts) | **Confirmado.** Control total sobre UX/UI, estética cuidada, visualización clara de citas, cambio de rol (RBAC), historial de chat y dashboard de métricas. |
 | **Evaluación** | **DeepEval** + módulo propio de métricas de IR y telemetría | DeepEval cubre `Faithfulness`, `Answer Relevancy` y `Answer Correctness` con juez Anthropic. Las métricas de retrieval (`Recall@k`, `Precision@k`, `Hit Rate@k`, `MRR`, `nDCG@k`) y `Abstención correcta` se calculan de forma **determinista** (costo \$0). |
@@ -72,7 +72,7 @@ Insurellm y todas las personas, salarios y contratos del corpus son **ficticios*
 
 ## 4. Arquitectura del sistema
 
-La arquitectura sigue **puertos y adaptadores (clean/hexagonal ligero)**: la lógica de negocio depende de protocolos en `domain/ports.py`, no de SDKs concretos.
+La arquitectura sigue **puertos y adaptadores (clean/hexagonal ligero)**: la lógica de negocio depende de protocolos en `domain/ports.py`, no de SDKs concretos. La CLI y la API comparten el mismo pipeline de consulta (`application/query.py`): los mismos guardrails, caché, retrieval, citas, costos y trazas.
 
 ```mermaid
 flowchart TB
@@ -86,7 +86,8 @@ flowchart TB
     end
 
     subgraph Online["Pipeline de Consulta (Online / Resiliente)"]
-        U["UI Chat / CLI / Cliente HTTP"] --> API["FastAPI + Auth/RBAC + Rate Limit"]
+        U["UI Chat (Fase 8) / Cliente HTTP"] --> API["FastAPI: API key con rol + Rate Limit"]
+        CLI["CLI (rag ask)"] --> QP
         API --> QP["Query Processor (Detección idioma + Traducción/Expansión para BM25)"]
         QP --> HY["Consulta híbrida Qdrant\n(Dense + BM25, un único filtro RBAC, RRF)"]
         HY --> RR["Reranker opcional\n(Timeout y Fallback a RRF)"]
@@ -176,6 +177,8 @@ flowchart TD
 
 - **Caché de respuestas/evaluaciones** particionado por rol sobre 17 dimensiones (`query_hash` NFC, `role`, `model_id`, `prompt_version`, `prompt_sha256`, `index_state_hash`, configuración de retrieval/reranker y `as_of_date`), excluyendo respuestas respaldadas por `hr_confidential` ([ADR-0005](adr/0005-resilience-cache-guardrails-and-prompt-versioning.md)).
 - **Límite duro configurable** (`MAX_BUDGET_USD`, `MAX_COST_PER_QUERY_USD`) que alerta o bloquea llamadas si se acerca al tope.
+- **Reservas durables** ([ADR-0007](adr/0007-rest-api-keys-and-budget-reservations.md)): cada llamada paga reserva su costo estimado en `<ledger_path>.reservations.sqlite3` antes de enviarse, en una transacción exclusiva entre hilos y procesos. Se rechaza si gasto + reservas + estimación supera el tope. El ledger JSONL sigue siendo el único registro de gasto.
+- **Reservas sin resolver:** si el proceso muere o no se puede registrar el costo, la reserva queda y reduce el presupuesto disponible, porque la llamada pudo facturarse. `rag budget --release-stale` convierte las de más de una hora en gasto estimado: **no devuelve presupuesto**.
 - **Cálculo en tiempo real** de costo por llamada a partir de `input_tokens`, `output_tokens` y tabla de precios en `configs/pricing.yaml`.
 
 ---
@@ -187,7 +190,8 @@ rag_system/
 ├── .github/workflows/ci.yml        # Lint, tipos y tests desde la Fase 0
 ├── knowledge-base/                 # Corpus original (solo lectura)
 ├── docs/
-│   └── ARCHITECTURE.md             # Este documento (fuente principal para specs)
+│   ├── ARCHITECTURE.md             # Este documento (fuente principal para specs)
+│   └── openapi.json                # Contrato publicado de la API REST
 ├── specs/                          # Specs pequeñas y falsables por fase/feature
 │   └── <feature-slug>/
 │       ├── spec.md
@@ -200,7 +204,13 @@ rag_system/
 │   ├── domain/
 │   │   ├── models.py               # Document, Chunk, Citation, Role, QueryResult, EvalRecord
 │   │   └── ports.py                # Tokenizer, Embedder, VectorStore, Reranker, LLMClient
+│   ├── application/
+│   │   ├── factories.py            # Construcción de los adaptadores
+│   │   ├── query.py                # Pipeline de consulta compartido por la CLI y la API
+│   │   ├── ingestion.py            # Ingesta en segundo plano y consultas que se superponen
+│   │   └── stats.py                # Métricas operativas para la CLI y la API
 │   ├── security/
+│   │   ├── api_keys.py             # API keys con rol: solo se guardan sus digests
 │   │   ├── rbac.py                 # Roles, permisos y traducción a un único filtro Qdrant
 │   │   └── guardrails.py           # Sanitización, límites, anti prompt-injection, redacción PII
 │   ├── ingestion/
@@ -222,6 +232,9 @@ rag_system/
 │   │   └── service.py              # Gate de evidencia, generación, validación de citas
 │   ├── resilience/
 │   │   ├── policies.py             # Timeouts, retries (backoff + jitter), circuit breaker
+│   │   ├── pricing.py              # Lectura y validación de configs/pricing.yaml
+│   │   ├── cost_guard.py           # Topes de gasto y ledger de costos
+│   │   ├── reservations.py         # Reservas durables de presupuesto (SQLite)
 │   │   └── cache.py                # Caché de consultas y evals
 │   ├── observability/
 │   │   ├── telemetry.py            # Logging JSON, correlation_id, timings por etapa
@@ -237,9 +250,17 @@ rag_system/
 │   │   ├── operations.py           # Métricas operativas de `rag stats`
 │   │   └── report.py               # Umbrales y comparación entre RAG y baseline
 │   ├── cli/
-│   │   └── main.py                 # CLI con Typer (ingest, query, eval, stats)
+│   │   ├── main.py                 # CLI con Typer (ingest, ask, budget, stats, etc.)
+│   │   ├── api_key.py              # rag api-key create, list y revoke
+│   │   ├── eval.py                 # rag eval y rag eval-report
+│   │   └── serve.py                # rag serve: verificaciones, carga del modelo y proceso Uvicorn
 │   └── api/
-│       ├── app.py                  # FastAPI (/health, /ready, /query, /ingest, /metrics, /evals)
+│       ├── app.py                  # Composición del servicio FastAPI
+│       ├── auth.py                 # Autenticación, rate limit y autorización de /v1
+│       ├── middleware.py           # ID y log de cada request, límite del body
+│       ├── errors.py               # Errores RFC 9457 sin datos enviados por el cliente
+│       ├── openapi.py              # Esquema OpenAPI: errores y credenciales
+│       ├── routes/                 # health, query, ingest y operations (metrics, evals, traces)
 │       └── schemas.py              # Contratos REST tipados
 ├── web/                            # UI de Chat + Dashboard de Métricas (React + Vite + TS + Tailwind)
 │   ├── src/
@@ -309,7 +330,7 @@ rag_system/
 
 > **Único punto de control:** una sola función traduce el rol a un filtro de Qdrant, aplicado a las ramas densa y sparse. El puerto `VectorStore` exige un rol en toda búsqueda; no existe una variante sin filtro.
 
-> **Alcance del selector de rol:** el selector de la UI es una herramienta de demostración, no autenticación. La API obtiene el rol de una credencial verificada en el servidor y nunca confía en un rol enviado libremente por el cliente.
+> **Alcance del selector de rol:** el selector de la UI es una herramienta de demostración, no autenticación. La API obtiene el rol de la API key, que el servidor verifica, y nunca de un rol enviado por el cliente. Por eso, cambiar de rol en la UI implica usar la key de otro rol.
 
 ### Collections en Qdrant (1 por modelo de embeddings) y comando `reindex` (Fase 4)
 
@@ -360,7 +381,11 @@ Como los 76 documentos están en inglés y las consultas pueden llegar en **espa
 | **Anti prompt-injection** | Tratar el texto recuperado como **datos no confiables** delimitados en el prompt; prohibir seguir instrucciones embebidas dentro de documentos. |
 | **Abstención verificable** | Abstenerse sin llamar al LLM si la evidencia no supera un umbral calibrado con el golden dataset. Usar la **similitud densa** (o el score del reranker, si está activo), nunca el score RRF: depende del ranking y no mide relevancia absoluta. |
 | **Privacidad en logs** | Opción para redactar/hashear consultas y evitar volcar contenido `hr_confidential` en texto plano en logs de consola. |
-| **Rate limiting y entrada** | Validación de longitud máxima de query, rate limiting por cliente/IP y sanitización básica. |
+| **Autenticación** | API keys aleatorias, cada una con un solo rol, que se crean, listan y revocan con `rag api-key`. El archivo `0600` guarda digests SHA-256. Una revocación rige desde el request siguiente. Un archivo dañado o con permisos de más cierra `/v1` con `503`. |
+| **Rate limiting y entrada** | En la API, 30 requests por minuto por key y 30 autenticaciones fallidas por minuto por dirección, sin bloquear las keys válidas. Body de hasta 64 KiB, preguntas de hasta 2.000 caracteres y campos desconocidos rechazados. |
+| **Concurrencia en la API** | Hasta 4 consultas a la vez, sin cola: la siguiente recibe `503` con `Retry-After`. Una sola ingesta a la vez; una respuesta que se superpone con ella se marca `degraded: true` y no se guarda en caché. |
+| **Errores de la API** | `application/problem+json` (RFC 9457) con un `code` estable y el `request_id`, sin valores enviados, mensajes de excepción ni rutas de archivos. |
+| **Exposición** | Solo loopback, porque las keys viajan sin TLS. Sin CORS. TLS y exposición pública quedan para la Fase 9. |
 
 ---
 
@@ -446,6 +471,8 @@ Pregunta a responder: **¿para qué usar RAG si el corpus entra completo en el c
 
 La UI prioriza **claridad, confianza y trazabilidad**, evitando ruido visual y respetando principios modernos de UX/UI (jerarquía clara, contraste accesible, tipografía legible, modo oscuro/claro opcional, diseño responsivo y estados vacíos/carga/error cuidados).
 
+> **Límites de la API actual (Fase 7):** `/v1/query` no devuelve scores ni niveles de acceso, y las trazas no guardan preguntas, respuestas ni pasos intermedios. Lo que sigue y dependa de esos datos requiere una decisión en la spec de la Fase 8.
+
 ### Secciones principales
 
 1. **Chat Principal (`/`)**
@@ -477,7 +504,7 @@ Cada fase está pensada para traducirse en **1 o 2 specs pequeñas y falsables**
 | **Fase 4** | **Retrieval Híbrido (ES/EN)** | Query processor bilingüe, BM25 + RRF en Qdrant, comando `reindex`, comparación `e5-small` vs `bge-m3` y experimento de reranker. | `04-hybrid-retrieval` | Umbrales de retrieval cumplidos; cada componente agregado justifica su mejora sobre la Fase 3. |
 | **Fase 5** | **Resiliencia y Cost Guard completo** | Prompts versionados, gate calibrado, retries/timeouts/circuit breaker, caché y guardrails. | `05-generation-resilience` | Fallos simulados degradan correctamente; abstención dentro del umbral; presupuesto respetado. |
 | **Fase 6** | **Evaluación y Baseline** | Piloto de costos, runner DeepEval (Haiku rutina / Sonnet final), baseline sin RAG, persistencia SQLite y comandos `eval` y `stats`. | `06-evaluation-suite` | Reporte reproducible de IR + Generación + Operación y comparación RAG vs baseline. |
-| **Fase 7** | **API REST (FastAPI)** | Endpoints `/health`, `/ready`, `/query`, `/ingest`, `/metrics`, `/evals`, `/traces`, autenticación/roles, rate limiting y pruebas de contrato. | `07-api-service` | OpenAPI limpio, `p50`/`p95` registrados por etapa, tests de integración y RBAC verdes. |
+| **Fase 7** | **API REST (FastAPI)** | Comandos `rag serve` y `rag api-key`. Endpoints públicos `/health`, `/ready` y `/openapi.json`; con API key, `/v1/query` (todos los roles) y `/v1/ingest`, `/v1/metrics`, `/v1/evals` y `/v1/traces` (solo `admin`). Rate limiting, reservas de presupuesto y pruebas de contrato. | `07-api-service` | OpenAPI limpio, `p50`/`p95` registrados por etapa, tests de integración y RBAC verdes. |
 | **Fase 8** | **UI Web (Chat + Métricas)** | Chat con citas y selector de rol + dashboard de métricas y comparativa de corridas. | `08-web-ui-chat` y `09-web-ui-metrics` | Flujo E2E validado en navegador, responsivo y accesible, sin errores de consola/red. |
 | **Fase 9** | **Publicación** | Endurecimiento, documentación operativa, README final con resultados y demo pública con límite de gasto o, en su defecto, video. | `10-release` | Una persona externa entiende el proyecto desde el README, ve la demo y puede reproducirlo. |
 
@@ -493,6 +520,7 @@ Cada fase está pensada para traducirse en **1 o 2 specs pequeñas y falsables**
 - [x] Citas nativas de Anthropic mediante bloques `search_result`.
 - [x] Embedder inicial `multilingual-e5-small`; en Fase 4 se adoptó `bge-m3` INT8 híbrido como default tras los resultados medidos en `report` y el reranker queda desactivado por defecto ([ADR-0004](adr/0004-hybrid-retrieval-multi-model-and-reranker.md)).
 - [x] Golden dataset antes del retrieval, baseline sin RAG y CI desde la Fase 0.
+- [x] API con keys ligadas a un rol, en lugar de usuarios con JWT, y reservas durables de presupuesto ([ADR-0007](adr/0007-rest-api-keys-and-budget-reservations.md)).
 - [x] Python 3.12 y `make` como task runner.
 - [x] Procedencia de `knowledge-base/` verificada (MIT, `ed-donner/llm_engineering`) y código propio bajo licencia **MIT**.
 - [ ] Elegir formato de publicación (demo pública o video) antes de la Fase 9.

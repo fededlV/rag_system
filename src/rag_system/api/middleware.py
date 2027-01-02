@@ -3,6 +3,7 @@
 The checks run in this order: request ID, route and method, access, and validation.
 """
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
@@ -83,6 +84,13 @@ class RequestMiddleware:
                 if status is None:
                     response = problem_response("internal_error", context.request_id)
                     await response(scope, receive, send_with_headers)
+            except asyncio.CancelledError:
+                # The server cancels the requests that are still running when its shutdown ends,
+                # and would answer with plain text.
+                if status is None:
+                    response = problem_response("internal_error", context.request_id)
+                    await response(scope, receive, send_with_headers)
+                raise
             finally:
                 _logger.info(
                     "api.request",

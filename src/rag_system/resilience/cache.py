@@ -7,6 +7,7 @@ import json
 import os
 import sqlite3
 import stat
+import tempfile
 import time
 from collections.abc import Callable, Collection, Mapping
 from contextlib import closing
@@ -115,9 +116,7 @@ class SqliteResponseCache:
         return self._path
 
     def _connect(self) -> sqlite3.Connection:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self._path, os.O_CREAT | os.O_RDWR, 0o600)
-        os.close(fd)
+        self._create_file()
         mode = stat.S_IMODE(self._path.stat().st_mode)
         if mode != 0o600:
             os.chmod(self._path, 0o600)
@@ -129,6 +128,25 @@ class SqliteResponseCache:
             conn.close()
             raise
         return conn
+
+    def _create_file(self) -> None:
+        """Create a missing file with its final mode, without opening it at its path.
+
+        Closing any descriptor of a SQLite file drops the locks that this process holds on it,
+        so only SQLite may open the file once another thread can see it.
+        """
+        if self._path.exists():
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        target = os.path.realpath(self._path)
+        descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(target))
+        os.close(descriptor)
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            pass  # Another thread or process created it first.
+        finally:
+            os.unlink(temporary)
 
     def get(self, key: str) -> CachedAnswer | None:
         """Return a non-expired `CachedAnswer` for `key`, or `None` on miss/expiry/corruption."""
