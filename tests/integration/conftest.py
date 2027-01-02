@@ -73,16 +73,37 @@ def store(client: QdrantClient, qdrant_settings: QdrantSettings) -> QdrantStore:
     return QdrantStore(client, qdrant_settings)
 
 
+HOSTILE_ANSWER = """first line
+second line
+
+# A heading
+
+<script>window.hostile = true</script>
+
+<img src="x" onerror="window.hostile = true">
+
+![a picture](https://evil.test/a.png) [a link](javascript:window.hostile=true)
+
+> <https://evil.test>"""
+MARKED_ANSWERS = {"hostile-marker": HOSTILE_ANSWER, "long-marker": "x" * 200}
+
+
 class NumberedAnthropic(FakeAnthropic):
-    """Gives each answer the number of its request, and can leave out the citations."""
+    """Gives each answer the number of its request, and can leave out the citations.
+
+    A question with a key of `MARKED_ANSWERS` gets that text, and one with `uncited-marker` gets
+    no citations.
+    """
 
     cites = True
 
     def respond(self, path: str, content: bytes) -> tuple[int, dict[str, Any]]:
         status, body = super().respond(path, content)
+        question = str(json.loads(content)["messages"][0]["content"][-1])
+        text = next((text for marker, text in MARKED_ANSWERS.items() if marker in question), None)
         for block in body.get("content", ()):
-            block["text"] = f"Answer {len(self.generations)}."
-            if not self.cites:
+            block["text"] = text or f"Answer {len(self.generations)}."
+            if not self.cites or "uncited-marker" in question:
                 block["citations"] = []
         return status, body
 
