@@ -398,7 +398,7 @@ def _read_dotenv() -> Variables:
 
 def _read_yaml(config_file: str) -> dict[Any, Any]:
     try:
-        content = yaml.safe_load(Path(config_file).read_text(encoding="utf-8"))
+        content = yaml.load(Path(config_file).read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
     except OSError as error:
         problem = f"the file cannot be read ({type(error).__name__})"
     except yaml.MarkedYAMLError as error:

@@ -4,6 +4,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import cache
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -43,6 +44,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Before the first request, because it is slow and would block the other ones.
+        app.openapi()
         yield
         if pipeline is not None:
             # The server already waited for its connections, and both waits share one limit.
@@ -90,13 +93,11 @@ def create_app(
         app.include_router(ingest.router)
         app.include_router(operations.router)
 
-    # Built once, when every route is registered.
-    schema = build_schema(app)
-    app.openapi = lambda: schema  # type: ignore[method-assign]
+    app.openapi = cache(lambda: build_schema(app))  # type: ignore[method-assign]
 
     @app.get("/openapi.json", include_in_schema=False)
     async def openapi() -> JSONResponse:
-        return JSONResponse(schema)
+        return JSONResponse(app.openapi())
 
     return app
 
