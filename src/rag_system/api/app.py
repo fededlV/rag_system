@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from rag_system.api.auth import AccessGuard
 from rag_system.api.errors import install_error_handlers
 from rag_system.api.middleware import RequestMiddleware, ServiceRoute
+from rag_system.api.openapi import build_schema
 from rag_system.api.routes import health, ingest, operations, query
 from rag_system.api.routes.health import ReadinessProbe
 from rag_system.api.routes.query import QueryService
@@ -89,9 +90,13 @@ def create_app(
         app.include_router(ingest.router)
         app.include_router(operations.router)
 
+    # Built once, when every route is registered.
+    schema = build_schema(app)
+    app.openapi = lambda: schema  # type: ignore[method-assign]
+
     @app.get("/openapi.json", include_in_schema=False)
     async def openapi() -> JSONResponse:
-        return JSONResponse(app.openapi())
+        return JSONResponse(schema)
 
     return app
 

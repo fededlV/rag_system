@@ -77,7 +77,7 @@ PROBLEMS: Mapping[ProblemCode, HTTPStatus] = {
 
 UNKNOWN_NAME = "<unknown>"
 
-_RETRYABLE: frozenset[ProblemCode] = frozenset({"rate_limited", "circuit_open", "overloaded"})
+RETRYABLE: frozenset[ProblemCode] = frozenset({"rate_limited", "circuit_open", "overloaded"})
 # The handler of the closest class wins, so `CircuitOpenError` is not a `GenerationError` here.
 _DOMAIN_ERRORS: Mapping[type[Exception], ProblemCode] = {
     GuardrailError: "query_blocked",
@@ -146,7 +146,7 @@ def problem_response(
         content["errors"] = list(errors)
     if code == "unauthorized":
         headers["WWW-Authenticate"] = "Bearer"
-    if code in _RETRYABLE:
+    if code in RETRYABLE:
         headers["Retry-After"] = str(max(1, math.ceil(retry_after or 0)))
     if allow is not None:
         headers["Allow"] = allow
