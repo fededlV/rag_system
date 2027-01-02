@@ -33,6 +33,28 @@
 }
 
 @layer components {
+  /* The text of an answer. A line break of its source is visible. */
+  .answer {
+    @apply space-y-3;
+
+    p,
+    li {
+      white-space: pre-line;
+    }
+
+    ul {
+      @apply list-disc space-y-1 pl-6;
+    }
+
+    ol {
+      @apply list-decimal space-y-1 pl-6;
+    }
+
+    code {
+      @apply rounded bg-accent-soft px-1 font-mono text-sm;
+    }
+  }
+
   .field {
     @apply rounded-md border border-control bg-surface px-3 py-2 text-ink;
   }
