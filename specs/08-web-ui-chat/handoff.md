@@ -11,8 +11,8 @@
 ## 1. Handoff Status
 
 - **Spec Status:** `Approved`
-- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`
-- **Pending Tasks:** `T9`, `T10`, `T11`
+- **Completed Tasks:** `T1`, `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `T8`, `T9`, `T10`
+- **Pending Tasks:** `T11`
 
 ---
 
@@ -54,6 +54,8 @@
 - **`T6`:** lint, format, and 113 web tests, with 100% of the lines.
 - **`T7`:** lint, format, and 160 web tests, with 100% of the lines. Tests and code were written together, so 9 mutations on copies replace the failing run, and the tests caught each one: raw HTML, the breaks between blocks, the `lang`, IME, one conversation for all the keys, a late answer, a pending question, the countdown, and the billing notice.
 - **`T8`:** lint, format, 170 web tests with 100% of the lines, the contract tests, and the build (110.8 kB of JavaScript with gzip). The tests caught 7 mutations on copies: a modal panel in every width, `Escape`, the focus, two requests at the same time, a hidden page, the interval, and another source. jsdom has no `showModal`, so `T9` checks the modal in a browser.
+- **`T9`:** all targets pass with the locked Chromium (revision 1260, download approved by the human): 2062 unit, 130 contract, 170 web, and 41 end-to-end tests, `make scan`, and `make build`. The last one runs 23 browser tests. In the main flow LCP is 148 ms, CLS is 0.0003, and the longest interaction is 24 ms; the JavaScript is 110.8 kB with gzip. axe finds 0 violations in 4 states, 3 widths, and 2 color schemes. The keyboard test found a missing outline in the calendar button of the date field, now fixed. An injected inline script is reported as a violation, and a 300 ms handler is rejected. Without the browser, the target fails with the install command.
+- **`T10`:** the documentation tests pass. `README.md`, `GLOSSARY.md`, `THIRD_PARTY_NOTICES.md`, and `docs/ARCHITECTURE.md` describe the result.
 
 ---
 

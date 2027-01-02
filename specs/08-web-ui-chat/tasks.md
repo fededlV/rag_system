@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (RBAC, PII)`
 - **Target Modules / Files:** `web/playwright.config.ts`, `web/e2e/**`, `web/package.json`, `web/package-lock.json`, `web/src/**`, `Makefile`, `tests/fake_anthropic.py`, `tests/integration/conftest.py`, `tests/integration/test_web_e2e.py`, `tests/contract/test_make_targets.py`
 - **Acceptance Criteria:**
-  - [ ] RED: after the human approves the download of the browser with `npx playwright install chromium` in `web/`, the browser tests fail before the fixture exists, and a probe with an inline script proves that a CSP violation fails them.
-  - [ ] GREEN: they pass with the real build, and `handoff.md` records the targets of section 4.
+  - [x] RED: after the human approves the download of the browser with `npx playwright install chromium` in `web/`, the browser tests fail before the fixture exists, and a probe with an inline script proves that a CSP violation fails them.
+  - [x] GREEN: they pass with the real build, and `handoff.md` records the targets of section 4.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff && make scan && make build && make e2e`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10`: Documentation
 - **Covers Spec IDs:** `S2.1`, `S3.2`, `S7.1`
@@ -122,10 +122,10 @@
 - **Risk Tier:** `low`
 - **Target Modules / Files:** `README.md`, `GLOSSARY.md`, `docs/ARCHITECTURE.md`, `THIRD_PARTY_NOTICES.md`
 - **Acceptance Criteria:**
-  - [ ] RED: N/A: documentation.
-  - [ ] GREEN: `README.md` covers the build, the keys, and the limits; `docs/ARCHITECTURE.md` (Spanish) matches the result.
+  - [x] RED: N/A: documentation.
+  - [x] GREEN: `README.md` covers the build, the keys, and the limits; `docs/ARCHITECTURE.md` (Spanish) matches the result.
 - **Verification Command:** `make test`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: Live check and closure (human gate)
 - **Covers Spec IDs:** `S7.5`
