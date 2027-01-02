@@ -58,6 +58,9 @@ ALLOWED_FIELDS = frozenset(
         "system",
         "judge_model",
         "metric",
+        "route",
+        "method",
+        "key_id",
     }
 )
 

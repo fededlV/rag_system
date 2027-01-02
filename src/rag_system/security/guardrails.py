@@ -160,31 +160,46 @@ def hash_query(cleaned_query: str) -> str:
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe in-process sliding-window rate limiter keyed by caller identifier."""
+    """Thread-safe in-process sliding-window rate limiter keyed by caller identifier.
+
+    Keys without requests in the window are dropped. With `max_keys`, a new key replaces the one
+    whose last request, accepted or rejected, is the oldest.
+    """
 
     def __init__(
         self,
         *,
         max_requests: int = 30,
         window_seconds: float = 60.0,
+        max_keys: int | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_requests < 1:
             raise ValueError("max_requests must be >= 1")
         if not math.isfinite(window_seconds) or window_seconds <= 0.0:
             raise ValueError("window_seconds must be > 0")
+        if max_keys is not None and max_keys < 1:
+            raise ValueError("max_keys must be >= 1")
         self._max_requests = max_requests
         self._window_seconds = window_seconds
+        self._max_keys = max_keys
         self._clock = clock
         self._lock = threading.Lock()
+        # Both are ordered by the last request of each key, from oldest to newest.
         self._windows: dict[str, deque[float]] = {}
+        self._last_requests: dict[str, float] = {}
+
+    @property
+    def tracked_keys(self) -> int:
+        with self._lock:
+            return len(self._windows)
 
     def check(self, key: str) -> None:
         """Record one request for `key`, or raise `RateLimitError` when limit is reached."""
         with self._lock:
             now = self._clock()
             cutoff = now - self._window_seconds
-            window = self._windows.setdefault(key, deque())
+            window = self._touch(key, now, cutoff)
             while window and window[0] <= cutoff:
                 window.popleft()
             if len(window) >= self._max_requests:
@@ -200,3 +215,19 @@ class SlidingWindowRateLimiter:
                     retry_after=retry_after,
                 )
             window.append(now)
+
+    def _touch(self, key: str, now: float, cutoff: float) -> deque[float]:
+        """Move `key` to the end, drop expired keys, and make room for a new one."""
+        window = self._windows.pop(key, None)
+        self._last_requests.pop(key, None)
+        while self._last_requests:
+            oldest = next(iter(self._last_requests))
+            full = window is None and len(self._windows) == self._max_keys
+            if self._last_requests[oldest] > cutoff and not full:
+                break
+            del self._windows[oldest], self._last_requests[oldest]
+        if window is None:
+            window = deque()
+        self._windows[key] = window
+        self._last_requests[key] = now
+        return window
