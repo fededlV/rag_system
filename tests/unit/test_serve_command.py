@@ -5,15 +5,20 @@ Covers S1.3, S6.3, and S8.4. The last two use a real process.
 
 import json
 import logging
+import os
 import shutil
 import signal
 import socket
+import subprocess
+import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import typer
 import uvicorn
@@ -26,8 +31,10 @@ from rag_system.cli import serve
 from rag_system.config import load_settings
 from rag_system.domain.errors import RerankerError, VectorStoreError
 from rag_system.domain.models import Role
+from rag_system.resilience.reservations import ReservationStore
 from rag_system.retrieval.model_files import ModelFilesError
 from rag_system.security.api_keys import ApiKeyStore
+from tests.serve_launcher import BLOCKED_FILE, FAILURE
 from tests.unit.test_query_pipeline import ROOT, System
 
 MARKER = "sentinel3f9a1c"
@@ -290,3 +297,171 @@ def test_the_service_and_the_server_share_one_grace() -> None:
         app.state.shutdown_started = started = time.monotonic() - 5
 
     assert time.monotonic() - started < 5 + 3
+
+
+# A real process
+
+
+class Service:
+    """A process of the launcher, which writes its output to files."""
+
+    def __init__(self, workdir: Path, *options: str) -> None:
+        self._files = [workdir / "stdout", workdir / "stderr"]
+        with self._files[0].open("wb") as out, self._files[1].open("wb") as err:
+            self.process = subprocess.Popen(  # noqa: S603
+                [sys.executable, "-m", "tests.serve_launcher", *options],
+                cwd=workdir,
+                env={**os.environ, "PYTHONPATH": f"{ROOT}:{ROOT / 'src'}"},
+                stdout=out,
+                stderr=err,
+            )
+        self.port = load_settings().api.port
+        self.client = httpx.Client(
+            base_url=f"http://127.0.0.1:{self.port}",
+            headers={"Authorization": f"Bearer {create_key()}"},
+            timeout=30,
+            trust_env=False,
+        )
+        self.wait_until(lambda: self.output()[0] != "")
+
+    def output(self) -> tuple[str, str]:
+        out, err = (path.read_text() for path in self._files)
+        return out, err
+
+    def wait_until(self, condition: Callable[[], bool]) -> None:
+        deadline = time.monotonic() + 30
+        while not condition():
+            assert self.process.poll() is None, self.output()[1]
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+
+    def post_in_background(self, path: str, **options: Any) -> None:
+        def post() -> None:
+            try:
+                self.client.request("POST" if "json" in options else "GET", path, **options)
+            except (httpx.HTTPError, RuntimeError):
+                pass  # The shutdown closes the connection.
+
+        threading.Thread(target=post, daemon=True).start()
+
+    def stop(self, number: signal.Signals) -> tuple[int, float]:
+        """Return the exit code, and the seconds since the signal."""
+        started = time.monotonic()
+        self.process.send_signal(number)
+        code = self.process.wait(timeout=30)
+        return code, time.monotonic() - started
+
+
+@pytest.fixture
+def run(workdir: Path) -> Iterator[Callable[..., Service]]:
+    services: list[Service] = []
+
+    def create(*options: str) -> Service:
+        services.append(Service(workdir, *options))
+        return services[-1]
+
+    yield create
+    for service in services:
+        service.client.close()
+        service.process.kill()
+        service.process.wait()
+
+
+def test_the_marker_is_in_no_output_trace_or_answer(
+    run: Callable[..., Service], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_LOG_LEVEL", "DEBUG")
+    service = run("--fake", "encoder", "--fake", "store", "--fake", "llm")
+    client = service.client
+    query = "/v1/query"
+
+    responses = [
+        client.post(query, json={"question": f"What is {MARKER}?"}),
+        client.post(query, json={"question": f"{FAILURE} {MARKER}"}),
+        client.post(query, json={"question": [MARKER]}),
+        client.post(query, json={"question": "a", MARKER: MARKER}),
+        client.post(query, json={"question": "a"}, headers={"X-Role": MARKER, MARKER: MARKER}),
+        client.post(query, json={"question": "a"}, headers={"Authorization": f"Bearer {MARKER}"}),
+        client.get(f"/{MARKER}", params={MARKER: MARKER}),
+        client.get("/v1/traces", params={"role": MARKER}),
+        client.get("/v1/traces", params={MARKER: "a"}),
+        client.get(f"/v1/evals/{MARKER}"),
+        client.request(MARKER, query),
+        client.request(MARKER, f"/{MARKER}"),
+        client.get("/health", headers={"X-Request-ID": MARKER}),
+    ]
+    with socket.create_connection(("127.0.0.1", service.port), timeout=10) as raw:
+        raw.sendall(f"{MARKER}\r\n\r\n".encode())
+        malformed = raw.recv(65536).decode()
+    traces = client.get("/v1/traces").json()["items"]
+    code, elapsed = service.stop(signal.SIGTERM)
+
+    statuses = [response.status_code for response in responses]
+    assert statuses == [200, 500, 422, 422, 200, 401, 404, 422, 422, 404, 405, 404, 200]
+    for response in responses:
+        assert MARKER not in response.text + str(response.headers)
+        assert "server" not in response.headers
+    assert malformed.startswith("HTTP/1.1 400") and MARKER not in malformed
+    assert [item["error_type"] for item in traces] == [None, "RuntimeError", None]
+    assert code == 0
+    assert elapsed < 5  # Nothing was running.
+    out, err = service.output()
+    assert out == f"Listening on http://127.0.0.1:{service.port}\n"
+    assert MARKER not in err
+    lines = [json.loads(line) for line in err.splitlines()]
+    assert "uvicorn.error" in {line["logger"] for line in lines}
+    requests = [line["fields"] for line in lines if line["event"] == "api.request"]
+    # The last one reads the traces.
+    assert len(requests) == len(responses) + 1
+    for path in Path(".rag").iterdir():
+        assert MARKER.encode() not in path.read_bytes()
+
+
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM])
+def test_a_signal_ends_the_process_while_its_work_is_blocked(
+    run: Callable[..., Service],
+    workdir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    number: signal.Signals,
+) -> None:
+    document = workdir / "knowledge-base/products/Carllm.md"
+    document.parent.mkdir(parents=True)
+    document.write_text("# Carllm\nBasic Tier: $2,000/month\n", encoding="utf-8")
+    # An API that accepts the paid call and never answers it.
+    with closing(socket.create_server(("127.0.0.1", 0))) as api:
+        api.settimeout(20)
+        address = f"http://127.0.0.1:{api.getsockname()[1]}"
+        monkeypatch.setenv("RAG_GENERATION__API_BASE_URL", address)
+        options = ("--fake", "encoder", "--fake", "store", "--block", "ingestion", "--grace", "1")
+        service = run(*options)
+        service.post_in_background("/v1/query", json={"question": "What is Carllm?"})
+        connection, _ = api.accept()
+        assert service.client.post("/v1/ingest").status_code == 202
+        service.wait_until(BLOCKED_FILE.exists)
+
+        with connection:
+            code, elapsed = service.stop(number)
+
+    assert code == 0
+    assert 1 <= elapsed < 1 + serve.EXIT_MARGIN_SECONDS + 1
+    with pytest.raises(httpx.ConnectError):
+        service.client.get("/health")
+    assert not LEDGER.exists()
+    with ReservationStore(LEDGER).exclusive(create=False) as section:
+        assert section is not None
+        assert section.reserved_call_count == 1
+        assert section.reserved_usd > 0
+
+
+def test_a_blocked_thread_of_the_framework_does_not_delay_the_exit(
+    run: Callable[..., Service],
+) -> None:
+    """The event loop waits for these threads without a limit when it closes."""
+    service = run("--fake", "encoder", "--fake", "store", "--block", "index", "--grace", "1")
+    service.post_in_background("/ready")
+    service.wait_until(BLOCKED_FILE.exists)
+
+    code, elapsed = service.stop(signal.SIGTERM)
+
+    assert code == 0
+    assert elapsed < 1 + serve.EXIT_MARGIN_SECONDS + 1
