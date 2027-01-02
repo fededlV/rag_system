@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sqlite3
 import stat
+import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from io import StringIO
 from pathlib import Path
@@ -246,3 +251,53 @@ def test_sqlite_cache_get_deletes_expired_row_without_intervening_set(tmp_path: 
             "SELECT COUNT(*) FROM response_cache WHERE cache_key = 'k_exp'"
         ).fetchone()
     assert row == (0,)
+
+
+_TAKE_LOCK = """
+import sqlite3, sys
+connection = sqlite3.connect(sys.argv[1], timeout=0.05, isolation_level=None)
+try:
+    connection.execute("BEGIN IMMEDIATE")
+except sqlite3.OperationalError:
+    sys.exit(0)
+sys.exit("the lock was free")
+"""
+
+
+def test_using_the_cache_keeps_the_locks_of_another_thread(tmp_path: Path) -> None:
+    path = tmp_path / "cache.sqlite3"
+    SqliteResponseCache(path).set("key", _sample_answer(), ttl_seconds=60)
+
+    def use_cache() -> None:
+        with contextlib.suppress(sqlite3.OperationalError):  # The other thread has the lock.
+            SqliteResponseCache(path, busy_timeout_seconds=0.05).get("key")
+
+    with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("UPDATE response_cache SET created_at = 1")
+        thread = threading.Thread(target=use_cache)
+        thread.start()
+        thread.join()
+
+        second = subprocess.run(  # noqa: S603 - a fixed command
+            [sys.executable, "-c", _TAKE_LOCK, str(path)], check=False
+        )
+        assert second.returncode == 0
+        connection.execute("ROLLBACK")
+
+
+def test_parallel_first_uses_create_one_private_cache(tmp_path: Path) -> None:
+    path = tmp_path / "new" / "cache.sqlite3"
+    start = threading.Barrier(8)
+
+    def store(number: int) -> None:
+        start.wait()
+        SqliteResponseCache(path).set(str(number), _sample_answer(), ttl_seconds=60)
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(store, range(8)))
+
+    cache = SqliteResponseCache(path)
+    assert all(cache.get(str(number)) is not None for number in range(8))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert [item.name for item in path.parent.iterdir()] == [path.name]
