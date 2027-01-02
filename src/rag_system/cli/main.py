@@ -18,8 +18,8 @@ from typing import Annotated, NoReturn, cast
 import httpx
 import typer
 
+from rag_system.cli import api_key, stats
 from rag_system.cli import eval as eval_command
-from rag_system.cli import stats
 from rag_system.cli.eval_systems import Clients
 from rag_system.config import QdrantSettings, Settings, SettingsError, load_settings
 from rag_system.domain.errors import (
@@ -86,6 +86,7 @@ EXIT_INVALID_CONFIGURATION = 2
 _LOGGER = get_logger("rag_system.cli")
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(api_key.app, name="api-key")
 
 
 @app.callback()

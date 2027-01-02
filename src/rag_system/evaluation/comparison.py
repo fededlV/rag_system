@@ -1,4 +1,4 @@
-"""Loads the runs of a report and rejects the ones that cannot be compared (S7.1)."""
+"""Loads stored runs, and rejects the pairs that a report cannot compare (S7.1)."""
 
 from __future__ import annotations
 
@@ -38,12 +38,17 @@ class ReportError(Exception):
 
 @dataclass(frozen=True)
 class RunData:
-    """A finished run with everything that the store has about it."""
+    """A run with everything that the store has about it."""
 
     run: StoredRun
     cases: tuple[CaseResult, ...]
     scores: tuple[JudgeScore, ...]
     calls: tuple[PaidCall, ...]
+
+    @property
+    def finished(self) -> bool:
+        """Whether the measurements are complete enough for aggregates."""
+        return self.run.status in _FINISHED
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,12 @@ def load_runs(
     return ReportRuns(main_rag, main_baseline, last_rag, last_baseline)
 
 
+def find_run(store: EvaluationStore, run_id: str) -> RunData | None:
+    """Return a run in any state, or `None` if the run or the store does not exist."""
+    run = store.get_run(run_id) if store.has_data() else None
+    return None if run is None else _with_measurements(store, run)
+
+
 def _load(store: EvaluationStore, option: str, run_id: str, system: str) -> RunData:
     run = store.get_run(run_id)
     if run is None:
@@ -94,11 +105,15 @@ def _load(store: EvaluationStore, option: str, run_id: str, system: str) -> RunD
         raise ReportError(f"{option}: '{run_id}' is a run of {run.identity.system}, not {system}")
     if run.status not in _FINISHED:
         raise ReportError(f"{option}: '{run_id}' has the status {run.status}")
+    return _with_measurements(store, run)
+
+
+def _with_measurements(store: EvaluationStore, run: StoredRun) -> RunData:
     return RunData(
         run=run,
-        cases=store.case_results(run_id),
-        scores=store.judge_scores(run_id),
-        calls=store.paid_calls(run_id),
+        cases=store.case_results(run.run_id),
+        scores=store.judge_scores(run.run_id),
+        calls=store.paid_calls(run.run_id),
     )
 
 

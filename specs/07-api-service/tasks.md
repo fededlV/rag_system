@@ -74,10 +74,10 @@
 - **Risk Tier:** `high (security/**, credentials)`
 - **Target Modules / Files:** `src/rag_system/security/api_keys.py`, `src/rag_system/domain/errors.py`, `src/rag_system/cli/api_key.py`, `src/rag_system/cli/main.py`, `tests/unit/test_api_keys.py`, `tests/unit/test_api_key_command.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the format, the digest, the mode, concurrent writes, revocation, a repeated ID, and each damaged file, which no command rewrites.
-  - [ ] GREEN: they pass, and no output or log holds a stored key.
+  - [x] RED: tests fail for the format, the digest, the mode, concurrent writes, revocation, a repeated ID, and each damaged file, which no command rewrites.
+  - [x] GREEN: they pass, and no output or log holds a stored key.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T7`: Application shell: errors, request ID, body limit, and logs
 - **Covers Spec IDs:** `S1.2`, `S8.1`, `S8.3`, `S8.4`, `S8.5`
@@ -134,10 +134,10 @@
 - **Risk Tier:** `high (observability/**)`
 - **Target Modules / Files:** `src/rag_system/observability/store.py`, `src/rag_system/evaluation/comparison.py`, `tests/unit/test_store_pages.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for rows added between pages, each filter, a missing store, 8 parallel first writes, and a schema that is committed in the middle of the ownership check.
-  - [ ] GREEN: they pass, and the schema version is still `1`.
+  - [x] RED: tests fail for rows added between pages, each filter, a missing store, 8 parallel first writes, and a schema that is committed in the middle of the ownership check.
+  - [x] GREEN: they pass, and the schema version is still `1`.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T12`: Metrics, evaluation, and trace routes
 - **Covers Spec IDs:** `S7.1`, `S7.2`, `S7.3`, `S7.4`

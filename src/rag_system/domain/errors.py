@@ -54,3 +54,7 @@ class RateLimitError(Exception):
 
 class EvaluationStoreError(Exception):
     """The evaluation store cannot be opened, read, or written safely."""
+
+
+class ApiKeyStoreError(Exception):
+    """The API key file cannot be trusted, read, or written safely."""
