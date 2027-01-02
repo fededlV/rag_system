@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/08-web-ui-chat/spec.md`
 - **Tasks:** `specs/08-web-ui-chat/tasks.md`
-- **Current Phase:** `Verify`
+- **Current Phase:** `Complete`
 - **Author Agent:** `claude`
 - **Created:** `2027-01-02`
 
@@ -97,6 +97,8 @@ The human approved at most `$0.05`. `rag serve` ran with the real key, the real 
 | audit-r3 | claude | opus | 38ff6861-f69d-4dcd-af45-77843f477a11 | - | 2027-01-02 |
 | audit-r4-devops | claude | opus | ed88445a-b839-41ea-af2a-3ea4638ea260 | - | 2027-01-02 |
 | audit-r4 | claude | opus | 817916ce-1798-4a17-9daf-65f072e62f4d | - | 2027-01-02 |
+| audit-r5-devops | claude | opus | 19996206-7d1a-4c3d-a4bf-95067f222305 | - | 2027-01-02 |
+| audit-r5 | claude | opus | e027014d-219f-4410-bf70-e3d8b1d1c903 | - | 2027-01-02 |
 
 ---
 
@@ -117,6 +119,8 @@ The human approved at most `$0.05`. `rag serve` ran with the real key, the real 
 | audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r4-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
 | audit-r4 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r5-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r5 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
