@@ -110,10 +110,10 @@
 - **Risk Tier:** `high (api/**, RBAC, cost control)`
 - **Target Modules / Files:** `src/rag_system/api/schemas.py`, `src/rag_system/api/routes/__init__.py`, `src/rag_system/api/routes/query.py`, `src/rag_system/api/app.py`, `src/rag_system/resilience/policies.py`, `src/rag_system/retrieval/reranker.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_query.py`, `tests/unit/test_policies.py`, `tests/unit/test_reranker.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for the contract, each error code, a full service, a disconnected client, concurrent reranking, and a failed trace.
-  - [ ] GREEN: they pass, and every slot is released.
+  - [x] RED: tests fail for the contract, each error code, a full service, a disconnected client, concurrent reranking, and a failed trace.
+  - [x] GREEN: they pass, and every slot is released.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T10`: Ingestion routes
 - **Covers Spec IDs:** `S6.1`, `S6.2`, `S6.3`
@@ -122,10 +122,10 @@
 - **Risk Tier:** `high (api/**, RBAC)`
 - **Target Modules / Files:** `src/rag_system/api/routes/ingest.py`, `src/rag_system/application/ingestion.py`, `src/rag_system/application/query.py`, `src/rag_system/cli/main.py`, `src/rag_system/api/app.py`, `src/rag_system/api/schemas.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_ingest.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for a second call, each state, an overlapping query, and the shutdown.
-  - [ ] GREEN: they pass, and `rag ingest` does not change.
+  - [x] RED: tests fail for a second call, each state, an overlapping query, and the shutdown.
+  - [x] GREEN: they pass, and `rag ingest` does not change.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T11`: Store reads: pages, filters, and runs
 - **Covers Spec IDs:** `S4.4`, `S7.2`, `S7.3`, `S7.4`
@@ -146,10 +146,10 @@
 - **Risk Tier:** `high (api/**)`
 - **Target Modules / Files:** `src/rag_system/api/routes/operations.py`, `src/rag_system/api/schemas.py`, `src/rag_system/application/stats.py`, `src/rag_system/evaluation/report_files.py`, `src/rag_system/cli/stats.py`, `src/rag_system/api/app.py`, `tests/unit/api/test_auth.py`, `tests/unit/api/test_operations.py`
 - **Acceptance Criteria:**
-  - [ ] RED: tests fail for equality with `rag stats --json`, an unfinished run, an unknown run, and an invalid cursor.
-  - [ ] GREEN: they pass.
+  - [x] RED: tests fail for equality with `rag stats --json`, an unfinished run, an unknown run, and an invalid cursor.
+  - [x] GREEN: they pass.
 - **Verification Command:** `make lint && make fmt && make test && make test-diff`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done`
 
 ### `T13`: Health, readiness, and `rag serve`
 - **Covers Spec IDs:** `S1.3`, `S6.3`, `S8.4`, `S9.1`
