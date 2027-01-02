@@ -74,6 +74,7 @@ api:
   keys_path: .rag/api_keys.json
   max_concurrent_queries: 4
   max_body_bytes: 65536
+  web_dir: web/dist
 evaluation:
   store_path: .rag/eval.sqlite3
   trace_enabled: true

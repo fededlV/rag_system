@@ -504,6 +504,7 @@ def test_env_example_and_versioned_yaml_validate(workdir: Path) -> None:
         "keys_path": Path(".rag/api_keys.json"),
         "max_concurrent_queries": 4,
         "max_body_bytes": 65536,
+        "web_dir": Path("web/dist"),
     }
 
 
@@ -807,6 +808,7 @@ def test_missing_api_section_is_named(workdir: Path) -> None:
         ("port", "1", 1),
         ("port", "65535", 65535),
         ("keys_path", "other/keys.json", Path("other/keys.json")),
+        ("web_dir", "other/dist", Path("other/dist")),
         ("max_concurrent_queries", "1", 1),
         ("max_concurrent_queries", "32", 32),
         ("max_body_bytes", "1024", 1024),
@@ -836,6 +838,8 @@ def test_api_setting_is_overridden_up_to_its_limits(
         ("port", SENTINEL),
         ("keys_path", ""),
         ("keys_path", "  "),
+        ("web_dir", ""),
+        ("web_dir", "  "),
         ("max_concurrent_queries", "0"),
         ("max_concurrent_queries", "33"),
         ("max_concurrent_queries", SENTINEL),

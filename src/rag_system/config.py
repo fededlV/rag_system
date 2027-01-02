@@ -263,6 +263,7 @@ class ApiSettings(_Model):
     keys_path: _FilledPath
     max_concurrent_queries: _Integer = Field(ge=1, le=32)
     max_body_bytes: _Integer = Field(ge=1024, le=1048576)
+    web_dir: _FilledPath
 
 
 class EvaluationSettings(_Model):

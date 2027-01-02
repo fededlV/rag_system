@@ -281,7 +281,9 @@ def test_a_start_without_active_keys_logs_a_warning(
 
     events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     warnings = [(item["event"], item["level"]) for item in events]
-    assert warnings == ([] if state == "active" else [("api.no_active_keys", "WARNING")])
+    no_build = ("api.web_missing", "WARNING")  # The directory of the test has none.
+    no_keys = [] if state == "active" else [("api.no_active_keys", "WARNING")]
+    assert warnings == [*no_keys, no_build]
 
 
 def test_the_shutdown_fits_in_its_limit() -> None:
