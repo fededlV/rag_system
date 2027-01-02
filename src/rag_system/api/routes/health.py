@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from rag_system.api.middleware import ServiceRoute
+from rag_system.api.openapi import PUBLIC_PROBLEMS, problem_responses
 from rag_system.application.query import QueryPipeline
 from rag_system.observability.telemetry import get_logger
 from rag_system.resilience.cost_guard import CostGuard
@@ -80,13 +81,16 @@ def _passes(component: str, check: Callable[[], object]) -> bool:
     return True
 
 
-@router.get("/health")
+@router.get("/health", responses=problem_responses(*PUBLIC_PROBLEMS))
 async def read_health() -> HealthResponse:
     """Tell that the process answers. It uses no dependency."""
     return HealthResponse()
 
 
-@router.get("/ready", responses={503: {"model": ReadinessResponse}})
+@router.get(
+    "/ready",
+    responses={**problem_responses(*PUBLIC_PROBLEMS), 503: {"model": ReadinessResponse}},
+)
 async def read_readiness(request: Request, response: Response) -> ReadinessResponse:
     """Tell whether the service can answer questions: 503 if any check fails."""
     probe: ReadinessProbe = request.app.state.readiness

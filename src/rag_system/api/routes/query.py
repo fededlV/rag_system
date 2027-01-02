@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 
 from rag_system.api.errors import ApiError
 from rag_system.api.middleware import ServiceRoute, request_context
+from rag_system.api.openapi import ANY_ROLE_PROBLEMS, problem_responses
 from rag_system.api.schemas import CitationResponse, QueryRequest, QueryResponse
 from rag_system.application.query import (
     QUERY_ERRORS,
@@ -100,7 +101,21 @@ class QueryService:
         return outcome
 
 
-@router.post("/query")
+@router.post(
+    "/query",
+    responses=problem_responses(
+        *ANY_ROLE_PROBLEMS,
+        "query_blocked",
+        "unsupported_media_type",
+        "generation_failed",
+        "overloaded",
+        "circuit_open",
+        "budget_exhausted",
+        "ledger_unavailable",
+        "index_unavailable",
+        "model_unavailable",
+    ),
+)
 async def query(body: QueryRequest, request: Request) -> QueryResponse:
     """Answer a question with the documents that the role of the key can read."""
     context = request_context(request)

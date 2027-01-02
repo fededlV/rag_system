@@ -13,6 +13,7 @@ from fastapi import APIRouter, Query, Request
 
 from rag_system.api.errors import ApiError
 from rag_system.api.middleware import ServiceRoute
+from rag_system.api.openapi import ADMIN_PROBLEMS, problem_responses
 from rag_system.api.schemas import (
     Flag,
     MetricsResponse,
@@ -40,7 +41,10 @@ type Cursor = Annotated[str | None, Query(min_length=1, max_length=_MAX_CURSOR_C
 router = APIRouter(prefix="/v1", route_class=ServiceRoute)
 
 
-@router.get("/metrics")
+@router.get(
+    "/metrics",
+    responses=problem_responses(*ADMIN_PROBLEMS, "ledger_unavailable", "store_unavailable"),
+)
 def read_metrics(
     request: Request, days: Annotated[int | None, Query(ge=1, le=MAXIMUM_DAYS)] = None
 ) -> MetricsResponse:
@@ -51,7 +55,7 @@ def read_metrics(
     return MetricsResponse.model_validate({**asdict(stats), "budget": asdict(budget)})
 
 
-@router.get("/evals")
+@router.get("/evals", responses=problem_responses(*ADMIN_PROBLEMS, "store_unavailable"))
 def list_runs(request: Request, limit: Limit = 50, cursor: Cursor = None) -> RunPageResponse:
     """Return the evaluation runs from newest to oldest."""
     before = None if cursor is None else _run_position(cursor)
@@ -62,7 +66,10 @@ def list_runs(request: Request, limit: Limit = 50, cursor: Cursor = None) -> Run
     )
 
 
-@router.get("/evals/{run_id}")
+@router.get(
+    "/evals/{run_id}",
+    responses=problem_responses(*ADMIN_PROBLEMS, "not_found", "store_unavailable"),
+)
 def read_run(request: Request, run_id: str) -> RunDetailResponse:
     """Return a run, with its aggregates if it finished."""
     data = find_run(_store(request), run_id)
@@ -76,7 +83,7 @@ def read_run(request: Request, run_id: str) -> RunDetailResponse:
     return RunDetailResponse.model_validate({**_describe(data.run), "metrics": metrics})
 
 
-@router.get("/traces")
+@router.get("/traces", responses=problem_responses(*ADMIN_PROBLEMS, "store_unavailable"))
 def list_traces(
     request: Request,
     role: Role | None = None,
