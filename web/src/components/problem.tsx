@@ -9,8 +9,10 @@ export function useCountdown(until: number | null): number {
     if (until === null) return;
     setNow(Date.now());
     const timer = setInterval(() => {
-      setNow(Date.now());
-      if (Date.now() >= until) clearInterval(timer);
+      // With two reads, the timer could stop while the state is still before the end.
+      const current = Date.now();
+      setNow(current);
+      if (current >= until) clearInterval(timer);
     }, 250);
     return () => clearInterval(timer);
   }, [until]);

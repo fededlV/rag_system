@@ -58,6 +58,7 @@
 - **`T10`:** the documentation tests pass. `README.md`, `GLOSSARY.md`, `THIRD_PARTY_NOTICES.md`, and `docs/ARCHITECTURE.md` describe the result.
 - **Audit round 1 (`PASS`):** its four NonBlocking findings are fixed. An ordered list keeps its first number, `Enter` with the key code 229 does not send, `README.md` names the coverage of `web/src`, and the output of `make test-diff`, `make scan`, and `make e2e` goes to the next round as evidence. The three new test cases failed before the fixes.
 - **Audit round 2 (`PASS`):** its two NonBlocking findings are fixed. `Enter` uses the validation of the form, so an incomplete date stops the question instead of being left out of a paid call, and a `503` of `/ready` is never ready. Both new tests failed before the fixes, the first one in the browser.
+- **Audit round 3 (`PASS`):** its NonBlocking finding is fixed. The countdown reads the clock once, so its timer cannot stop before the end. The new test failed before the fix.
 
 ---
 
@@ -74,6 +75,8 @@
 | audit-r1 | claude | opus | 8abfab18-a38e-4312-a22c-51685cf08561 | - | 2027-01-02 |
 | audit-r2-devops | claude | opus | 11086c13-1a8c-4343-8aaa-0467693b8491 | - | 2027-01-02 |
 | audit-r2 | claude | opus | 8893c34d-2a3d-431f-9e88-2d15567deaf4 | - | 2027-01-02 |
+| audit-r3-devops | claude | opus | 67d667d4-97e5-4e3f-abb4-647827c0269c | - | 2027-01-02 |
+| audit-r3 | claude | opus | 38ff6861-f69d-4dcd-af45-77843f477a11 | - | 2027-01-02 |
 
 ---
 
@@ -90,6 +93,8 @@
 | audit-r1 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 | audit-r2-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
 | audit-r2 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
+| audit-r3-devops | reviewer/devops-container-review@v2 | - | opus | - | PASS |
+| audit-r3 | reviewer/adversarial-diff-review@v7 | - | opus | - | PASS |
 
 ---
 
